@@ -117,7 +117,7 @@
 
 ### 模型选择、思考强度、`/compact` 与 `/btw`
 - **模型胶囊分组与 Gemini 4 元素周期表**：将 `✦` 图标与模型名称合为统一的悬浮/展开胶囊（并自动拦截原生模型菜单防止重叠），思考强度独立为等高胶囊；元素周期表支持分类筛选、关键词搜索、配额徽章以及直连 Google AI Studio 同步最新模型与配色。
-- **协作模式（Orchestrator）快捷开关**：直接放在底栏模型胶囊旁，一键切换标准模式和协作模式；重启后记住你的选择，对话运行期间自动锁定防止误触。
+- **编排模式（Orchestrator）快捷开关**：直接放在底栏模型胶囊旁，一键切换标准模式和编排模式；重启后记住你的选择，对话运行期间自动锁定防止误触。
 - **双风格 60fps 思考强度滑块与原生隔离**：`effortSliderStyle` 支持 `chatgpt`（星云）、`claude`（5 行像素点阵）以及 `off`（保留原生思考强度控件，此时元素周期表收敛为仅由 `✦` 按钮进入）；关闭 `composerRestyle` 时彻底隔离原生输入框布局与毛玻璃影响。
 - **`/compact` 5 套预设与 `/btw` 无感令牌切换**：在输入框触发 `/compact` 提供 5 套预设——**留空** `empty`、**精简降噪** `clean`【默认】、**开发交接** `dev`、**继续压缩** `continue`、**自定义** `custom`（仅填入输入框便于微调，不自动发送）；点击切换 `/compact` 与 `/btw` 时，可在 Lexical 输入框中原位无感替换斜杠令牌，完整保留普通草稿与中文输入法（IME）组合状态。
 
@@ -310,7 +310,7 @@ npm run remove                        # 停止守护并无损还原原生界面
 | 界面微调 | `geminiLoader` | `boolean` | `true` | 加载动效：用可爱的 Gemini 娘和 12 刻度环替换原生转圈 |
 | 进阶交互 | `fileLinkContextMenu` | `boolean` | `true` | 对话文件右键菜单：右击本地文件链接唤起打开/定位/复制路径菜单 |
 | 进阶交互 | `toolbarPluginPin` | `boolean` | `true` | 顶栏插件钉选：允许在 `⋮ → 插件` 子菜单中将常用插件钉在对话顶栏，一键显隐切换 |
-| 进阶交互 | `periodicSelector` / `orchestratorSwitch` | `boolean` | `true` | Gemini 4 元素周期表选择器与协作模式快捷开关 |
+| 进阶交互 | `periodicSelector` / `orchestratorSwitch` | `boolean` | `true` | Gemini 4 元素周期表选择器与编排模式快捷开关 |
 | 进阶交互 | `effortSliderStyle` / `effortAccent` | `'chatgpt'` \| `'claude'` \| `'off'` / `boolean` | `'chatgpt'` / `true` | 思考强度滑块风格（`'off'` 保留原生控件）与色阶 |
 | 进阶交互 | `compactPreset` / `compactCustomText` | `'empty'` \| `'clean'` \| `'dev'` \| `'continue'` \| `'custom'` / `string` | `'clean'` / `''` | `/compact` 压缩预设（含 `continue` 继续压缩）与自定义指令文案 |
 | 进阶交互 | `smoothCaret` / `mascot` / `homeRipple` | `boolean` / `'crab'` \| `'off'` / `boolean` | `true` / `'crab'` / `true` | 丝滑光标、Clawd 挂件、首页字符水波纹 |
