@@ -271,7 +271,7 @@ test('i18n-core protects usage-monitor DOM roots and translates Antigravity 2.33
 
     assert.equal(coordNode.childNodes[0].nodeValue, '协调者');
     assert.equal(customModelsNode.childNodes[0].nodeValue, '自定义模型');
-    assert.equal(orchHeading.childNodes[0].nodeValue, '协作模式设置');
+    assert.equal(orchHeading.childNodes[0].nodeValue, '编排器设置');
     assert.equal(orchModel.childNodes[0].nodeValue, '规划模型');
     assert.equal(execModel.childNodes[0].nodeValue, '执行模型');
     assert.equal(weeklyLimit.childNodes[0].nodeValue, 'Gemini 4 Argon 本周额度');

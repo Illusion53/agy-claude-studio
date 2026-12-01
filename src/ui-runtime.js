@@ -6325,6 +6325,13 @@
     }
   }
 
+  const ORCHESTRATOR_ICON_SVG =
+    '<svg class="ag-cs-orch-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/>' +
+    '<rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>' +
+    '<path d="M6.75 10.5v4.25a2.5 2.5 0 0 0 2.5 2.5h4.25"/>' +
+    '</svg>';
+
   function buildOrchestratorSwitchButton() {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -6333,13 +6340,8 @@
     btn.setAttribute('role', 'switch');
     btn.setAttribute('aria-checked', 'false');
     btn.innerHTML =
-      '<svg class="ag-cs-orch-ico" viewBox="0 0 16 16" aria-hidden="true">' +
-      '<circle cx="8" cy="3.2" r="1.7" fill="currentColor"/>' +
-      '<circle cx="3.3" cy="12.2" r="1.7" fill="currentColor"/>' +
-      '<circle cx="12.7" cy="12.2" r="1.7" fill="currentColor"/>' +
-      '<path d="M8 5.1v2.5M8 7.6L4.5 10.8M8 7.6l3.5 3.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" fill="none"/>' +
-      '</svg>' +
-      '<span class="ag-cs-orch-lbl">协作</span>' +
+      ORCHESTRATOR_ICON_SVG +
+      '<span class="ag-cs-orch-lbl">编排</span>' +
       '<span class="ag-cs-orch-dot" aria-hidden="true"></span>';
     btn.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
@@ -6457,8 +6459,9 @@
     }
 
     const lang = getLang();
-    const isZh = lang === 'zh-CN' || lang === 'zh-TW' || lang === 'yue';
-    const lblText = lang === 'zh-CN' ? '协作' : (lang === 'zh-TW' || lang === 'yue') ? '協作' : lang === 'ja' ? '協調' : 'Orch';
+    const isTrad = lang === 'zh-TW' || lang === 'yue';
+    const isZh = lang === 'zh-CN' || isTrad;
+    const lblText = lang === 'zh-CN' ? '编排' : isTrad ? '編排' : lang === 'ja' ? '編成' : 'Orch';
     const lblEl = btn.querySelector('.ag-cs-orch-lbl');
     if (lblEl && lblEl.textContent !== lblText) lblEl.textContent = lblText;
 
@@ -6479,22 +6482,26 @@
     }
     const lockedTip =
       lang === 'zh-CN'
-        ? '智能体运行中无法切换协作模式'
+        ? '智能体运行中无法切换编排模式'
         : lang === 'zh-TW'
-        ? '代理執行中無法切換協作模式'
+        ? '代理執行中無法切換編排模式'
         : lang === 'yue'
-        ? '代理行緊嗰陣唔可以切換協作模式'
+        ? '代理行緊嗰陣唔可以切換編排模式'
         : lang === 'ja'
-        ? 'エージェント実行中は協調モードを切り替えられません'
+        ? 'エージェント実行中はオーケストレーターを切り替えられません'
         : 'Orchestrator cannot be changed while the agent is running';
     const tip = isLocked
       ? lockedTip
       : isOrch
-      ? isZh
-        ? `协作模式已开启${targetSym ? `（${targetSym}）` : ''} — 点击切回标准模型`
+      ? isTrad
+        ? `編排模式已開啟${targetSym ? `（${targetSym}）` : ''} — 點擊切回標準模型`
+        : isZh
+        ? `编排模式已开启${targetSym ? `（${targetSym}）` : ''} — 点击切回标准模型`
         : `Orchestrator ON${targetSym ? ` (${targetSym})` : ''} — Click to return to standard model`
+      : isTrad
+      ? `點擊開啟編排模式${targetSym ? `（${targetSym}）` : ''}`
       : isZh
-      ? `点击开启协作模式${targetSym ? `（${targetSym}）` : ''}`
+      ? `点击开启编排模式${targetSym ? `（${targetSym}）` : ''}`
       : `Click to enable Orchestrator mode${targetSym ? ` (${targetSym})` : ''}`;
     if (btn.getAttribute('title') !== tip) {
       btn.setAttribute('title', tip);
@@ -6717,19 +6724,14 @@
       if (tile.orchestratorOption) {
         const isOrchOn = Boolean(tile.isOrchestratorSelected);
         const curLang = getLang();
-        const orchLabel = curLang === 'zh-CN' ? '协作模式' : (curLang === 'zh-TW' || curLang === 'yue') ? '協作模式' : 'Orchestrator';
+        const orchLabel = curLang === 'zh-CN' ? '编排模式' : (curLang === 'zh-TW' || curLang === 'yue') ? '編排模式' : 'Orchestrator';
         const orchBtn = createEl('button', `ag-cs-ps-orch-toggle${isOrchOn ? ' is-active' : ''}`);
         orchBtn.type = 'button';
         orchBtn.setAttribute('role', 'switch');
         orchBtn.setAttribute('aria-checked', isOrchOn ? 'true' : 'false');
         orchBtn.setAttribute('data-ag-no-i18n', '');
         orchBtn.innerHTML =
-          '<svg class="ag-cs-orch-ico" viewBox="0 0 16 16" aria-hidden="true">' +
-          '<circle cx="8" cy="3.2" r="1.7" fill="currentColor"/>' +
-          '<circle cx="3.3" cy="12.2" r="1.7" fill="currentColor"/>' +
-          '<circle cx="12.7" cy="12.2" r="1.7" fill="currentColor"/>' +
-          '<path d="M8 5.1v2.5M8 7.6L4.5 10.8M8 7.6l3.5 3.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" fill="none"/>' +
-          '</svg>' +
+          ORCHESTRATOR_ICON_SVG +
           `<span class="ag-cs-ps-orch-label">${orchLabel}</span>` +
           '<span class="ag-cs-orch-dot" aria-hidden="true"></span>';
         orchBtn.addEventListener('click', (ev) => {
