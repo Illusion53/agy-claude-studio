@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const cdp = require('../../src/cdp.js');
 const lifecycle = require('../../src/lifecycle.js');
 const notifyCore = require('../../src/notify-core.js');
+const aiTranslateCore = require('../../src/ai-translate-core.js');
 const scriptsCore = require('../../src/scripts-core.js');
 const periodicSync = require('../../src/periodic-sync.js');
 const i18nSync = require('../../src/i18n-sync.js');
@@ -1359,6 +1360,10 @@ async function resetI18nPackApi({
 
 function resolveNotifyDir() {
   return notifyCore.resolveNotifyDataDir(process.env, cdp.PLUGIN_DATA_DIR || null);
+}
+
+function resolveAiTranslateDir() {
+  return aiTranslateCore.resolveAiTranslateDataDir(process.env, cdp.PLUGIN_DATA_DIR || null);
 }
 
 function resolveScriptsDir() {
@@ -3486,6 +3491,104 @@ async function testNotifyApi(
   return { ...result, error: result.status >= 400 ? `HTTP ${result.status}` : 'provider_rejected' };
 }
 
+function getAiTranslateConfigApi({ dataDir = resolveAiTranslateDir(), env = process.env } = {}) {
+  const config = aiTranslateCore.readAiTranslateConfig(dataDir);
+  return {
+    ok: true,
+    config: aiTranslateCore.toPublicAiTranslateConfig(config, env),
+    models: aiTranslateCore.AI_TRANSLATE_MODELS,
+  };
+}
+
+function saveAiTranslateConfigApi(data, { dataDir = resolveAiTranslateDir(), env = process.env } = {}) {
+  const input = data && typeof data === 'object' && data.config ? data.config : data;
+  const existing = aiTranslateCore.readAiTranslateConfig(dataDir, { strict: true });
+  const patch = {};
+  if (input && typeof input === 'object') {
+    if (input.clearKey === true) {
+      patch.apiKey = '';
+    } else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
+      patch.apiKey = input.apiKey.trim();
+    } else {
+      patch.apiKey = existing.apiKey;
+    }
+    if (typeof input.model === 'string' && input.model.trim()) patch.model = input.model.trim();
+    if (typeof input.fallbackModel === 'string') {
+      patch.fallbackModel = input.fallbackModel.trim();
+    }
+    if (typeof input.longTextModel === 'string' && input.longTextModel.trim()) {
+      patch.longTextModel = input.longTextModel.trim();
+    }
+    if (typeof input.customPrompt === 'string') {
+      patch.customPrompt = input.customPrompt;
+    }
+    if (typeof input.autoTranslateThoughts === 'boolean') {
+      patch.autoTranslateThoughts = input.autoTranslateThoughts;
+    }
+  }
+  const saved = aiTranslateCore.writeAiTranslateConfig(dataDir, patch, true);
+  return {
+    ok: true,
+    config: aiTranslateCore.toPublicAiTranslateConfig(saved.config, env),
+    models: aiTranslateCore.AI_TRANSLATE_MODELS,
+  };
+}
+
+async function testAiTranslateApi(
+  data,
+  {
+    dataDir = resolveAiTranslateDir(),
+    fetchImpl = typeof fetch === 'function' ? fetch : null,
+    language = cdp.readConfig().language,
+    env = process.env,
+  } = {}
+) {
+  const input = data && typeof data === 'object' && data.config ? data.config : data;
+  const sampleOriginal =
+    'Inspecting legacy companion assets confirms only the icon file is still required by the installer build script.';
+  const configOverride = {};
+  if (input && typeof input === 'object') {
+    if (input.clearKey === true) {
+      configOverride.apiKey = '';
+    } else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
+      configOverride.apiKey = input.apiKey.trim();
+    }
+    if (typeof input.model === 'string' && input.model.trim()) configOverride.model = input.model.trim();
+    if (typeof input.fallbackModel === 'string') {
+      configOverride.fallbackModel = input.fallbackModel.trim();
+    }
+    if (typeof input.longTextModel === 'string' && input.longTextModel.trim()) {
+      configOverride.longTextModel = input.longTextModel.trim();
+    }
+    if (typeof input.customPrompt === 'string') {
+      configOverride.customPrompt = input.customPrompt;
+    }
+  }
+  const targetLang =
+    typeof input?.targetLang === 'string' && input.targetLang.trim()
+      ? input.targetLang.trim()
+      : language || 'zh-CN';
+  const res = await aiTranslateCore.translateText({
+    text: sampleOriginal,
+    targetLang,
+    scene: 'thought',
+    pluginDataDir: dataDir,
+    configOverride: Object.keys(configOverride).length ? configOverride : undefined,
+    fetchImpl,
+    env,
+  });
+  return {
+    ok: Boolean(res.ok),
+    provider: res.provider || '',
+    modelUsed: res.modelUsed || '',
+    latencyMs: Number(res.latencyMs || 0),
+    sampleOriginal,
+    sampleTranslated: res.translatedText || '',
+    fallbackReason: res.fallbackReason || '',
+    error: res.error || '',
+  };
+}
+
 async function resetStudioConfig() {
   cdp.ensureMigratedPluginConfig();
   cdp.atomicWriteFileSync(cdp.CONFIG_FILE, JSON.stringify(cdp.DEFAULT_CONFIG, null, 2) + '\n');
@@ -3531,6 +3634,9 @@ function registerStudioApis(app, ResponseClass = globalThis.Response) {
   api('/api/notify/read', () => getNotifyConfigApi());
   api('/api/notify', async (data) => saveNotifyConfigApi(data));
   api('/api/notify/test', async (data) => testNotifyApi(data));
+  api('/api/ai-translate/read', () => getAiTranslateConfigApi());
+  api('/api/ai-translate/save', async (data) => saveAiTranslateConfigApi(data));
+  api('/api/ai-translate/test', async (data) => testAiTranslateApi(data));
   api('/api/live-tasks', async (data) =>
     getLiveTasksApi({
       conversationId: String(data?.conversationId || '').trim(),
@@ -3670,10 +3776,14 @@ export {
   resetI18nPackApi,
   syncPeriodicElementsApi,
   resolveNotifyDir,
+  resolveAiTranslateDir,
   resolveScriptsDir,
   getNotifyConfigApi,
   saveNotifyConfigApi,
   testNotifyApi,
+  getAiTranslateConfigApi,
+  saveAiTranslateConfigApi,
+  testAiTranslateApi,
   getScriptsApi,
   upsertScriptApi,
   deleteScriptApi,
