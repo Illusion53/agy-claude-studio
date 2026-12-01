@@ -132,6 +132,13 @@
     '#ag-usage-monitor-capsule',
     '#ag-usage-monitor-portal',
     '[id^="ag-usage-monitor-"]',
+    '.pdf-sdk-root',
+    '.pdf-viewport',
+    '[data-testid="artifact-pdf-view"]',
+    '[data-testid="pdf-text-layer"]',
+    '.pdf-sdk-root .textLayer',
+    '.pdf-viewport .textLayer',
+    '[data-testid="artifact-pdf-view"] .textLayer',
   ].join(', ');
   // Code / editing surfaces: text is untouched, but nested toolbar buttons (e.g. "Copy code") are UI.
   const HARD = [
@@ -681,6 +688,8 @@
           const added = new Set();
           for (let i = 0; i < records.length; i += 1) {
             const r = records[i];
+            const tgt = r.target && r.target.nodeType === 1 ? r.target : r.target?.parentElement;
+            if (tgt && closestSel(tgt, optOutSel)) continue;
             if (r.type === 'characterData') {
               if (r.target && r.target.isConnected !== false) doText(r.target);
             } else if (r.type === 'attributes') {

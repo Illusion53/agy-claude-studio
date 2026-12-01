@@ -33,10 +33,13 @@ test('gemini loader: ring steps clockwise in 12 clock ticks, colour follows them
   assert.match(ring, /mask-image:\s*var\(--ag-cs-halo-mask\)/);
 });
 
-test('gemini loader: covers every host loading size and ripple container, avatar is round plate', () => {
+test('gemini loader: covers every host loading size and ripple container without universal *:has(), avatar is round plate', () => {
+  assert.ok(!css.includes(`${ON} :has(> svg.animate-spin`), 'must not use universal *:has(> svg.animate-spin)');
+  assert.ok(css.includes(`${ON} [data-ag-cs-gemini-loader-host="1"],`), 'tagged loader host flex container');
+  assert.ok(css.includes(`${ON} [data-ag-cs-gemini-loader-host="1"]::before,`), 'tagged loader host halo ring');
   for (const w of [32, 40, 48, 64]) {
-    assert.ok(css.includes(`${ON} :has(> svg.animate-spin[width="${w}"])::before`), `ring for ${w}`);
-    assert.ok(css.includes(`${ON} svg.animate-spin[width="${w}"],`) || css.includes(`${ON} svg.animate-spin[width="${w}"] {`));
+    assert.ok(css.includes(`${ON} svg.animate-spin[width="${w}"],`) || css.includes(`${ON} svg.animate-spin[width="${w}"] {`), `spinner plate for ${w}`);
+    assert.ok(runtime.includes(`svg.animate-spin[width="${w}"]`), `runtime tags parent of width=${w} spinner`);
   }
   assert.ok(css.includes(`${ON} .ripple-container::before`));
   assert.ok(css.includes(`${ON} .ripple-container > svg.floating-icon`));
@@ -45,8 +48,8 @@ test('gemini loader: covers every host loading size and ripple container, avatar
 });
 
 test('gemini loader: reduced motion stops the ring', () => {
-  const i = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  ' + ON + ' :has(> svg.animate-spin[width="32"])::before')
-    >= 0 ? 0 : css.search(/@media \(prefers-reduced-motion: reduce\) \{\r?\n  html\[data-ag-cs-style\]\[data-ag-cs-gemini-loader="on"\] :has\(> svg\.animate-spin\[width="32"\]\)::before/);
+  const i = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  ' + ON + ' [data-ag-cs-gemini-loader-host="1"]::before')
+    >= 0 ? 0 : css.search(/@media \(prefers-reduced-motion: reduce\) \{\r?\n  html\[data-ag-cs-style\]\[data-ag-cs-gemini-loader="on"\] \[data-ag-cs-gemini-loader-host="1"\]::before/);
   assert.ok(i >= 0, 'reduced-motion block for halo');
   assert.match(css.slice(css.search(/@media \(prefers-reduced-motion: reduce\) \{\r?\n  html\[data-ag-cs-style\]\[data-ag-cs-gemini-loader="on"\]/)).split('\n').slice(0, 10).join('\n'), /animation: none !important/);
 });

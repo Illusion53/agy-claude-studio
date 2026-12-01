@@ -839,7 +839,7 @@
           rec.timer = null;
           if (destroyed) return;
           const cacheEntry = activeTrajCache.get(cascadeId);
-          if (cacheEntry) cacheEntry.lastAt = 0;
+          if (cacheEntry) cacheEntry.dirty = true;
           scheduleSync();
         }, 150);
       });
@@ -1940,6 +1940,55 @@
     return '';
   }
 
+  const EDITOR_BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TR']);
+
+  function isHiddenDraftNode(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.hidden === true) return true;
+    const ariaHidden = typeof node.getAttribute === 'function' ? node.getAttribute('aria-hidden') : null;
+    if (ariaHidden === 'true') return true;
+    const st = node.style;
+    if (st && (st.display === 'none' || st.visibility === 'hidden')) return true;
+    const cls = typeof node.className === 'string' ? node.className : '';
+    if (cls && /\b(?:sr-only|hidden)\b/.test(cls)) return true;
+    return false;
+  }
+
+  function readEditorPlainText(ed) {
+    if (!ed) return '';
+    if (!ed.childNodes || ed.childNodes.length === 0) return String(ed.textContent || '');
+    const parts = [];
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        if (node.nodeValue) parts.push(node.nodeValue);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node !== ed && isHiddenDraftNode(node)) return;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'BR') {
+        parts.push('\n');
+        return;
+      }
+      const isBlock = node !== ed && EDITOR_BLOCK_TAGS.has(tag);
+      if (isBlock && parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+        parts.push('\n');
+      }
+      const kids = node.childNodes;
+      if (kids && kids.length) {
+        for (let i = 0; i < kids.length; i += 1) walk(kids[i]);
+      } else if (node.textContent) {
+        parts.push(node.textContent);
+      }
+      if (isBlock && parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+        parts.push('\n');
+      }
+    };
+    walk(ed);
+    return parts.join('');
+  }
+
   function getDraftInfo(card) {
     const scope = card || document.querySelector('[data-testid="agent-input-box"]') || document;
     const ed = scope.querySelector ? scope.querySelector('[contenteditable="true"]') : null;
@@ -1950,7 +1999,8 @@
     if (!textContentRaw.trim()) {
       return { tokens: 0, chars: 0, cjk: 0, words: 0, codeSymbols: 0 };
     }
-    const raw = String(ed.innerText ?? textContentRaw).trim();
+    // Extract plain text from DOM nodes without forcing synchronous layout.
+    const raw = readEditorPlainText(ed).trim();
     if (!raw) {
       return { tokens: 0, chars: 0, cjk: 0, words: 0, codeSymbols: 0 };
     }
@@ -4149,13 +4199,19 @@
         fetching: false,
         promise: null,
         needsRefetch: false,
+        dirty: false,
         lastStep: -1,
         lastMod: -1,
         lastSubCount: -1,
         lastRunning: false,
         lastDomSig: '',
         lastLiveSig: '',
+        lastSig: '',
+        inFlightSig: '',
+        refetchTimer: null,
         lastAt: 0,
+        lastFetchAt: 0,
+        lastFetchMs: 0,
         data: null,
       };
       activeTrajCache.set(cascadeId, entry);
@@ -4166,28 +4222,67 @@
       );
     }
     const now = Date.now();
-    const changed =
-      !entry.data ||
-      entry.lastStep !== stepCount ||
-      entry.lastMod !== lastMod ||
-      entry.lastSubCount !== childMetaList.length ||
-      entry.lastRunning !== running ||
-      entry.lastDomSig !== domSig ||
-      entry.lastLiveSig !== liveSig;
+    const reqSig = `${stepCount}|${lastMod}|${childMetaList.length}|${running ? 1 : 0}|${domSig}|${liveSig}`;
+    const sigChanged = entry.lastSig !== reqSig;
+    const runningChanged = Boolean(entry.data) && Boolean(running) !== Boolean(entry.lastRunning);
+    const changed = !entry.data || sigChanged || Boolean(entry.dirty);
 
     if (entry.promise) {
-      if (force || changed) entry.needsRefetch = true;
+      // Only queue a follow-up refetch if inputs actually changed from the in-flight request (never just because entry.data is still null).
+      if (force || (entry.inFlightSig && entry.inFlightSig !== reqSig)) {
+        entry.needsRefetch = true;
+      }
       return entry.promise;
     }
 
     const recentlySubmitted = now - lastUserSubmitAt < 12000;
     const isHot = running || Boolean(entry.data?.isRunning) || recentlySubmitted;
-    const ttlMs = isHot ? 1000 : document.hidden ? 15000 : 3500;
+    // Avoid repeatedly re-deserializing heavy conversation protobufs while idle or during rapid updates.
+    const isHeavyOrLive =
+      entry.lastFetchMs >= 80 ||
+      Number(entry.data?.totalSteps || 0) >= 60 ||
+      Boolean(liveProv);
+    const idleTtlMs = document.hidden
+      ? (isHeavyOrLive ? 120000 : 15000)
+      : isHeavyOrLive
+      ? Math.min(60000, Math.max(15000, Math.round(entry.lastFetchMs * 25)))
+      : 3500;
+    const hotTtlMs = entry.lastFetchMs >= 200
+      ? Math.min(20000, Math.max(4000, Math.round(entry.lastFetchMs * 6)))
+      : entry.lastFetchMs >= 80
+      ? 2000
+      : 1000;
+    const ttlMs = isHot ? hotTtlMs : idleTtlMs;
     if (!force && !changed && entry.data && now - entry.lastAt < ttlMs) {
       return entry.data;
     }
+    const computeHeavyCooldownMs = (fetchMs) =>
+      fetchMs >= 200 ? Math.min(20000, Math.max(2500, Math.round(fetchMs * 6))) : 0;
+    if (!force && entry.data && entry.lastFetchMs >= 200) {
+      const baseCooldownMs = computeHeavyCooldownMs(entry.lastFetchMs);
+      // Allow running start/stop transitions to refresh after a short floor so HUD/mascot stay responsive.
+      const effectiveCooldownMs = runningChanged ? Math.min(baseCooldownMs, 1200) : baseCooldownMs;
+      const sinceLastFetch = now - (entry.lastFetchAt || entry.lastAt);
+      if (sinceLastFetch < effectiveCooldownMs) {
+        if (changed && !entry.refetchTimer && !destroyed) {
+          const remainMs = Math.max(150, effectiveCooldownMs - sinceLastFetch + 50);
+          entry.refetchTimer = setTimeout(() => {
+            entry.refetchTimer = null;
+            if (!destroyed) scheduleSync();
+          }, remainMs);
+        }
+        return entry.data;
+      }
+    }
 
+    if (entry.refetchTimer) {
+      clearTimeout(entry.refetchTimer);
+      entry.refetchTimer = null;
+    }
+    entry.dirty = false;
     entry.fetching = true;
+    entry.inFlightSig = reqSig;
+    const fetchStartedAt = Date.now();
     entry.promise = (async () => {
       try {
         const res = await resolveTrajectoryPayload(cascadeId, sum, h, {
@@ -4263,14 +4358,29 @@
         entry.lastRunning = running;
         entry.lastDomSig = domSig;
         entry.lastLiveSig = liveSig;
+        entry.lastSig = reqSig;
         entry.lastAt = Date.now();
+        entry.lastFetchAt = entry.lastAt;
+        entry.lastFetchMs = Math.max(0, entry.lastFetchAt - fetchStartedAt);
       } catch {} finally {
         entry.fetching = false;
+        entry.inFlightSig = '';
         entry.promise = null;
         if (entry.needsRefetch && !destroyed) {
           entry.needsRefetch = false;
-          entry.lastAt = 0;
-          scheduleSync();
+          entry.dirty = true;
+          if (entry.lastFetchMs >= 200) {
+            const cooldownMs = Math.min(20000, Math.max(2500, Math.round(entry.lastFetchMs * 6)));
+            const remainMs = Math.max(150, cooldownMs - (Date.now() - (entry.lastFetchAt || entry.lastAt)) + 50);
+            if (!entry.refetchTimer) {
+              entry.refetchTimer = setTimeout(() => {
+                entry.refetchTimer = null;
+                if (!destroyed) scheduleSync();
+              }, remainMs);
+            }
+          } else {
+            scheduleSync();
+          }
         }
       }
       return entry.data;
@@ -4318,6 +4428,11 @@
       iterations: mode === 'loop' ? Infinity : 1,
       fill: 'forwards',
     });
+    if (document.hidden && mode === 'loop' && typeof anim.pause === 'function') {
+      try {
+        anim.pause();
+      } catch {}
+    }
     crabState.stage.animation = anim;
     if (mode === 'once') {
       anim.finished.then(
@@ -4462,11 +4577,45 @@
     return { root, sprite, strip };
   }
 
+  let lastConvoCrabView = null;
+
+  function syncConvoCrabAttr(activeCard) {
+    const nextView =
+      activeCard && typeof activeCard.closest === 'function'
+        ? activeCard.closest('[data-testid="conversation-view"]')
+        : null;
+    if (lastConvoCrabView && lastConvoCrabView !== nextView) {
+      try {
+        lastConvoCrabView.removeAttribute('data-ag-cs-convo-crab');
+      } catch {}
+      lastConvoCrabView = null;
+    }
+    if (nextView) {
+      if (nextView.getAttribute('data-ag-cs-convo-crab') !== '1') {
+        nextView.setAttribute('data-ag-cs-convo-crab', '1');
+      }
+      lastConvoCrabView = nextView;
+    }
+  }
+
+  function syncCrabVisibility() {
+    const anim = crabState.stage?.animation;
+    try {
+      if (document.hidden) {
+        if (anim && anim.playState === 'running' && typeof anim.pause === 'function') anim.pause();
+      } else {
+        if (anim && anim.playState === 'paused' && typeof anim.play === 'function') anim.play();
+        if (!destroyed) scheduleSync();
+      }
+    } catch {}
+  }
+
   function unmountCrab() {
     if (crabState.stage.timer) clearTimeout(crabState.stage.timer);
     if (crabState.stage.animation) crabState.stage.animation.cancel();
     if (crabState.root && crabState.root.parentElement) crabState.root.parentElement.removeChild(crabState.root);
     if (crabState.anchor) crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
+    syncConvoCrabAttr(null);
     crabState.root = null;
     crabState.sprite = null;
     crabState.strip = null;
@@ -4479,6 +4628,7 @@
       unmountCrab();
       return;
     }
+    syncConvoCrabAttr(activeCard);
     let needsStep = false;
     if (!crabState.root) {
       const built = buildCrabNode();
@@ -7587,6 +7737,21 @@
         if (shouldClear) hasLowerClearance = true;
       }
     }
+
+    // 0d. Tuck crab when slash-command / mention listbox popup opens inside agent-input-box
+    const shouldTuck =
+      Boolean(active) &&
+      Boolean(
+        typeof inputBox.querySelector === 'function' &&
+          inputBox.querySelector('[role="listbox"], [role="option"], [data-testid="slash-command-menu"]')
+      );
+    if (shouldTuck) {
+      if (inputBox.getAttribute?.('data-ag-cs-crab-tucked') !== '1') {
+        inputBox.setAttribute('data-ag-cs-crab-tucked', '1');
+      }
+    } else if (inputBox.hasAttribute?.('data-ag-cs-crab-tucked')) {
+      inputBox.removeAttribute('data-ag-cs-crab-tucked');
+    }
   }
 
   const UM_CAPSULE_ID = 'ag-usage-monitor-capsule';
@@ -8373,10 +8538,12 @@
       pinnedDock.trackRaf = 0;
       if (destroyed || !pinnedDock.el || !pinnedDock.el.isConnected) return;
       syncPinnedStudioDockPosition();
-      if (!pinnedDock.soloMode && !pinnedDock.auxMaximized) notifyHostAuxReposition();
       const t = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
       if (t < pinnedDock.trackUntil) {
         pinnedDock.trackRaf = requestAnimationFrame(tick);
+      } else if (!pinnedDock.soloMode && !pinnedDock.auxMaximized) {
+        // Dispatch a single resize notification after the split transition settles (never 60fps during PDF/aux rendering).
+        notifyHostAuxReposition();
       }
     };
     pinnedDock.trackRaf = requestAnimationFrame(tick);
@@ -9070,8 +9237,13 @@
       renderToolbarPinButtonIcon(btn, sidecarId);
 
       const active = isSidecarCurrentlyActive(sidecarId);
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (btn.classList.contains('is-active') !== active) {
+        btn.classList.toggle('is-active', active);
+      }
+      const pressedVal = active ? 'true' : 'false';
+      if (btn.getAttribute('aria-pressed') !== pressedVal) {
+        btn.setAttribute('aria-pressed', pressedVal);
+      }
 
       if (btn !== cursor) {
         toolbarPinGroupEl.insertBefore(btn, cursor || null);
@@ -9235,7 +9407,6 @@
           pinnedDock.splitEl?.style?.setProperty?.('--ag-cs-dock-w', `${nextW}px`);
         }
         syncPinnedStudioDockPosition();
-        if (!pinnedDock.soloMode && !pinnedDock.auxMaximized) notifyHostAuxReposition();
       };
       pinnedDock.dragUp = () => {
         stopDockDrag();
@@ -9484,8 +9655,18 @@
     if (pinnedDock.splitEl !== split) {
       detachDockSplitListeners();
       pinnedDock.splitEl = split;
-      pinnedDock.splitTransitionStart = () => trackDockTransition(650);
-      pinnedDock.splitTransitionEnd = () => scheduleDockPositionSync();
+      const isDirectSplitLayoutTransition = (ev) => {
+        const tgt = ev?.target;
+        if (!tgt || (tgt !== split && tgt.parentElement !== split)) return false;
+        const prop = String(ev?.propertyName || '').toLowerCase();
+        return !prop || /^(?:width|max-width|min-width|flex|transform|left|right|inset|padding)/i.test(prop);
+      };
+      pinnedDock.splitTransitionStart = (ev) => {
+        if (isDirectSplitLayoutTransition(ev)) trackDockTransition(650);
+      };
+      pinnedDock.splitTransitionEnd = (ev) => {
+        if (isDirectSplitLayoutTransition(ev)) scheduleDockPositionSync();
+      };
       split.addEventListener?.('transitionstart', pinnedDock.splitTransitionStart, true);
       split.addEventListener?.('transitionend', pinnedDock.splitTransitionEnd, true);
 
@@ -9702,7 +9883,7 @@
           if (openPopover) closeContextPopover();
           const cachedForCrab = inConvo && cascadeId ? activeTrajCache.get(cascadeId)?.data || null : null;
           if (card === primaryCard) activeInfoForCrab = cachedForCrab;
-          if (inConvo && cascadeId && card === primaryCard) {
+          if (cfg.mascot === 'crab' && inConvo && cascadeId && card === primaryCard) {
             fetchActiveConvo(cascadeId, false, card).then((fresh) => {
               if (!destroyed && fresh && fresh !== cachedForCrab && isCardStillInCascade(card, cascadeId)) {
                 syncCrab(primaryCard, fresh);
@@ -10767,11 +10948,18 @@
   }
 
   // ── Main Synchronization Loop & Global Event Handlers ──────────────────
+  const OBSERVER_SYNC_MIN_GAP_MS = 120;
   let syncQueued = false;
   let syncTimer = null;
   let syncIsRaf = false;
+  let observerSyncTimer = null;
+  let lastRunSyncAt = 0;
 
   function cancelScheduledSync() {
+    if (observerSyncTimer !== null) {
+      clearTimeout(observerSyncTimer);
+      observerSyncTimer = null;
+    }
     if (syncTimer === null) return;
     try {
       if (syncIsRaf && typeof cancelAnimationFrame === 'function') {
@@ -11092,8 +11280,141 @@
     );
   }
 
+  const GEMINI_LOADER_SPIN_SEL =
+    'svg.animate-spin[width="32"], svg.animate-spin[width="40"], svg.animate-spin[width="48"], svg.animate-spin[width="64"]';
+  const taggedGeminiLoaderHosts = new Set();
+
+  function syncGeminiLoaderHosts() {
+    if (cfg.geminiLoader === false) {
+      for (const host of Array.from(taggedGeminiLoaderHosts)) {
+        try {
+          host.removeAttribute('data-ag-cs-gemini-loader-host');
+        } catch {}
+        taggedGeminiLoaderHosts.delete(host);
+      }
+      return;
+    }
+    const nextHosts = new Set();
+    if (typeof document.querySelectorAll === 'function') {
+      const svgs = document.querySelectorAll(GEMINI_LOADER_SPIN_SEL);
+      for (let i = 0; i < svgs.length; i += 1) {
+        const parent = svgs[i]?.parentElement;
+        if (parent && parent !== document.body && parent !== document.documentElement) {
+          nextHosts.add(parent);
+          if (parent.getAttribute('data-ag-cs-gemini-loader-host') !== '1') {
+            parent.setAttribute('data-ag-cs-gemini-loader-host', '1');
+          }
+          taggedGeminiLoaderHosts.add(parent);
+        }
+      }
+    }
+    for (const host of Array.from(taggedGeminiLoaderHosts)) {
+      if (!host.isConnected || !nextHosts.has(host)) {
+        try {
+          host.removeAttribute('data-ag-cs-gemini-loader-host');
+        } catch {}
+        taggedGeminiLoaderHosts.delete(host);
+      }
+    }
+  }
+
+  const GLASS_SEARCH_INPUT_SEL = 'input[data-testid="history-search-input"], input[data-testid="customizations-search"]';
+  const taggedGlassSearchHosts = new Set();
+  const taggedHomeSheets = new Set();
+  const taggedHomeCrabTips = new Set();
+
+  function syncGlassSearchHosts() {
+    if (cfg.glassEffect === false) {
+      for (const host of Array.from(taggedGlassSearchHosts)) {
+        try {
+          host.removeAttribute('data-ag-cs-glass-search');
+        } catch {}
+        taggedGlassSearchHosts.delete(host);
+      }
+      return;
+    }
+    const nextHosts = new Set();
+    if (typeof document.querySelectorAll === 'function') {
+      const searchInputs = document.querySelectorAll(GLASS_SEARCH_INPUT_SEL);
+      for (let i = 0; i < searchInputs.length; i += 1) {
+        const p = searchInputs[i]?.parentElement;
+        if (p && p !== document.body && p !== document.documentElement) {
+          nextHosts.add(p);
+          if (p.getAttribute?.('data-ag-cs-glass-search') !== '1') {
+            p.setAttribute('data-ag-cs-glass-search', '1');
+          }
+          taggedGlassSearchHosts.add(p);
+        }
+      }
+    }
+    for (const host of Array.from(taggedGlassSearchHosts)) {
+      if (!host.isConnected || !nextHosts.has(host)) {
+        try {
+          host.removeAttribute('data-ag-cs-glass-search');
+        } catch {}
+        taggedGlassSearchHosts.delete(host);
+      }
+    }
+  }
+
+  function syncHomeSheetAttr() {
+    const nextSheets = new Set();
+    const nextCrabTips = new Set();
+    if (typeof document.querySelectorAll === 'function') {
+      const homes = document.querySelectorAll('.agy-home');
+      for (let i = 0; i < homes.length; i += 1) {
+        const home = homes[i];
+        const sheet = typeof home?.closest === 'function' ? home.closest('.agy-sheet') : null;
+        if (sheet) {
+          nextSheets.add(sheet);
+          if (sheet.getAttribute?.('data-ag-cs-home-sheet') !== '1') {
+            sheet.setAttribute('data-ag-cs-home-sheet', '1');
+          }
+          taggedHomeSheets.add(sheet);
+        }
+        if (cfg.homeLayout === 'studio' && home && typeof home.querySelector === 'function' && home.querySelector('.ag-cs-crab')) {
+          const homeChildren = Array.from(home.children || []);
+          for (let j = 0; j < homeChildren.length; j += 1) {
+            const wrap = homeChildren[j];
+            if (!wrap || wrap.tagName !== 'DIV' || wrap.classList?.contains?.('ag-cs-ripple-host')) continue;
+            const firstCol = wrap.firstElementChild;
+            if (!firstCol || firstCol.tagName !== 'DIV') continue;
+            const colChildren = Array.from(firstCol.children || []);
+            const hasPopulatedTips = colChildren.some(
+              (c) => c && c.tagName === 'DIV' && c.classList?.contains?.('mt-auto') && c.childElementCount > 0
+            );
+            if (hasPopulatedTips) {
+              nextCrabTips.add(firstCol);
+              if (firstCol.getAttribute?.('data-ag-cs-home-crab-tips') !== '1') {
+                firstCol.setAttribute('data-ag-cs-home-crab-tips', '1');
+              }
+              taggedHomeCrabTips.add(firstCol);
+            }
+          }
+        }
+      }
+    }
+    for (const sheet of Array.from(taggedHomeSheets)) {
+      if (!sheet.isConnected || !nextSheets.has(sheet)) {
+        try {
+          sheet.removeAttribute('data-ag-cs-home-sheet');
+        } catch {}
+        taggedHomeSheets.delete(sheet);
+      }
+    }
+    for (const col of Array.from(taggedHomeCrabTips)) {
+      if (!col.isConnected || !nextCrabTips.has(col)) {
+        try {
+          col.removeAttribute('data-ag-cs-home-crab-tips');
+        } catch {}
+        taggedHomeCrabTips.delete(col);
+      }
+    }
+  }
+
   function runSync() {
     if (destroyed) return;
+    lastRunSyncAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     if (openPopover && (!openPopover.isConnected || !openPopoverAnchor || !openPopoverAnchor.isConnected)) {
       closeContextPopover();
     }
@@ -11101,6 +11422,9 @@
       closeEffortPopover();
     }
     applyRootAttrs();
+    syncGeminiLoaderHosts();
+    syncGlassSearchHosts();
+    syncHomeSheetAttr();
     const inHero = Boolean(document.querySelector('.agy-home [data-testid="home-greeting"]'));
     syncGreeting(inHero);
     if (inHero && cfg.homeLayout === 'studio') {
@@ -11119,6 +11443,10 @@
 
   function scheduleSync() {
     if (destroyed || syncQueued) return;
+    if (observerSyncTimer !== null) {
+      clearTimeout(observerSyncTimer);
+      observerSyncTimer = null;
+    }
     syncQueued = true;
     if (!document.hidden && typeof requestAnimationFrame === 'function') {
       syncIsRaf = true;
@@ -11135,6 +11463,20 @@
         runSync();
       }, 50);
     }
+  }
+
+  function scheduleObserverSync() {
+    if (destroyed || syncQueued || observerSyncTimer !== null) return;
+    const now = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+    const elapsed = now - lastRunSyncAt;
+    if (elapsed >= OBSERVER_SYNC_MIN_GAP_MS) {
+      scheduleSync();
+      return;
+    }
+    observerSyncTimer = setTimeout(() => {
+      observerSyncTimer = null;
+      if (!destroyed) scheduleSync();
+    }, Math.max(16, Math.ceil(OBSERVER_SYNC_MIN_GAP_MS - elapsed)));
   }
 
   function onStoreChanged() {
@@ -11576,24 +11918,73 @@
     );
   }
 
+  const IGNORED_HEAVY_WIDGET_SEL =
+    '.monaco-editor, .xterm, .pdf-sdk-root, .pdf-viewport, [data-testid="artifact-pdf-view"], [data-testid="pdf-text-layer"], .pdf-sdk-root .textLayer, .pdf-viewport .textLayer, [data-testid="artifact-pdf-view"] .textLayer';
+
+  function areAllNodesOwnPlugin(nodeList) {
+    if (!nodeList || nodeList.length === 0) return true;
+    for (let i = 0; i < nodeList.length; i += 1) {
+      const n = nodeList[i];
+      if (!n || !isOwnPluginNode(n)) return false;
+    }
+    return true;
+  }
+
+  function isTrackedHostClassMutation(m, targetEl) {
+    if (m.attributeName !== 'class' || !targetEl || targetEl.nodeType !== 1) return false;
+    const tag = String(targetEl.tagName || '').toLowerCase();
+    if (tag === 'svg' && cfg.geminiLoader !== false) {
+      if (
+        targetEl.classList?.contains?.('animate-spin') ||
+        targetEl.parentElement?.getAttribute?.('data-ag-cs-gemini-loader-host') === '1'
+      ) {
+        return true;
+      }
+    }
+    if (
+      typeof targetEl.closest === 'function' &&
+      targetEl.closest('[data-testid="agent-input-box"]') &&
+      !targetEl.closest('[contenteditable="true"]')
+    ) {
+      if (
+        targetEl.hasAttribute?.('data-ag-cs-queued') ||
+        targetEl.hasAttribute?.('data-ag-cs-takeover') ||
+        /queued|running|takeover|task/i.test(String(targetEl.getAttribute?.('data-testid') || ''))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function isIgnorableMutation(m) {
-    if (isOwnPluginNode(m.target)) return true;
-    if (m.type === 'attributes' && m.target !== document.body && m.target !== document.documentElement) {
-      return !isDockStateAttrMutation(m);
-    }
     const targetEl = m.target && typeof m.target.closest === 'function' ? m.target : m.target?.parentElement;
-    if (m.type === 'characterData') {
-      if (!targetEl || typeof targetEl.closest !== 'function') return true;
-      return !targetEl.closest('[data-testid="conversation-view"], [data-testid="agent-input-box"]');
-    }
     if (
       m.type === 'childList' &&
       targetEl &&
       typeof targetEl.closest === 'function' &&
-      targetEl.closest('.monaco-editor, .xterm') &&
+      targetEl.closest(IGNORED_HEAVY_WIDGET_SEL) &&
       !targetEl.closest('[data-testid="agent-input-box"]')
     ) {
       return true;
+    }
+    if (isOwnPluginNode(m.target)) return true;
+    if (m.type === 'attributes' && m.target !== document.body && m.target !== document.documentElement) {
+      if (isDockStateAttrMutation(m)) return false;
+      return !isTrackedHostClassMutation(m, targetEl);
+    }
+    if (m.type === 'characterData') {
+      if (!targetEl || typeof targetEl.closest !== 'function') return true;
+      return !targetEl.closest('[data-testid="conversation-view"], [data-testid="agent-input-box"]');
+    }
+    if (m.type === 'childList') {
+      if (
+        (m.addedNodes?.length || m.removedNodes?.length) &&
+        areAllNodesOwnPlugin(m.addedNodes) &&
+        areAllNodesOwnPlugin(m.removedNodes)
+      ) {
+        return true;
+      }
     }
     return false;
   }
@@ -11672,7 +12063,11 @@
     }
     if (hasRelevant && hasNonCharData) {
       cancelScheduledDockSync();
-      scheduleSync();
+      if (hasDockAttrOnly) {
+        scheduleSync();
+      } else {
+        scheduleObserverSync();
+      }
       return;
     }
     if (hasDockAttrOnly) {
@@ -11682,7 +12077,7 @@
     if (!charDataThrottleTimer) {
       charDataThrottleTimer = setTimeout(() => {
         charDataThrottleTimer = null;
-        if (!destroyed) scheduleSync();
+        if (!destroyed) scheduleObserverSync();
       }, 250);
     }
   });
@@ -11732,6 +12127,12 @@
     }
     for (const id of submitSyncTimers) clearTimeout(id);
     submitSyncTimers.clear();
+    for (const entry of activeTrajCache.values()) {
+      if (entry && entry.refetchTimer) {
+        clearTimeout(entry.refetchTimer);
+        entry.refetchTimer = null;
+      }
+    }
     cancelSideQuestionRestore();
     if (caretRaf) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(caretRaf);
@@ -11765,6 +12166,11 @@
         window.removeEventListener('resize', onWindowResize);
       } catch {}
     }
+    if (typeof document.removeEventListener === 'function') {
+      try {
+        document.removeEventListener('visibilitychange', syncCrabVisibility);
+      } catch {}
+    }
     if (Array.isArray(globalThis.__agCsCleanups)) {
       const idx = globalThis.__agCsCleanups.indexOf(teardownCore);
       if (idx >= 0) globalThis.__agCsCleanups.splice(idx, 1);
@@ -11774,10 +12180,61 @@
   globalThis.__agCsCleanups = Array.isArray(globalThis.__agCsCleanups) ? globalThis.__agCsCleanups : [];
   globalThis.__agCsCleanups.push(teardownCore);
 
+  // ── PDF.js Hidden Measurement Canvas Guard ───────────────────────────────
+  // Antigravity's bundled PDF.js TextLayer appends <canvas class="hiddenCanvasElement">
+  // directly to document.body and alternates ctx.measureText() with appending <span>s
+  // into .textLayer. In Blink, calling measureText() on a connected canvas while document
+  // style is dirty forces a synchronous full-document Document::recalcStyle() per span
+  // (~55ms x 650 spans = ~40s freeze on long chats due to host compiled_tailwind.css :has()
+  // rules). Detaching that single off-screen measurement canvas preserves bit-identical
+  // text metrics (including document.fonts) while preventing forced style recalc storms.
+  let origCanvasMeasureText = null;
+  let guardedCanvasMeasureText = null;
+
+  function installPdfMeasureTextGuard() {
+    if (guardedCanvasMeasureText) return;
+    const proto = typeof CanvasRenderingContext2D !== 'undefined' && CanvasRenderingContext2D?.prototype;
+    if (!proto || typeof proto.measureText !== 'function') return;
+    const orig = proto.measureText;
+    const wrapped = function agCsGuardedMeasureText() {
+      const canvas = this && this.canvas;
+      const isPdfHiddenCanvas = Boolean(
+        canvas &&
+          canvas.isConnected &&
+          canvas.parentElement === document.body &&
+          (canvas.classList?.contains?.('hiddenCanvasElement') || canvas.className === 'hiddenCanvasElement')
+      );
+      if (isPdfHiddenCanvas) {
+        try {
+          canvas.remove();
+        } catch {}
+      }
+      return orig.apply(this, arguments);
+    };
+    try {
+      proto.measureText = wrapped;
+      origCanvasMeasureText = orig;
+      guardedCanvasMeasureText = wrapped;
+    } catch {}
+  }
+
+  function uninstallPdfMeasureTextGuard() {
+    if (!guardedCanvasMeasureText || !origCanvasMeasureText) return;
+    try {
+      const proto = typeof CanvasRenderingContext2D !== 'undefined' && CanvasRenderingContext2D?.prototype;
+      if (proto && proto.measureText === guardedCanvasMeasureText) {
+        proto.measureText = origCanvasMeasureText;
+      }
+    } catch {}
+    guardedCanvasMeasureText = null;
+    origCanvasMeasureText = null;
+  }
+
   let lifecycleStarted = false;
   function startLifecycle() {
     if (destroyed || lifecycleStarted || !document.documentElement) return;
     lifecycleStarted = true;
+    installPdfMeasureTextGuard();
     observer.observe(document.documentElement, {
       childList: true,
       characterData: true,
@@ -11791,9 +12248,12 @@
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onWindowResize);
     }
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', syncCrabVisibility);
+    }
 
     pollTimer = setInterval(() => {
-      if (destroyed) return;
+      if (destroyed || document.hidden) return;
       applyRootAttrs();
       if (document.querySelector('.agy-home') && cfg.homeLayout === 'studio') {
         refreshUsageRollup(false);
@@ -12296,6 +12756,7 @@
         cleanupLegacyAuroraArtifacts,
         restoreGreetings,
         teardownPageTranslate,
+        uninstallPdfMeasureTextGuard,
         () => {
           for (const unsub of Array.from(lexCompactUnsubs)) {
             try {
@@ -12322,6 +12783,29 @@
       document.querySelectorAll('[data-ag-cs-inline-model-wrap]').forEach((el) => {
         el.removeAttribute('data-ag-cs-inline-model-wrap');
       });
+      document.querySelectorAll('[data-ag-cs-gemini-loader-host]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-gemini-loader-host');
+      });
+      document.querySelectorAll('[data-ag-cs-glass-search]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-glass-search');
+      });
+      document.querySelectorAll('[data-ag-cs-home-sheet]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-home-sheet');
+      });
+      document.querySelectorAll('[data-ag-cs-home-crab-tips]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-home-crab-tips');
+      });
+      document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-crab-tucked');
+      });
+      taggedGeminiLoaderHosts.clear();
+      taggedGlassSearchHosts.clear();
+      taggedHomeSheets.clear();
+      taggedHomeCrabTips.clear();
+      document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-convo-crab');
+      });
+      lastConvoCrabView = null;
       document.querySelectorAll('[data-ag-cs-queued], [data-ag-cs-takeover]').forEach((el) => {
         el.removeAttribute('data-ag-cs-queued');
         el.removeAttribute('data-ag-cs-takeover');
@@ -12352,6 +12836,7 @@
           'data-ag-cs-palette',
           'data-ag-cs-glass',
           'data-ag-cs-home',
+          'data-ag-cs-in-home',
           'data-ag-cs-composer',
           'data-ag-cs-logo-ink',
           'data-ag-cs-gemini-loader',
