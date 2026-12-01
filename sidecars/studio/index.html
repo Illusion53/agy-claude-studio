@@ -7903,8 +7903,12 @@
     void loadConversationInspector();
     void loadLiveTasks();
     void loadScripts();
+    function isStudioFrameVisible() {
+      if (document.visibilityState === 'hidden') return false;
+      return Number(window.innerWidth || 0) > 0 && Number(window.innerHeight || 0) > 0;
+    }
     setInterval(() => {
-      if (document.visibilityState !== 'hidden') {
+      if (isStudioFrameVisible()) {
         void refreshStatus();
       }
     }, 8000);
@@ -7912,17 +7916,22 @@
     function scheduleLiveTasksPoll() {
       if (liveTasksPollTimer) clearTimeout(liveTasksPollTimer);
       const hasRunning = Array.isArray(liveTasksState.running) && liveTasksState.running.length > 0;
-      const delay = hasRunning ? 1400 : 3200;
+      const delay = hasRunning ? 2000 : 4500;
       liveTasksPollTimer = setTimeout(async () => {
-        if (document.visibilityState !== 'hidden' && activeTab === 'chat') {
+        if (isStudioFrameVisible() && activeTab === 'chat') {
           await loadLiveTasks();
         }
         scheduleLiveTasksPoll();
       }, delay);
     }
     scheduleLiveTasksPoll();
+    document.addEventListener('visibilitychange', () => {
+      if (isStudioFrameVisible() && activeTab === 'chat') {
+        void loadLiveTasks();
+      }
+    });
     setInterval(() => {
-      if (document.visibilityState !== 'hidden' && activeTab === 'chat') {
+      if (isStudioFrameVisible() && activeTab === 'chat') {
         void loadConversationInspector();
       }
     }, 5000);

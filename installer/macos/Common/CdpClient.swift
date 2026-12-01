@@ -525,6 +525,39 @@ enum CdpHelper {
         return (computeHash(bundle), computeHash(css))
     }
 
+    private static let frameEarlySkipGuardJs = #"""
+    const shouldSkipEarlyFrame = (() => {
+      const proto = typeof location !== 'undefined' && location && location.protocol ? String(location.protocol).toLowerCase() : '';
+      if (!proto) return false;
+      if (/^(?:about|blob|data|chrome|chrome-extension|devtools|vscode-webview|agy-favicon):$/i.test(proto)) return true;
+      const href = location && location.href ? String(location.href) : '';
+      let parsedUrl = null;
+      if (href) { try { parsedUrl = new URL(href); } catch {} }
+      const pathname = String((location && location.pathname) || (parsedUrl ? parsedUrl.pathname : '') || '');
+      const isSubFrame = (() => { try { return typeof window !== 'undefined' && Boolean(window.top) && window.top !== window; } catch { return true; } })();
+      if (proto === 'plugin:') {
+        const pluginHost = String((location && (location.hostname || location.host)) || (parsedUrl ? parsedUrl.hostname : '') || '').toLowerCase();
+        return !pluginHost.startsWith('swarm--') && !/^plugin:\/\/swarm--/i.test(href);
+      }
+      if (proto === 'file:' || proto === 'vscode-file:') {
+        return isSubFrame || /\.pdf$/i.test(pathname);
+      }
+      if (proto === 'http:' || proto === 'https:') {
+        if (!isSubFrame) return false;
+        const host = String((location && location.hostname) || (parsedUrl ? parsedUrl.hostname : '') || '').toLowerCase();
+        const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+        const hasExtParam = (() => {
+          try { if (parsedUrl && (parsedUrl.searchParams.has('extensionView') || parsedUrl.searchParams.has('extensionVariant'))) return true; } catch {}
+          const rawSearch = String((location && location.search) || '');
+          return /(?:^\?|&)extension(?:View|Variant)=/i.test(rawSearch);
+        })();
+        const isChatPath = new RegExp('/c/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/|$)', 'i').test(pathname);
+        return !isLoopback || (!hasExtParam && !isChatPath);
+      }
+      return false;
+    })();
+"""#
+
     static func buildConfigScriptExpression(baseDir: String, manifest: PluginManifest, expectedCodeHash: String) -> String {
         var payload = readConfig(baseDir: baseDir, manifest: manifest)
         payload["binding"] = .string(manifest.settingBinding)
@@ -534,6 +567,8 @@ enum CdpHelper {
         let verJson = MiniJson.stringifyString(manifest.version)
         return """
         (() => {
+        \(frameEarlySkipGuardJs)
+          if (shouldSkipEarlyFrame) return null;
           const nextCfg = \(payloadJson);
           globalThis.__agCsOverrideConfig = nextCfg;
           if (
@@ -565,9 +600,14 @@ enum CdpHelper {
         initCfg["codeHash"] = .string(codeHash)
 
         let styleIdJson = MiniJson.stringifyString(manifest.styleId)
+        let verJson = MiniJson.stringifyString(manifest.version)
         var sb = ""
         sb.reserveCapacity(css.count + bundle.count + 4096)
         sb.append("(() => {\n")
+        sb.append(frameEarlySkipGuardJs)
+        sb.append("\n    if (shouldSkipEarlyFrame) return { version: ")
+        sb.append(verJson)
+        sb.append(", status: 'skipped-non-host', state: null };\n")
         sb.append("    const css = ")
         sb.append(MiniJson.stringifyString(css))
         sb.append(";\n")

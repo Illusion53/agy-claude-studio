@@ -351,8 +351,18 @@ async function collectSortedCdpCandidates(cdpClient = cdp, preferredConversation
   return all;
 }
 
-async function queryHostSideQuestions(preferredConversationId = '', { cdpClient = cdp } = {}) {
-  const reqId = String(preferredConversationId || '').trim();
+const SIDE_QUESTIONS_CACHE_TTL_MS = 4500;
+const sideQuestionsCache = new Map();
+const sideQuestionsInFlight = new Map();
+let sideQuestionsCacheGen = 0;
+
+function clearSideQuestionsCache() {
+  sideQuestionsCacheGen += 1;
+  sideQuestionsCache.clear();
+  sideQuestionsInFlight.clear();
+}
+
+async function queryHostSideQuestionsUncached(reqId, cdpClient) {
   const candidates = await collectSortedCdpCandidates(cdpClient, reqId);
   let fallback = { ok: false, conversationId: reqId, items: [] };
   for (const { page: p } of candidates) {
@@ -378,6 +388,42 @@ async function queryHostSideQuestions(preferredConversationId = '', { cdpClient 
   return fallback;
 }
 
+async function queryHostSideQuestions(
+  preferredConversationId = '',
+  { cdpClient = cdp, cacheTtlMs = SIDE_QUESTIONS_CACHE_TTL_MS, forceRefresh = false } = {}
+) {
+  const reqId = String(preferredConversationId || '').trim();
+  const useCache = cdpClient === cdp && Number(cacheTtlMs) > 0;
+  if (!useCache) {
+    return queryHostSideQuestionsUncached(reqId, cdpClient);
+  }
+  const now = Date.now();
+  if (!forceRefresh) {
+    const cached = sideQuestionsCache.get(reqId);
+    if (cached && now < cached.expiresAt) {
+      return cached.value;
+    }
+    const pending = sideQuestionsInFlight.get(reqId);
+    if (pending) return pending;
+  }
+  const gen = sideQuestionsCacheGen;
+  const job = queryHostSideQuestionsUncached(reqId, cdpClient)
+    .then((res) => {
+      if (gen === sideQuestionsCacheGen) {
+        if (sideQuestionsCache.size >= 24) sideQuestionsCache.clear();
+        sideQuestionsCache.set(reqId, { value: res, expiresAt: Date.now() + Number(cacheTtlMs) });
+      }
+      return res;
+    })
+    .finally(() => {
+      if (sideQuestionsInFlight.get(reqId) === job) {
+        sideQuestionsInFlight.delete(reqId);
+      }
+    });
+  sideQuestionsInFlight.set(reqId, job);
+  return job;
+}
+
 function shouldContinueSideQuestionSearch(res) {
   if (!res || res.ok) return false;
   const tag = String(res.reason || res.action || res.status || '').trim();
@@ -385,6 +431,7 @@ function shouldContinueSideQuestionSearch(res) {
 }
 
 async function openSideQuestionInHost(data = {}, { cdpClient = cdp } = {}) {
+  clearSideQuestionsCache();
   const hasExplicitIndex = data?.index !== undefined && data?.index !== null && data?.index !== '';
   const payload = {
     conversationId: String(data?.conversationId || '').trim(),
@@ -1455,7 +1502,7 @@ async function getLiveTasksCdpFallback() {
             const stopBtn = document.querySelector('.surface-composer-card button[aria-label*="取消"], .surface-composer-card button[aria-label*="Cancel"], .surface-composer-card button[aria-label*="Stop"]');
             const isRunning = Boolean(stopBtn && stopBtn.offsetParent !== null);
             const rows = Array.from(document.querySelectorAll('[data-testid="conversation-row-sidebar"]')).slice(0, 5).map((r, i) => {
-              const txt = (r.innerText || '').trim().split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+              const txt = (r.textContent || '').trim().split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
               const spinning = Boolean(r.querySelector('.animate-spin, [data-running="true"], svg.animate-spin'));
               return {
                 id: 'dom_' + i,

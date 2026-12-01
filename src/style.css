@@ -730,7 +730,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.dark .token.macro {
 
 /* ── 2. Shell, Sidebar Hairline & Scrollbars ────────────────────────────── */
 html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell,
-html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet:has(.agy-home) {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet[data-ag-cs-home-sheet="1"] {
   background-color: var(--ag-cs-canvas) !important;
   background-image: none !important;
 }
@@ -740,7 +740,9 @@ html[data-ag-cs-style] [data-testid="sidebar-split"] > div:nth-child(2) {
   width: 0.5px !important;
 }
 
-html[data-ag-cs-style] * {
+/* Scope standard scrollbar styling to scroll containers (never universal `*`, which forces
+   Blink RecalcStyle across thousands of PDF.js text-layer spans and inline nodes). */
+html[data-ag-cs-style] :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto, .ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
   scrollbar-width: thin;
   scrollbar-color: var(--ag-cs-scroll) transparent;
 }
@@ -757,6 +759,23 @@ html[data-ag-cs-style] ::-webkit-scrollbar-thumb {
 }
 html[data-ag-cs-style] ::-webkit-scrollbar-thumb:hover {
   background: var(--ag-cs-scroll-hover);
+}
+/* Respect host hidden-scrollbar contracts (notably PDF.js .pdf-viewport ResizeObserver fit-to-width) */
+html[data-ag-cs-style] .pdf-viewport,
+html[data-ag-cs-style] [data-testid="pdf-viewport"],
+html[data-ag-cs-style] .pdf-sdk-root .scrollbar-none,
+html[data-ag-cs-style] .scrollbar-none,
+html[data-ag-cs-style] .jetski-scrollable-element {
+  scrollbar-width: none;
+}
+html[data-ag-cs-style] .pdf-viewport::-webkit-scrollbar,
+html[data-ag-cs-style] [data-testid="pdf-viewport"]::-webkit-scrollbar,
+html[data-ag-cs-style] .pdf-sdk-root .scrollbar-none::-webkit-scrollbar,
+html[data-ag-cs-style] .scrollbar-none::-webkit-scrollbar,
+html[data-ag-cs-style] .jetski-scrollable-element::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Topbar & Header icon plates (28px, radius 8px) */
@@ -808,8 +827,9 @@ html[data-ag-cs-style][data-ag-cs-home="studio"] .agy-home > div:not(.ag-cs-ripp
   gap: 10px !important;
 }
 
-/* Reserve bottom clearance when populated Announcements/tips coexist with pixel crab */
-html[data-ag-cs-style][data-ag-cs-home="studio"] .agy-home:has(.ag-cs-crab) > div:not(.ag-cs-ripple-host) > div:first-child:has(> div.mt-auto > *) {
+/* Reserve bottom clearance when populated Announcements/tips coexist with pixel crab
+   Tagged in JS by syncHomeSheetAttr() to avoid universal :has(> div.mt-auto > *) invalidations. */
+html[data-ag-cs-style][data-ag-cs-home="studio"] .agy-home > div:not(.ag-cs-ripple-host) > div[data-ag-cs-home-crab-tips="1"] {
   padding-bottom: 36px !important;
 }
 
@@ -1948,15 +1968,15 @@ html[data-ag-cs-composer="off"] .agy-composer-footer:has(> .ag-cs-inline-stats, 
   height: 72px;
   pointer-events: none;
   user-select: none;
+  contain: layout style;
   transition: opacity 120ms ease;
 }
 .ag-cs-crab:not([data-ready]) {
   visibility: hidden;
 }
-/* Tuck crab smoothly away when slash-command / mention popup opens directly above composer */
-[data-testid="agent-input-box"]:has([role="listbox"], [role="option"], [data-testid="slash-command-menu"]) .ag-cs-crab,
-.relative.w-full:has([role="listbox"], [role="option"]) ~ .surface-composer .ag-cs-crab,
-div.relative.w-full:has([role="listbox"], [role="option"]) .ag-cs-crab {
+/* Tuck crab smoothly away when slash-command / mention popup opens directly above composer.
+   Tagged in JS by syncCrabClearance() to avoid :has([role=...]) invalidations on PDF textLayer spans. */
+[data-testid="agent-input-box"][data-ag-cs-crab-tucked="1"] .ag-cs-crab {
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -1968,6 +1988,7 @@ div.relative.w-full:has([role="listbox"], [role="option"]) .ag-cs-crab {
   width: calc(var(--ag-cs-mascot-w, 0) * 2px);
   height: calc(var(--ag-cs-mascot-h, 0) * 2px);
   overflow: hidden;
+  contain: strict;
 }
 
 .ag-cs-crab-strip {
@@ -1979,6 +2000,7 @@ div.relative.w-full:has([role="listbox"], [role="option"]) .ag-cs-crab {
   background-repeat: no-repeat;
   background-size: calc(var(--ag-cs-mascot-cell-w, 0) * var(--ag-cs-mascot-columns, 8) * 2px) auto;
   image-rendering: pixelated;
+  will-change: transform;
 }
 
 .ag-cs-crab-strip::after {
@@ -2006,20 +2028,9 @@ div.relative.w-full:has([role="listbox"], [role="option"]) .ag-cs-crab {
 }
 
 /* Prevent Queued-Message ("排队中的消息 / 待发消息"), Q&A / Permission Takeover Card,
-   Side-Question Panel, and active Running-Tasks Panel from overlapping Clawd mascot */
-html[data-ag-cs-style] div:has(> [data-testid="interaction-takeover-card"]):has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab),
-html[data-ag-cs-style] [data-testid="interaction-takeover-card"]:has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab),
-html[data-ag-cs-style] [data-testid="side-question-panel"]:has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab) {
-  position: relative !important;
-  z-index: 12 !important;
-}
-
-html[data-ag-cs-style] [data-testid="agent-input-box"]:has(.ag-cs-crab):not(:has([data-testid="running-items-panel"][class*="grid-rows-[1fr]"])) > div.hidden-if-empty:not(:empty),
-html[data-ag-cs-style] [data-testid="agent-input-box"] > div[data-ag-cs-queued="1"],
-html[data-ag-cs-style] [data-testid="agent-input-box"]:has(.ag-cs-crab) #antigravity\.agentSidePanelInputBox > div:has(> [data-testid="running-items-panel"][class*="grid-rows-[1fr]"]),
-html[data-ag-cs-style] [data-testid="side-question-panel"]:has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab):not(:has(~ * [data-testid="agent-input-box"] > div.hidden-if-empty:not(:empty), ~ * [data-testid="agent-input-box"] [data-testid="running-items-panel"][class*="grid-rows-[1fr]"])),
-html[data-ag-cs-style] div:has(> [data-testid="interaction-takeover-card"]):has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab):not(:has(~ [data-testid="side-question-panel"], ~ * [data-testid="agent-input-box"] > div.hidden-if-empty:not(:empty), ~ * [data-testid="agent-input-box"] [data-testid="running-items-panel"][class*="grid-rows-[1fr]"])),
-html[data-ag-cs-style] [data-testid="interaction-takeover-card"]:has(~ * [data-testid="agent-input-box"] .ag-cs-crab, ~ [data-testid="agent-input-box"] .ag-cs-crab):not(:has(~ [data-testid="side-question-panel"], ~ * [data-testid="agent-input-box"] > div.hidden-if-empty:not(:empty), ~ * [data-testid="agent-input-box"] [data-testid="running-items-panel"][class*="grid-rows-[1fr]"])),
+   Side-Question Panel, and active Running-Tasks Panel from overlapping Clawd mascot.
+   Tagged in JS by syncCrabClearance() to avoid document-wide sibling :has() selectors. */
+html[data-ag-cs-style] [data-testid="agent-input-box"] [data-ag-cs-queued="1"],
 html[data-ag-cs-style] [data-ag-cs-takeover="1"] {
   margin-bottom: 46px !important;
   position: relative !important;
@@ -2092,7 +2103,7 @@ html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-s
 }
 
 /* Conversation bottom clearance so last turn / badges clear pixel crab cleanly */
-html[data-ag-cs-style]:has([data-testid="conversation-view"] .ag-cs-crab) [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] > div.mx-auto.w-full {
+html[data-ag-cs-style] [data-testid="conversation-view"][data-ag-cs-convo-crab="1"] [data-testid="autoscroll-viewport"] > div.mx-auto.w-full {
   padding-bottom: 44px !important;
 }
 
@@ -4365,8 +4376,7 @@ html[data-ag-cs-style][data-ag-cs-glass="on"] .ag-cs-effort-popover,
 html[data-ag-cs-style][data-ag-cs-glass="on"] .ag-cs-ps-drawer,
 html[data-ag-cs-style][data-ag-cs-glass="on"] [data-testid="title-menu-bar"] [role="menu"],
 html[data-ag-cs-style][data-ag-cs-glass="on"] button[aria-label*="Scroll to bottom" i],
-html[data-ag-cs-style][data-ag-cs-glass="on"] div:has(> input[data-testid="history-search-input"]),
-html[data-ag-cs-style][data-ag-cs-glass="on"] div:has(> input[data-testid="customizations-search"]),
+html[data-ag-cs-style][data-ag-cs-glass="on"] [data-ag-cs-glass-search="1"],
 html[data-ag-cs-style][data-ag-cs-glass="on"] nav[data-testid="plugins-tabs"],
 html[data-ag-cs-style][data-ag-cs-glass="on"] .settings-modal-container div.rounded-xl.border.border-border {
   backdrop-filter: blur(18px) saturate(1.22) !important;
@@ -4902,21 +4912,17 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] {
   }
 }
 /* 12-tick halo ring: the host loading container becomes a centred flex column; the ring
-   (::before, 136px) is pulled over the 100px Gemini-chan avatar by a negative margin. */
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="32"]),
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="40"]),
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="48"]),
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="64"]),
+   (::before, 136px) is pulled over the 100px Gemini-chan avatar by a negative margin.
+   Containers around svg.animate-spin[width="32|40|48|64"] are tagged in JS with
+   data-ag-cs-gemini-loader-host="1" to avoid unscoped *:has(...) matching on every node. */
+html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] [data-ag-cs-gemini-loader-host="1"],
 html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container {
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
 }
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="32"])::before,
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="40"])::before,
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="48"])::before,
-html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="64"])::before,
+html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] [data-ag-cs-gemini-loader-host="1"]::before,
 html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container::before {
   content: "";
   display: block;
@@ -4970,28 +4976,27 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > .rippl
   border-color: color-mix(in srgb, var(--ag-cs-accent, #d97757) 42%, transparent) !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="32"])::before,
-  html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="40"])::before,
-  html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="48"])::before,
-  html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] :has(> svg.animate-spin[width="64"])::before,
+  html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] [data-ag-cs-gemini-loader-host="1"]::before,
   html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container::before {
     animation: none !important;
   }
 }
 
 /* ── Persistent 3-Column Claude Studio Dock ────────────────────────────────── */
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]):not(:has(> [data-split-overlaid="true"])) > :last-child {
+/* Aux-pane maximize / overlaid state is synced onto data-ag-cs-dock-aux-max="1" by JS
+   (syncPinnedStudioDock / applyPinnedDockStateToDom) so [data-testid="aux-pane-split"]
+   never uses :has() across the fileView/PDF subtree. */
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child {
   max-width: calc(100% - 340px - var(--ag-cs-dock-w, 310px)) !important;
 }
 
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]):not(:has(> [data-split-overlaid="true"])) > :last-child > [data-split-sized] {
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child > [data-split-sized] {
   max-width: calc(var(--split-root-size) - 340px - var(--ag-cs-dock-w, 310px)) !important;
 }
 
 [data-testid="aux-pane-split"][data-ag-cs-dock-aux-max="1"] > .ag-cs-pinned-dock,
 [data-testid="aux-pane-split"][data-split-transition="maximizing"] > .ag-cs-pinned-dock,
-[data-testid="aux-pane-split"][data-split-transition="restoring"] > .ag-cs-pinned-dock,
-[data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > .ag-cs-pinned-dock {
+[data-testid="aux-pane-split"][data-split-transition="restoring"] > .ag-cs-pinned-dock {
   z-index: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -4999,8 +5004,7 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > .rippl
 
 [data-testid="aux-pane-split"][data-ag-cs-dock-aux-max="1"] ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"],
 [data-testid="aux-pane-split"][data-split-transition="maximizing"] ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"],
-[data-testid="aux-pane-split"][data-split-transition="restoring"] ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"],
-[data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"] {
+[data-testid="aux-pane-split"][data-split-transition="restoring"] ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
@@ -5019,7 +5023,7 @@ html[data-ag-cs-style] .agy-sheet [data-testid="aux-pane-split"][data-split-root
   padding-right: max(8px, calc(var(--ag-cs-dock-solo-pr, 44px) - 4px - var(--ag-cs-dock-w, 310px))) !important;
 }
 
-html[data-ag-cs-style] .agy-sheet [data-testid="aux-pane-split"][data-split-root="true"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]):not(:has(> [data-split-overlaid="true"])) [data-side-panel-strip] {
+html[data-ag-cs-style] .agy-sheet [data-testid="aux-pane-split"][data-split-root="true"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) [data-side-panel-strip] {
   padding-right: max(8px, calc(var(--ag-cs-dock-solo-pr, 80px) - var(--ag-cs-dock-w, 310px))) !important;
 }
 
