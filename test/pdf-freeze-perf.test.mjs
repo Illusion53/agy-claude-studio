@@ -13,7 +13,6 @@ const i18nCore = require(path.join(root, 'src', 'i18n-core.js'));
 const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 const runtime = fs.readFileSync(path.join(root, 'src', 'ui-runtime.js'), 'utf8');
 const csClient = fs.readFileSync(path.join(root, 'installer', 'common', 'CdpClient.cs'), 'utf8');
-const swiftClient = fs.readFileSync(path.join(root, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
 
 function makeThrowingDocument() {
   return new Proxy(
@@ -126,13 +125,10 @@ test('buildInjectExpression and buildConfigScriptExpression share identical earl
   }
 });
 
-test('native C# and Swift watchers embed the same early frame skip guard in both inject and config scripts', () => {
+test('native C# watcher embeds the same early frame skip guard in both inject and config scripts', () => {
   assert.ok(csClient.includes('FrameEarlySkipGuardJs'), 'CdpClient.cs must define FrameEarlySkipGuardJs');
   assert.ok(csClient.includes('if (shouldSkipEarlyFrame) return null;'), 'CdpClient.cs BuildConfigScriptExpression must early-skip');
   assert.ok(csClient.includes("if (shouldSkipEarlyFrame) return { version:"), 'CdpClient.cs BuildInjectExpression must early-skip');
-  assert.ok(swiftClient.includes('frameEarlySkipGuardJs'), 'CdpClient.swift must define frameEarlySkipGuardJs');
-  assert.ok(swiftClient.includes('if (shouldSkipEarlyFrame) return null;'), 'CdpClient.swift buildConfigScriptExpression must early-skip');
-  assert.ok(swiftClient.includes("if (shouldSkipEarlyFrame) return { version:"), 'CdpClient.swift buildInjectExpression must early-skip');
 });
 
 test('i18n-core skips PDF subtree mutations before enumerating addedNodes and narrows .textLayer to PDF containers', () => {

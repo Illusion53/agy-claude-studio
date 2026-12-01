@@ -321,7 +321,6 @@ test('unified artifact naming, native plugin payload, and version parity stay co
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   const csClient = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
   const csSetup = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
-  const swiftClient = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
 
   assert.equal(cdp.PLUGIN_VERSION, pkg.version);
   assert.equal(csClient.match(/GetString\(raw, "version", "([^"]+)"\)/)?.[1], pkg.version);
@@ -331,7 +330,6 @@ test('unified artifact naming, native plugin payload, and version parity stay co
   assert.match(csSetup, /return InstallerCore\.FallbackVersion;/);
   const csSetupExtraVers = [...csSetup.matchAll(/"(\d+\.\d+\.\d+)"/g)].map((m) => m[1]).filter((v) => v !== pkg.version);
   assert.deepEqual(csSetupExtraVers, []);
-  assert.equal(swiftClient.match(/raw\["version"\]\?\.stringValue \?\? "([^"]+)"/)?.[1], pkg.version);
 
   assert.equal(normalizeVersion('v2.1.0'), '2.1.0');
   assert.equal(normalizeVersion('2.1.0'), '2.1.0');
@@ -340,8 +338,6 @@ test('unified artifact naming, native plugin payload, and version parity stay co
     version: '2.1.0',
     windowsInstaller: 'Claude-Studio-v2.1.0-Windows-x64.exe',
     pluginZip: 'Claude-Studio-v2.1.0-plugin.zip',
-    macosDmg: 'Claude-Studio-v2.1.0-macOS-universal.dmg',
-    macosApp: 'Claude Studio.app',
   });
   assert.equal(createManifest('v2.1.0').version, '2.1.0');
 

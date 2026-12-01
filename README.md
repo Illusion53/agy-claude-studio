@@ -228,14 +228,19 @@ Download `Claude-Studio-v<version>-Windows-x64.exe` from [GitHub Releases](https
 - Creates persistent Desktop and Start Menu shortcuts featuring the custom **Gemini × Clawd** icon pointing directly to your local `Antigravity.exe --remote-debugging-port=0`.
 - Supports clean uninstallation via Windows Settings → Installed Apps.
 
-#### Option 2: Cross-Platform Universal Plugin ZIP & Manual Clone
+#### Option 2: macOS / Linux One-Line Installer & Universal Plugin ZIP
 
-Download `Claude-Studio-v<version>-plugin.zip` from [GitHub Releases](https://github.com/eosglyph/agy-claude-studio/releases):
+For **macOS & Linux**, run the zero-dependency one-line installer in your terminal:
+```bash
+curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash
+```
+- Downloads the latest `Claude-Studio-v<version>-plugin.zip` (with `SHA256SUMS.txt` verification), deploys to `~/.gemini/config/plugins/agy-claude-studio`, preserves all personal data under `~/.gemini/antigravity/plugin_data/agy-claude-studio` and custom `scripts/ops/` scripts, cleans up legacy macOS LaunchAgents, and enables the native plugin automatically.
+- Supports `--status`, `--uninstall` (preserves personal data unless `--purge-data` is passed), `--version <ver>`, and offline `--zip <path>` via `curl ... | bash -s -- <flag>`.
+
+For **offline / manual installation**, download `Claude-Studio-v<version>-plugin.zip` from [GitHub Releases](https://github.com/eosglyph/agy-claude-studio/releases):
 - Extract the archive into `~/.gemini/config/plugins/` (creating `~/.gemini/config/plugins/agy-claude-studio`).
 - Fully quit Antigravity (including the system tray icon) and relaunch with `--remote-debugging-port=0` (or run `npm run launch` / `node src/inject.js --launch`).
 - Confirm **`Claude Studio`** is enabled under **Customizations → Plugins**.
-
-> **Platform Note**: The maintainer does not currently have access to physical Mac hardware. macOS and Linux users are encouraged to install via the universal `plugin.zip` or by asking Gemini in Antigravity. Real-hardware feedback is warmly welcomed!
 
 <details>
 <summary><b>Manual Git Clone, Local Builds & Companion Scripts</b></summary>
@@ -263,12 +268,6 @@ Download `Claude-Studio-v<version>-plugin.zip` from [GitHub Releases](https://gi
   powershell -NoProfile -ExecutionPolicy Bypass -File .\companion\setup-companion.ps1
   ```
   When the native plugin is already installed, the companion launcher script automatically yields and simply launches Antigravity with `--remote-debugging-port=0` and the custom icon.
-
-- **Build macOS Universal `.app` / `.dmg` Locally**:
-  ```bash
-  npm run build:macos
-  ```
-  Produces a universal (`arm64` + `x86_64`) `Claude Studio.app` and `Claude-Studio-v<version>-macOS-universal.dmg`. If macOS Gatekeeper flags an ad-hoc signed binary on first launch, right-click → **Open** or run `xattr -cr "/Applications/Claude Studio.app"`.
 
 </details>
 
@@ -398,7 +397,6 @@ If you run Windows without TUN mode or a system-wide proxy and instead inject pr
 npm test                 # Run automated test suite (Node.js >= 22, zero dependencies)
 npm run build:installer  # Build Windows single-file x64 installer
 npm run build:release    # Build Windows companion launcher release pack
-npm run build:macos      # Build macOS Universal .app & .dmg (requires macOS environment)
 ```
 
 <details>
@@ -424,11 +422,12 @@ agy-claude-studio/
 │   └── ripple-core.js                          # Home ASCII noise field & 2D wave solver
 ├── locales/                                    # Bundled and on-demand language pack dictionaries
 ├── i18n-compat.json                            # Built-in translation protection rules for companion plugins
-├── installer/ & companion/                     # Windows (C#) / macOS (Swift) installers & companion scripts
+├── install.sh                                  # macOS / Linux one-line installer (plugin.zip + SHA256 verify)
+├── installer/ & companion/                     # Windows (C#) installer & companion scripts
 ├── scripts/                                    # Stop hook, changelog fetcher, Windows helper & build pipelines
 │   ├── notify-stop.mjs / fetch-agy-changelog.mjs # Stop hook runner & Antigravity changelog fetcher (auto-CN)
 │   ├── WindowsFileAction.cs                    # Native Windows file action helper (flicker-free Explorer selection & open)
-│   └── build-*.mjs                             # Installer, macOS, locale-pack & release build scripts
+│   └── build-*.mjs                             # Windows installer, plugin ZIP, locale-pack & release build scripts
 ├── test/                                       # node:test automated test suite
 └── assets/                                     # Icons, animated banners & UI screenshots
 ```
