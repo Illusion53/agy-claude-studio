@@ -10760,23 +10760,207 @@
   }
 
   // ── Thought Summary On-Demand Translation ──────────────────────────────
+  const THOUGHT_TR_BAR_CLS = 'ag-cs-thought-tr-bar';
+  const THOUGHT_TR_META_CLS = 'ag-cs-thought-tr-meta';
   const THOUGHT_TR_BTN_CLS = 'ag-cs-thought-tr-btn';
   const THOUGHT_TR_BOX_CLS = 'ag-cs-thought-tr-box';
   const THOUGHT_TR_ORIG_HIDDEN_CLS = 'ag-cs-thought-orig-hidden';
   const THOUGHT_TR_TIMEOUT_MS = 16000;
   const THOUGHT_TR_CACHE_LIMIT = 200;
+  const THOUGHT_TR_STORAGE_KEY = 'ag-cs-thought-tr-cache-v1';
+  const THOUGHT_TR_STORAGE_LIMIT = 80;
   const THOUGHT_TR_TRIGGER_SEL = 'button[data-testid="thinking-collapsible-trigger"]';
   const thoughtTranslateCache = new Map();
   const thoughtTranslateUiState = new Map(); // key: `${targetLang}::${hash}` -> { translated: bool, visible: bool, bilingual: bool, userHidden?: bool }
   const pendingThoughtTranslates = new Map();
+  const inFlightThoughtRequests = new Map(); // cacheKey -> Promise<res>
+  let thoughtCacheHydrated = false;
+  let thoughtPersistTimer = null;
   const thoughtAutoTried = new Set();
   const thoughtAutoQueue = [];
   const thoughtStabilityMap = new WeakMap(); // parentEl -> { sig: string, changedAt: number }
   const THOUGHT_AUTO_STABLE_MS = 1800;
+  let thoughtUserCollapsed = new WeakSet();
+  const thoughtProgrammaticClicks = new WeakSet();
+  let thoughtExpandState = new WeakMap(); // triggerBtn -> { attempts: number, lastAt: number, wasThinking: boolean }
+  const THOUGHT_AUTO_EXPAND_BATCH = 4;
+  const THOUGHT_AUTO_EXPAND_COOLDOWN_MS = 250;
+  let thoughtAutoExpandTimer = null;
   let thoughtAutoActive = false;
   let thoughtAutoTimer = null;
   let thoughtStabilityTimer = null;
   let thoughtTrSeq = 0;
+
+  function clickThoughtTriggerProgrammatically(triggerBtn) {
+    if (!triggerBtn || !triggerBtn.isConnected) return false;
+    thoughtProgrammaticClicks.add(triggerBtn);
+    try {
+      triggerBtn.click();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      thoughtProgrammaticClicks.delete(triggerBtn);
+    }
+  }
+
+  function handleThoughtTriggerClick(ev) {
+    if (destroyed || cfg.thoughtAutoExpand !== true) return;
+    const target = ev && ev.target;
+    const triggerBtn = target && typeof target.closest === 'function'
+      ? target.closest(THOUGHT_TR_TRIGGER_SEL)
+      : null;
+    if (!triggerBtn || isOwnPluginNode(triggerBtn)) return;
+    if (thoughtProgrammaticClicks.has(triggerBtn)) return;
+    const wasExpanded = triggerBtn.getAttribute('aria-expanded') === 'true';
+    if (wasExpanded) {
+      thoughtUserCollapsed.add(triggerBtn);
+    } else {
+      thoughtUserCollapsed.delete(triggerBtn);
+    }
+  }
+
+  function findAncestorToolGroupScroll(el) {
+    let cur = el && el.parentElement;
+    for (let i = 0; i < 10 && cur; i += 1) {
+      const prev = cur.previousElementSibling;
+      if (
+        prev &&
+        prev.tagName === 'BUTTON' &&
+        prev.getAttribute('data-testid') === 'tool-group-collapsible' &&
+        cur.classList &&
+        cur.classList.contains('overflow-y-auto')
+      ) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function syncThoughtScrollClamp(parentEl, shouldUnclamp) {
+    if (!parentEl) return;
+    const scrollWrap = parentEl.querySelector(':scope > .overflow-y-auto');
+    if (scrollWrap) {
+      if (shouldUnclamp) {
+        if (scrollWrap.getAttribute('data-ag-cs-thought-scroll') !== 'full') {
+          scrollWrap.setAttribute('data-ag-cs-thought-scroll', 'full');
+        }
+      } else if (scrollWrap.hasAttribute('data-ag-cs-thought-scroll')) {
+        scrollWrap.removeAttribute('data-ag-cs-thought-scroll');
+      }
+    }
+  }
+
+  function syncToolGroupThoughtScrollClamps(triggers) {
+    const activeToolGroups = new Set();
+    const shouldEnable = cfg.thoughtAutoExpand === true || cfg.thoughtTranslate !== false;
+    if (shouldEnable && triggers) {
+      for (const triggerBtn of triggers) {
+        if (!triggerBtn || !triggerBtn.isConnected || isOwnPluginNode(triggerBtn)) continue;
+        if (triggerBtn.getAttribute('aria-expanded') !== 'true') continue;
+        if (isThinkingInProgress(triggerBtn)) continue;
+        const tgScroll = findAncestorToolGroupScroll(triggerBtn.parentElement);
+        if (tgScroll) activeToolGroups.add(tgScroll);
+      }
+    }
+    for (const tgScroll of activeToolGroups) {
+      if (tgScroll.getAttribute('data-ag-cs-thought-scroll') !== 'full') {
+        tgScroll.setAttribute('data-ag-cs-thought-scroll', 'full');
+      }
+    }
+    document.querySelectorAll('[data-ag-cs-thought-scroll="full"]').forEach((el) => {
+      const prev = el.previousElementSibling;
+      if (prev && prev.tagName === 'BUTTON' && prev.getAttribute('data-testid') === 'tool-group-collapsible') {
+        if (!activeToolGroups.has(el)) {
+          el.removeAttribute('data-ag-cs-thought-scroll');
+        }
+      }
+    });
+  }
+
+  function clearAllThoughtScrollClamps() {
+    document.querySelectorAll('[data-ag-cs-thought-scroll]').forEach((el) => {
+      el.removeAttribute('data-ag-cs-thought-scroll');
+    });
+  }
+
+  function syncThoughtAutoExpand(triggers) {
+    if (destroyed || cfg.thoughtAutoExpand !== true) return;
+    const list = triggers || document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
+    const now = Date.now();
+    let expandedThisPass = 0;
+    let needRetryMs = 0;
+    for (const triggerBtn of list) {
+      if (!triggerBtn || !triggerBtn.isConnected || isOwnPluginNode(triggerBtn)) continue;
+      const expanded = triggerBtn.getAttribute('aria-expanded') === 'true';
+      const thinking = isThinkingInProgress(triggerBtn);
+      syncThoughtScrollClamp(triggerBtn.parentElement, expanded && !thinking);
+      const st = thoughtExpandState.get(triggerBtn) || { attempts: 0, lastAt: 0, wasThinking: false };
+      if (thinking) {
+        st.wasThinking = true;
+      }
+      if (expanded) {
+        thoughtExpandState.set(triggerBtn, st);
+        continue;
+      }
+      if (thoughtUserCollapsed.has(triggerBtn)) {
+        st.wasThinking = false;
+        thoughtExpandState.set(triggerBtn, st);
+        continue;
+      }
+      const justFinishedThinking = st.wasThinking && !thinking;
+      if (justFinishedThinking) {
+        st.attempts = 0;
+        st.wasThinking = false;
+      }
+      if (st.attempts >= 2) {
+        thoughtExpandState.set(triggerBtn, st);
+        continue;
+      }
+      const sinceLast = now - st.lastAt;
+      if (st.lastAt > 0 && sinceLast < THOUGHT_AUTO_EXPAND_COOLDOWN_MS) {
+        const wait = THOUGHT_AUTO_EXPAND_COOLDOWN_MS - sinceLast + 30;
+        needRetryMs = needRetryMs ? Math.min(needRetryMs, wait) : wait;
+        thoughtExpandState.set(triggerBtn, st);
+        continue;
+      }
+      if (expandedThisPass >= THOUGHT_AUTO_EXPAND_BATCH) {
+        needRetryMs = needRetryMs ? Math.min(needRetryMs, 90) : 90;
+        break;
+      }
+      st.attempts += 1;
+      st.lastAt = now;
+      thoughtExpandState.set(triggerBtn, st);
+      if (clickThoughtTriggerProgrammatically(triggerBtn)) {
+        expandedThisPass += 1;
+      }
+    }
+    if (needRetryMs > 0 && !thoughtAutoExpandTimer && !destroyed) {
+      thoughtAutoExpandTimer = setTimeout(() => {
+        thoughtAutoExpandTimer = null;
+        if (!destroyed && cfg.thoughtAutoExpand === true) {
+          syncThoughtAutoExpand();
+          if (cfg.thoughtTranslate !== false) scheduleSync();
+        }
+      }, needRetryMs);
+    }
+    if (expandedThisPass > 0 && !destroyed) {
+      scheduleSync();
+    }
+  }
+
+  function teardownThoughtAutoExpand() {
+    if (thoughtAutoExpandTimer) {
+      clearTimeout(thoughtAutoExpandTimer);
+      thoughtAutoExpandTimer = null;
+    }
+    thoughtUserCollapsed = new WeakSet();
+    thoughtExpandState = new WeakMap();
+    if (cfg.thoughtTranslate === false || destroyed) {
+      clearAllThoughtScrollClamps();
+    }
+  }
 
   function getThoughtTranslateStrings(lang = getLang()) {
     if (lang === 'zh-TW') {
@@ -10878,12 +11062,89 @@
     return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${str.length}`;
   }
 
+  function hydrateThoughtTranslateCache() {
+    if (thoughtCacheHydrated) return;
+    thoughtCacheHydrated = true;
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      const raw = sessionStorage.getItem(THOUGHT_TR_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      for (const item of parsed) {
+        if (!Array.isArray(item) || typeof item[0] !== 'string' || !item[1] || typeof item[1].translatedText !== 'string') {
+          continue;
+        }
+        const [k, entry, ui] = item;
+        if (!thoughtTranslateCache.has(k)) {
+          thoughtTranslateCache.set(k, {
+            translatedText: entry.translatedText,
+            provider: entry.provider || 'google-gtx',
+            modelUsed: entry.modelUsed || entry.provider || 'google-gtx',
+            cached: true,
+            latencyMs: Number(entry.latencyMs || 0),
+            fallbackReason: entry.fallbackReason || '',
+          });
+        }
+        if (ui && typeof ui === 'object' && !thoughtTranslateUiState.has(k)) {
+          thoughtTranslateUiState.set(k, {
+            translated: ui.translated !== false,
+            visible: ui.visible !== false,
+            bilingual: Boolean(ui.bilingual),
+            userHidden: Boolean(ui.userHidden),
+          });
+        }
+      }
+    } catch {}
+  }
+
+  function flushPersistThoughtTranslateCache() {
+    if (thoughtPersistTimer) {
+      clearTimeout(thoughtPersistTimer);
+      thoughtPersistTimer = null;
+    }
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      const entries = Array.from(thoughtTranslateCache.entries()).slice(-THOUGHT_TR_STORAGE_LIMIT);
+      const payload = entries.map(([k, entry]) => {
+        const ui = thoughtTranslateUiState.get(k);
+        return [
+          k,
+          {
+            translatedText: String(entry?.translatedText || '').slice(0, 16000),
+            provider: entry?.provider || 'google-gtx',
+            modelUsed: entry?.modelUsed || 'google-gtx',
+          },
+          ui
+            ? {
+                translated: Boolean(ui.translated),
+                visible: Boolean(ui.visible),
+                bilingual: Boolean(ui.bilingual),
+                userHidden: Boolean(ui.userHidden),
+              }
+            : null,
+        ];
+      });
+      sessionStorage.setItem(THOUGHT_TR_STORAGE_KEY, JSON.stringify(payload));
+    } catch {}
+  }
+
+  function schedulePersistThoughtTranslateCache() {
+    if (thoughtPersistTimer) return;
+    thoughtPersistTimer = setTimeout(() => {
+      flushPersistThoughtTranslateCache();
+    }, 120);
+  }
+
   function setThoughtTranslateCache(cacheKey, entry) {
-    if (thoughtTranslateCache.size >= THOUGHT_TR_CACHE_LIMIT) {
+    if (thoughtTranslateCache.has(cacheKey)) {
+      thoughtTranslateCache.delete(cacheKey);
+    } else if (thoughtTranslateCache.size >= THOUGHT_TR_CACHE_LIMIT) {
       const oldestKey = thoughtTranslateCache.keys().next().value;
       if (oldestKey !== undefined) thoughtTranslateCache.delete(oldestKey);
     }
     thoughtTranslateCache.set(cacheKey, entry);
+    schedulePersistThoughtTranslateCache();
   }
 
   function isThinkingInProgress(triggerBtn) {
@@ -10954,7 +11215,6 @@
   }
 
   function formatThoughtProviderBadge(entry, lang = getLang()) {
-    const s = getThoughtTranslateStrings(lang);
     const model = String(entry?.modelUsed || '').trim();
     const provider = String(entry?.provider || '').trim();
     const isEn = lang === 'en';
@@ -10962,21 +11222,13 @@
     const isTrad = lang === 'zh-TW' || lang === 'yue';
     const isGtx = provider === 'google-gtx' || model === 'google-gtx';
     if (isGtx) {
-      return isEn ? 'Google Translate' : isJa ? 'Google 機械翻訳' : isTrad ? 'Google 機翻' : 'Google 机翻';
+      return isEn ? 'Google' : isJa ? 'Google 翻訳' : isTrad ? 'Google 機翻' : 'Google 机翻';
     }
-    let name = 'AI Studio';
-    if (/gemma-4-26b/i.test(model)) {
-      name = 'Gemma 4 26B';
-    } else if (/gemma-4-31b/i.test(model)) {
-      name = 'Gemma 4 31B';
-    } else if (/gemini-3\.5-flash-lite/i.test(model)) {
-      name = 'Gemini 3.5 Flash Lite';
-    } else if (/gemini-3\.1-flash-lite/i.test(model)) {
-      name = 'Gemini 3.1 Flash Lite';
-    } else if (model) {
-      name = model;
-    }
-    return `${name} ${s.suffixTr}`;
+    if (/gemma-4-26b/i.test(model)) return 'Gemma 4 26B';
+    if (/gemma-4-31b/i.test(model)) return 'Gemma 4 31B';
+    if (/gemini-3\.5-flash-lite/i.test(model)) return 'Gemini 3.5 Flash Lite';
+    if (/gemini-3\.1-flash-lite/i.test(model)) return 'Gemini 3.1 Flash Lite';
+    return model || 'AI Studio';
   }
 
   function appendThoughtInlineText(el, text) {
@@ -11152,10 +11404,93 @@
     });
   }
 
-  function mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, entry, uiState) {
-    if (!mdRoot || !mdRoot.parentElement) return null;
+  function appendThoughtParagraphs(container, paragraphs, clsName) {
+    for (const para of paragraphs) {
+      const p = document.createElement('p');
+      p.className = clsName;
+      const lines = para.split('\n');
+      lines.forEach((line, idx) => {
+        if (idx > 0) p.appendChild(document.createElement('br'));
+        appendThoughtInlineText(p, line);
+      });
+      container.appendChild(p);
+    }
+  }
+
+  function getThoughtBarElements(parentEl) {
+    if (!parentEl) return { bar: null, meta: null, btn: null };
+    const bar = parentEl.querySelector(':scope > .' + THOUGHT_TR_BAR_CLS);
+    const meta = bar ? bar.querySelector(':scope > .' + THOUGHT_TR_META_CLS) : null;
+    const btn = bar
+      ? bar.querySelector(':scope > .' + THOUGHT_TR_BTN_CLS)
+      : parentEl.querySelector(':scope > .' + THOUGHT_TR_BTN_CLS);
+    return { bar, meta, btn };
+  }
+
+  function clearThoughtHeaderMeta(parentEl) {
+    const { meta } = getThoughtBarElements(parentEl);
+    if (!meta) return;
+    meta.hidden = true;
+    meta.textContent = '';
+  }
+
+  function renderThoughtHeaderMeta(parentEl, mdRoot, btn, cacheKey, entry, uiState) {
+    const { meta } = getThoughtBarElements(parentEl);
+    if (!meta) return;
+    if (!uiState || !uiState.visible || !entry) {
+      meta.hidden = true;
+      meta.textContent = '';
+      return;
+    }
     const lang = getLang();
     const s = getThoughtTranslateStrings(lang);
+    meta.textContent = '';
+
+    const badge = document.createElement('span');
+    badge.className = 'ag-cs-thought-tr-badge';
+    if (entry?.provider === 'ai-studio') badge.classList.add('is-ai');
+    badge.textContent = formatThoughtProviderBadge(entry, lang);
+    badge.title = badge.textContent;
+
+    const sep1 = document.createElement('span');
+    sep1.className = 'ag-cs-thought-tr-sep';
+    sep1.setAttribute('aria-hidden', 'true');
+    sep1.textContent = '·';
+
+    const modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.className = 'ag-cs-thought-tr-act';
+    modeBtn.textContent = uiState.bilingual ? s.modeOnlyTr : s.modeBilingual;
+    modeBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      uiState.bilingual = !uiState.bilingual;
+      thoughtTranslateUiState.set(cacheKey, uiState);
+      schedulePersistThoughtTranslateCache();
+      mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, entry, uiState);
+    });
+
+    const sep2 = document.createElement('span');
+    sep2.className = 'ag-cs-thought-tr-sep';
+    sep2.setAttribute('aria-hidden', 'true');
+    sep2.textContent = '·';
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'ag-cs-thought-tr-act';
+    retryBtn.textContent = s.retranslate;
+    retryBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void executeThoughtTranslate(parentEl, btn, { force: true });
+    });
+
+    meta.append(badge, sep1, modeBtn, sep2, retryBtn);
+    meta.hidden = false;
+  }
+
+  function mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, entry, uiState) {
+    if (!mdRoot || !mdRoot.parentElement) return null;
     let box = mdRoot.parentElement.querySelector(':scope > .' + THOUGHT_TR_BOX_CLS);
     if (!box) {
       box = document.createElement('div');
@@ -11169,67 +11504,50 @@
       }
     }
     box.setAttribute('data-ag-cs-cache-key', cacheKey);
+    box.classList.toggle('is-bilingual', Boolean(uiState.bilingual));
     box.textContent = '';
-
-    const head = document.createElement('div');
-    head.className = 'ag-cs-thought-tr-head';
-
-    const badge = document.createElement('span');
-    badge.className = 'ag-cs-thought-tr-badge';
-    if (entry?.provider === 'ai-studio') badge.classList.add('is-ai');
-    badge.textContent = formatThoughtProviderBadge(entry, lang);
-
-    const actions = document.createElement('div');
-    actions.className = 'ag-cs-thought-tr-actions';
-
-    const modeBtn = document.createElement('button');
-    modeBtn.type = 'button';
-    modeBtn.className = 'ag-cs-thought-tr-act';
-    modeBtn.textContent = uiState.bilingual ? s.modeOnlyTr : s.modeBilingual;
-    modeBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      uiState.bilingual = !uiState.bilingual;
-      thoughtTranslateUiState.set(cacheKey, uiState);
-      mdRoot.classList.toggle(THOUGHT_TR_ORIG_HIDDEN_CLS, uiState.visible && !uiState.bilingual);
-      modeBtn.textContent = uiState.bilingual ? s.modeOnlyTr : s.modeBilingual;
-    });
-
-    const retryBtn = document.createElement('button');
-    retryBtn.type = 'button';
-    retryBtn.className = 'ag-cs-thought-tr-act';
-    retryBtn.textContent = s.retranslate;
-    retryBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      void executeThoughtTranslate(parentEl, btn, { force: true });
-    });
-
-    actions.append(modeBtn, retryBtn);
-    head.append(badge, actions);
 
     const body = document.createElement('div');
     body.className = 'ag-cs-thought-tr-body';
     const rawTranslated = String(entry?.translatedText || '').replace(/\r\n/g, '\n').trim();
-    const paras = rawTranslated.split(/\n{2,}/).filter((p) => p.trim());
-    const finalParas = paras.length > 0 ? paras : rawTranslated ? [rawTranslated] : [];
-    for (const para of finalParas) {
-      const p = document.createElement('p');
-      p.className = 'ag-cs-thought-tr-p';
-      const lines = para.split('\n');
-      lines.forEach((line, idx) => {
-        if (idx > 0) p.appendChild(document.createElement('br'));
-        appendThoughtInlineText(p, line);
-      });
-      body.appendChild(p);
+    const trParasRaw = rawTranslated.split(/\n{2,}/).filter((p) => p.trim());
+    const trParas = trParasRaw.length > 0 ? trParasRaw : rawTranslated ? [rawTranslated] : [];
+
+    if (uiState.bilingual) {
+      const rawOrig = extractThoughtSourceText(mdRoot).replace(/\r\n/g, '\n').trim();
+      const origParasRaw = rawOrig.split(/\n{2,}/).filter((p) => p.trim());
+      const origParas = origParasRaw.length > 0 ? origParasRaw : rawOrig ? [rawOrig] : [];
+      if (origParas.length > 0 && origParas.length === trParas.length) {
+        for (let i = 0; i < trParas.length; i += 1) {
+          const pair = document.createElement('div');
+          pair.className = 'ag-cs-thought-tr-pair';
+          appendThoughtParagraphs(pair, [origParas[i]], 'ag-cs-thought-tr-orig-p');
+          appendThoughtParagraphs(pair, [trParas[i]], 'ag-cs-thought-tr-p');
+          body.appendChild(pair);
+        }
+      } else {
+        if (origParas.length > 0) {
+          const origGroup = document.createElement('div');
+          origGroup.className = 'ag-cs-thought-tr-orig-group';
+          appendThoughtParagraphs(origGroup, origParas, 'ag-cs-thought-tr-orig-p');
+          body.appendChild(origGroup);
+        }
+        const trGroup = document.createElement('div');
+        trGroup.className = 'ag-cs-thought-tr-tr-group';
+        appendThoughtParagraphs(trGroup, trParas, 'ag-cs-thought-tr-p');
+        body.appendChild(trGroup);
+      }
+    } else {
+      appendThoughtParagraphs(body, trParas, 'ag-cs-thought-tr-p');
     }
 
-    box.append(head, body);
+    box.append(body);
     box.classList.toggle('is-hidden', !uiState.visible);
-    mdRoot.classList.toggle(THOUGHT_TR_ORIG_HIDDEN_CLS, Boolean(uiState.visible && !uiState.bilingual));
+    mdRoot.classList.toggle(THOUGHT_TR_ORIG_HIDDEN_CLS, Boolean(uiState.visible));
     setThoughtBtnVisual(btn, uiState.visible ? 'active' : 'idle');
+    renderThoughtHeaderMeta(parentEl, mdRoot, btn, cacheKey, entry, uiState);
     const scrollWrap = box.closest('.overflow-y-auto');
-    if (scrollWrap && uiState.visible) {
+    if (scrollWrap && parentEl.contains(scrollWrap) && uiState.visible) {
       try {
         scrollWrap.scrollTop = 0;
       } catch {}
@@ -11237,8 +11555,9 @@
     return box;
   }
 
-  async function executeThoughtTranslate(parentEl, btn, { force = false } = {}) {
+  async function executeThoughtTranslate(parentEl, btn, { force = false, _retryDepth = 0 } = {}) {
     if (!parentEl || !btn || destroyed) return;
+    hydrateThoughtTranslateCache();
     const triggerBtn = parentEl.querySelector(':scope > ' + THOUGHT_TR_TRIGGER_SEL);
     if (!triggerBtn) return;
     const lang = getLang();
@@ -11260,18 +11579,24 @@
         const st = thoughtTranslateUiState.get(cKey) || { translated: true, visible: true, bilingual: false };
         st.visible = !st.visible;
         st.userHidden = !st.visible;
-        if (cKey) thoughtTranslateUiState.set(cKey, st);
+        if (cKey) {
+          thoughtTranslateUiState.set(cKey, st);
+          schedulePersistThoughtTranslateCache();
+        }
         existingBox.classList.toggle('is-hidden', !st.visible);
-        mdRoot.classList.toggle(THOUGHT_TR_ORIG_HIDDEN_CLS, Boolean(st.visible && !st.bilingual));
+        mdRoot.classList.toggle(THOUGHT_TR_ORIG_HIDDEN_CLS, Boolean(st.visible));
         setThoughtBtnVisual(btn, st.visible ? 'active' : 'idle');
+        if (st.visible && cKey && thoughtTranslateCache.has(cKey)) {
+          renderThoughtHeaderMeta(parentEl, mdRoot, btn, cKey, thoughtTranslateCache.get(cKey), st);
+        } else {
+          clearThoughtHeaderMeta(parentEl);
+        }
         return;
       }
     }
 
     if (!expanded || !mdRoot) {
-      try {
-        triggerBtn.click();
-      } catch {}
+      clickThoughtTriggerProgrammatically(triggerBtn);
       mdRoot = await waitForThoughtMarkdownRoot(parentEl, 500);
       if (!mdRoot || destroyed || !parentEl.isConnected) {
         flashThoughtBtnTip(btn, s.emptyTip, 'idle');
@@ -11297,38 +11622,69 @@
     if (!force && thoughtTranslateCache.has(cacheKey)) {
       const cachedEntry = { ...thoughtTranslateCache.get(cacheKey), cached: true };
       thoughtTranslateUiState.set(cacheKey, uiState);
+      schedulePersistThoughtTranslateCache();
       mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, cachedEntry, uiState);
       return;
     }
 
+    clearThoughtHeaderMeta(parentEl);
     setThoughtBtnVisual(btn, 'loading');
+    let reqPromise = !force ? inFlightThoughtRequests.get(cacheKey) : null;
+    const isOwner = !reqPromise;
+    if (!reqPromise) {
+      reqPromise = requestThoughtTranslation(sourceText, lang, { force });
+      inFlightThoughtRequests.set(cacheKey, reqPromise);
+      reqPromise.finally(() => {
+        if (inFlightThoughtRequests.get(cacheKey) === reqPromise) {
+          inFlightThoughtRequests.delete(cacheKey);
+        }
+      });
+    }
+
     try {
-      const res = await requestThoughtTranslation(sourceText, lang, { force });
-      if (destroyed || !parentEl.isConnected) return;
-      const liveMdRoot = findThoughtMarkdownRoot(parentEl);
-      if (!liveMdRoot) {
-        setThoughtBtnVisual(btn, 'idle');
-        return;
-      }
-      const liveSourceText = extractThoughtSourceText(liveMdRoot);
-      const liveCacheKey = liveSourceText ? `${lang}::${hashThoughtText(liveSourceText)}` : cacheKey;
-      if (liveSourceText && liveCacheKey !== cacheKey && !force) {
-        // Streaming appended more paragraphs while translation was in flight; translate full text once more.
-        setThoughtBtnVisual(btn, 'idle');
-        await executeThoughtTranslate(parentEl, btn, { force: true });
-        return;
+      const res = await reqPromise;
+      const translatedText = String(res?.translatedText || '').trim();
+      if (!translatedText) {
+        throw new Error('empty_translation');
       }
       const entry = {
-        translatedText: String(res.translatedText || '').trim(),
+        translatedText,
         provider: res.provider || 'google-gtx',
         modelUsed: res.modelUsed || (res.provider === 'ai-studio' ? 'ai-studio' : 'google-gtx'),
         cached: Boolean(res.cached),
         latencyMs: Number(res.latencyMs || 0),
         fallbackReason: res.fallbackReason || '',
       };
-      setThoughtTranslateCache(liveCacheKey, entry);
-      thoughtTranslateUiState.set(liveCacheKey, uiState);
-      mountOrUpdateThoughtBox(parentEl, liveMdRoot, btn, liveCacheKey, entry, uiState);
+      // Always persist translation into cache & UI state BEFORE checking DOM connectedness,
+      // so collapsing an outer "Worked for Xs" or inner "Thought for Xs" block never loses the translation.
+      setThoughtTranslateCache(cacheKey, entry);
+      const latestUi = thoughtTranslateUiState.get(cacheKey);
+      const effectiveUi = latestUi
+        ? { ...latestUi, translated: true }
+        : uiState;
+      thoughtTranslateUiState.set(cacheKey, effectiveUi);
+      flushPersistThoughtTranslateCache();
+
+      if (destroyed) return;
+      if (!parentEl.isConnected) {
+        // Original container unmounted (e.g. outer "Worked for Xs" auto-collapsed); sync any re-mounted DOM.
+        scheduleSync();
+        return;
+      }
+      const liveMdRoot = findThoughtMarkdownRoot(parentEl);
+      if (!liveMdRoot) {
+        if (btn.isConnected) setThoughtBtnVisual(btn, 'idle');
+        return;
+      }
+      const liveSourceText = extractThoughtSourceText(liveMdRoot);
+      const liveCacheKey = liveSourceText ? `${lang}::${hashThoughtText(liveSourceText)}` : cacheKey;
+      if (liveSourceText && liveCacheKey !== cacheKey && !force && isOwner && _retryDepth < 1) {
+        // Streaming appended more paragraphs while translation was in flight; translate full text once more.
+        setThoughtBtnVisual(btn, 'idle');
+        await executeThoughtTranslate(parentEl, btn, { force: true, _retryDepth: _retryDepth + 1 });
+        return;
+      }
+      mountOrUpdateThoughtBox(parentEl, liveMdRoot, btn, liveCacheKey, entry, effectiveUi);
     } catch {
       if (!destroyed && btn.isConnected) {
         flashThoughtBtnTip(btn, s.errorTip, 'idle');
@@ -11392,19 +11748,32 @@
   }
 
   function syncThoughtTranslateButtons() {
+    const triggers = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
+    syncThoughtAutoExpand(triggers);
+    syncToolGroupThoughtScrollClamps(triggers);
     if (cfg.thoughtTranslate === false) {
       teardownThoughtTranslate();
       return;
     }
-    const triggers = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
+    hydrateThoughtTranslateCache();
     const lang = getLang();
     const autoEnabled = cfg.thoughtAutoTranslate === true;
     for (const triggerBtn of triggers) {
       const parentEl = triggerBtn.parentElement;
       if (!parentEl || isOwnPluginNode(parentEl)) continue;
-      let btn = parentEl.querySelector(':scope > .' + THOUGHT_TR_BTN_CLS);
+      let { bar, meta, btn } = getThoughtBarElements(parentEl);
       const thinking = isThinkingInProgress(triggerBtn);
-      if (!btn) {
+      const expanded = triggerBtn.getAttribute('aria-expanded') === 'true';
+      syncThoughtScrollClamp(parentEl, expanded && !thinking);
+      if (!bar || !btn) {
+        if (btn && !bar) btn.remove();
+        bar = document.createElement('div');
+        bar.className = THOUGHT_TR_BAR_CLS;
+        bar.setAttribute('data-ag-cs-i18n-ignore', '1');
+        bar.setAttribute('data-ag-no-i18n', '1');
+        meta = document.createElement('div');
+        meta.className = THOUGHT_TR_META_CLS;
+        meta.hidden = true;
         btn = document.createElement('button');
         btn.type = 'button';
         btn.className = THOUGHT_TR_BTN_CLS;
@@ -11415,17 +11784,27 @@
           ev.stopPropagation();
           void executeThoughtTranslate(parentEl, btn, { force: false });
         });
-        parentEl.appendChild(btn);
+        bar.append(meta, btn);
+        parentEl.appendChild(bar);
         setThoughtBtnVisual(btn, 'idle');
       }
       btn.classList.toggle('is-thinking', thinking);
 
       // Auto-restore cached translation or enqueue auto-translate when expanded & finished
       const mdRoot = findThoughtMarkdownRoot(parentEl);
-      if (mdRoot && !btn.classList.contains('is-loading') && !btn._agCsTipTimer) {
+      if (mdRoot && !btn._agCsTipTimer) {
         const existingBox = mdRoot.parentElement?.querySelector(':scope > .' + THOUGHT_TR_BOX_CLS);
         const src = !thinking ? extractThoughtSourceText(mdRoot) : '';
         const cacheKey = src ? `${lang}::${hashThoughtText(src)}` : '';
+        const inFlight = Boolean(cacheKey && inFlightThoughtRequests.has(cacheKey));
+        if (inFlight) {
+          clearThoughtHeaderMeta(parentEl);
+          setThoughtBtnVisual(btn, 'loading');
+          continue;
+        }
+        if (btn.classList.contains('is-loading')) {
+          setThoughtBtnVisual(btn, existingBox && !existingBox.classList.contains('is-hidden') ? 'active' : 'idle');
+        }
         const staleBox = Boolean(
           existingBox && cacheKey && existingBox.getAttribute('data-ag-cs-cache-key') !== cacheKey
         );
@@ -11435,6 +11814,7 @@
           const wasVisible = !existingBox.classList.contains('is-hidden');
           existingBox.remove();
           mdRoot.classList.remove(THOUGHT_TR_ORIG_HIDDEN_CLS);
+          clearThoughtHeaderMeta(parentEl);
           setThoughtBtnVisual(btn, 'idle');
           if (autoEnabled && wasVisible && triggerBtn.getAttribute('aria-expanded') === 'true') {
             const stableFor = trackThoughtStability(parentEl, triggerBtn, cacheKey);
@@ -11450,8 +11830,10 @@
         } else if (!existingBox && !thinking && src) {
           const cached = thoughtTranslateCache.get(cacheKey);
           const uiState = thoughtTranslateUiState.get(cacheKey);
-          if (cached && uiState && uiState.translated) {
-            mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, { ...cached, cached: true }, uiState);
+          if (cached && ((uiState && uiState.translated) || (autoEnabled && !(uiState && uiState.userHidden)))) {
+            const nextUi = uiState || { translated: true, visible: true, bilingual: false, userHidden: false };
+            thoughtTranslateUiState.set(cacheKey, nextUi);
+            mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, { ...cached, cached: true }, nextUi);
           } else if (
             autoEnabled &&
             triggerBtn.getAttribute('aria-expanded') === 'true' &&
@@ -11471,14 +11853,27 @@
         } else if (existingBox) {
           const isVisible = !existingBox.classList.contains('is-hidden');
           setThoughtBtnVisual(btn, isVisible ? 'active' : 'idle');
+          if (isVisible) {
+            const boxKey = existingBox.getAttribute('data-ag-cs-cache-key') || cacheKey;
+            if (meta && meta.hidden && boxKey && thoughtTranslateCache.has(boxKey)) {
+              const st = thoughtTranslateUiState.get(boxKey) || { translated: true, visible: true, bilingual: existingBox.classList.contains('is-bilingual') };
+              renderThoughtHeaderMeta(parentEl, mdRoot, btn, boxKey, thoughtTranslateCache.get(boxKey), st);
+            }
+          } else {
+            clearThoughtHeaderMeta(parentEl);
+          }
         }
       } else if (!mdRoot && !btn.classList.contains('is-loading') && !btn._agCsTipTimer) {
+        clearThoughtHeaderMeta(parentEl);
         setThoughtBtnVisual(btn, 'idle');
       }
     }
   }
 
   function teardownThoughtTranslate() {
+    if (thoughtPersistTimer) {
+      flushPersistThoughtTranslateCache();
+    }
     if (thoughtAutoTimer) {
       clearTimeout(thoughtAutoTimer);
       thoughtAutoTimer = null;
@@ -11490,6 +11885,7 @@
     thoughtAutoQueue.length = 0;
     thoughtAutoActive = false;
     thoughtAutoTried.clear();
+    inFlightThoughtRequests.clear();
     for (const pending of pendingThoughtTranslates.values()) {
       if (pending.ackTimer) clearTimeout(pending.ackTimer);
       if (pending.timer) clearTimeout(pending.timer);
@@ -11502,14 +11898,23 @@
       if (el._agCsTipTimer) clearTimeout(el._agCsTipTimer);
       el.remove();
     });
+    document.querySelectorAll('.' + THOUGHT_TR_BAR_CLS).forEach((el) => el.remove());
     document.querySelectorAll('.' + THOUGHT_TR_BOX_CLS).forEach((el) => el.remove());
     document.querySelectorAll('.' + THOUGHT_TR_ORIG_HIDDEN_CLS).forEach((el) => {
       el.classList.remove(THOUGHT_TR_ORIG_HIDDEN_CLS);
     });
+    if (cfg.thoughtAutoExpand !== true) {
+      clearAllThoughtScrollClamps();
+    }
   }
 
   function getThoughtTranslateSummary() {
-    const thoughtCount = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL).length;
+    const triggers = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
+    const thoughtCount = triggers.length;
+    let expandedCount = 0;
+    triggers.forEach((tr) => {
+      if (tr.getAttribute('aria-expanded') === 'true') expandedCount += 1;
+    });
     const buttonCount = document.querySelectorAll('.' + THOUGHT_TR_BTN_CLS).length;
     const boxes = document.querySelectorAll('.' + THOUGHT_TR_BOX_CLS);
     let visibleBoxCount = 0;
@@ -11518,7 +11923,9 @@
     });
     return {
       enabled: cfg.thoughtTranslate !== false,
+      autoExpand: cfg.thoughtAutoExpand === true,
       thoughtCount,
+      expandedCount,
       buttonCount,
       translatedCount: boxes.length,
       visibleBoxCount,
@@ -11850,7 +12257,7 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
@@ -12053,6 +12460,7 @@
   }
 
   function onDocClick(ev) {
+    handleThoughtTriggerClick(ev);
     const effortBadge = findClickedEffortBadge(ev);
     if (effortBadge) {
       ev.stopPropagation();
@@ -12970,8 +13378,11 @@
         pendingFileActions.clear();
         clearFileLinkToast();
       }
-      if (cfg.thoughtTranslate === false) {
+      if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
         teardownThoughtTranslate();
+      }
+      if (cfg.thoughtAutoExpand !== true && typeof teardownThoughtAutoExpand === 'function') {
+        teardownThoughtAutoExpand();
       }
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
         teardownToolbarPinnedPlugins();
@@ -13086,6 +13497,7 @@
         restoreGreetings,
         teardownPageTranslate,
         teardownThoughtTranslate,
+        teardownThoughtAutoExpand,
         () => {
           for (const unsub of Array.from(lexCompactUnsubs)) {
             try {
@@ -13131,7 +13543,7 @@
       document.getElementById(PERIODIC_DYNAMIC_STYLE_ID)?.remove();
       document
         .querySelectorAll(
-          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
             SETTINGS_SEC_ID
         )
         .forEach((el) => el.remove());
