@@ -15,6 +15,7 @@
   "ringMode": "context",
   "turnBadges": true,
   "hudTopBar": true,
+  "hudTopBarMode": "remaining",
   "hudBottomBar": false,
   "hudRimProgress": false,
   "effortSliderStyle": "chatgpt",
