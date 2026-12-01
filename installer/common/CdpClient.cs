@@ -48,7 +48,7 @@ namespace AgyClaudeStudio
             string manifestPath = Path.Combine(baseDir, "manifest.json");
             Dictionary<string, object> raw = MiniJson.ParseObject(File.ReadAllText(manifestPath, Encoding.UTF8));
             PluginManifest m = new PluginManifest();
-            m.Version = GetString(raw, "version", "2.3.0");
+            m.Version = GetString(raw, "version", "2.3.1");
             m.StyleId = GetString(raw, "styleId", "ag-claude-studio-css");
             m.SettingBinding = GetString(raw, "settingBinding", "__agClaudeStudioSetting");
             m.RemoveExpression = GetString(raw, "removeExpression", "");
@@ -625,6 +625,38 @@ namespace AgyClaudeStudio
             cssHash = ComputeHash(css);
         }
 
+        private const string FrameEarlySkipGuardJs =
+            "    const shouldSkipEarlyFrame = (() => {\n" +
+            "      const proto = typeof location !== 'undefined' && location && location.protocol ? String(location.protocol).toLowerCase() : '';\n" +
+            "      if (!proto) return false;\n" +
+            "      if (/^(?:about|blob|data|chrome|chrome-extension|devtools|vscode-webview|agy-favicon):$/i.test(proto)) return true;\n" +
+            "      const href = location && location.href ? String(location.href) : '';\n" +
+            "      let parsedUrl = null;\n" +
+            "      if (href) { try { parsedUrl = new URL(href); } catch {} }\n" +
+            "      const pathname = String((location && location.pathname) || (parsedUrl ? parsedUrl.pathname : '') || '');\n" +
+            "      const isSubFrame = (() => { try { return typeof window !== 'undefined' && Boolean(window.top) && window.top !== window; } catch { return true; } })();\n" +
+            "      if (proto === 'plugin:') {\n" +
+            "        const pluginHost = String((location && (location.hostname || location.host)) || (parsedUrl ? parsedUrl.hostname : '') || '').toLowerCase();\n" +
+            "        return !pluginHost.startsWith('swarm--') && !/^plugin:\\/\\/swarm--/i.test(href);\n" +
+            "      }\n" +
+            "      if (proto === 'file:' || proto === 'vscode-file:') {\n" +
+            "        return isSubFrame || /\\.pdf$/i.test(pathname);\n" +
+            "      }\n" +
+            "      if (proto === 'http:' || proto === 'https:') {\n" +
+            "        if (!isSubFrame) return false;\n" +
+            "        const host = String((location && location.hostname) || (parsedUrl ? parsedUrl.hostname : '') || '').toLowerCase();\n" +
+            "        const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';\n" +
+            "        const hasExtParam = (() => {\n" +
+            "          try { if (parsedUrl && (parsedUrl.searchParams.has('extensionView') || parsedUrl.searchParams.has('extensionVariant'))) return true; } catch {}\n" +
+            "          const rawSearch = String((location && location.search) || '');\n" +
+            "          return /(?:^\\?|&)extension(?:View|Variant)=/i.test(rawSearch);\n" +
+            "        })();\n" +
+            "        const isChatPath = new RegExp('/c/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/|$)', 'i').test(pathname);\n" +
+            "        return !isLoopback || (!hasExtParam && !isChatPath);\n" +
+            "      }\n" +
+            "      return false;\n" +
+            "    })();\n";
+
         public static string BuildConfigScriptExpression(string baseDir, PluginManifest manifest, string expectedCodeHash)
         {
             Dictionary<string, object> config = ReadConfig(baseDir, manifest);
@@ -641,6 +673,8 @@ namespace AgyClaudeStudio
             string hashJson = MiniJson.StringifyString(expected);
             string verJson = MiniJson.StringifyString(manifest.Version);
             return "(() => {\n" +
+                FrameEarlySkipGuardJs +
+                "    if (shouldSkipEarlyFrame) return null;\n" +
                 "    const nextCfg = " + payloadJson + ";\n" +
                 "    globalThis.__agCsOverrideConfig = nextCfg;\n" +
                 "    if (\n" +
@@ -675,8 +709,11 @@ namespace AgyClaudeStudio
             initCfg["codeHash"] = codeHash;
 
             string styleIdJson = MiniJson.StringifyString(manifest.StyleId);
+            string verJson = MiniJson.StringifyString(manifest.Version);
             StringBuilder sb = new StringBuilder(css.Length + bundle.Length + 4096);
             sb.Append("(() => {\n");
+            sb.Append(FrameEarlySkipGuardJs);
+            sb.Append("    if (shouldSkipEarlyFrame) return { version: ").Append(verJson).Append(", status: 'skipped-non-host', state: null };\n");
             sb.Append("    const css = ");
             sb.Append(MiniJson.StringifyString(css));
             sb.Append(";\n");

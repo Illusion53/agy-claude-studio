@@ -117,7 +117,7 @@
 
 ### 模型选择、思考强度、`/compact` 与 `/btw`
 - **模型胶囊分组与 Gemini 4 元素周期表**：将 `✦` 图标与模型名称合为统一的悬浮/展开胶囊（并自动拦截原生模型菜单防止重叠），思考强度独立为等高胶囊；元素周期表支持分类筛选、关键词搜索、配额徽章以及直连 Google AI Studio 同步最新模型与配色。
-- **协作模式（Orchestrator）快捷开关**：直接放在底栏模型胶囊旁，一键切换标准模式和协作模式；重启后记住你的选择，对话运行期间自动锁定防止误触。
+- **编排模式（Orchestrator）快捷开关**：直接放在底栏模型胶囊旁，一键切换标准模式和编排模式；重启后记住你的选择，对话运行期间自动锁定防止误触。
 - **双风格 60fps 思考强度滑块与原生隔离**：`effortSliderStyle` 支持 `chatgpt`（星云）、`claude`（5 行像素点阵）以及 `off`（保留原生思考强度控件，此时元素周期表收敛为仅由 `✦` 按钮进入）；关闭 `composerRestyle` 时彻底隔离原生输入框布局与毛玻璃影响。
 - **`/compact` 5 套预设与 `/btw` 无感令牌切换**：在输入框触发 `/compact` 提供 5 套预设——**留空** `empty`、**精简降噪** `clean`【默认】、**开发交接** `dev`、**继续压缩** `continue`、**自定义** `custom`（仅填入输入框便于微调，不自动发送）；点击切换 `/compact` 与 `/btw` 时，可在 Lexical 输入框中原位无感替换斜杠令牌，完整保留普通草稿与中文输入法（IME）组合状态。
 
@@ -217,12 +217,19 @@
 - 自动生成并持久化带有 **Gemini × Clawd 定制图标** 的桌面与开始菜单快捷方式（直连带 `--remote-debugging-port=0` 的 Antigravity）。
 - 支持在 Windows「设置 → 应用」中一键干净卸载还原。
 
-### 方式二：通用插件包（macOS / Linux / 离线安装）
+### 方式二：macOS / Linux 一键安装脚本与通用插件包
 
-在 Releases 中下载跨平台通用插件包 `Claude-Studio-v<version>-plugin.zip`（不再随 Release 预构建 `.dmg` 镜像）：
+**macOS / Linux 一键安装（推荐）**：在终端执行以下命令即可自动部署并启用原生插件：
+```bash
+curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash
+```
+- 自动下载最新版 `Claude-Studio-v<version>-plugin.zip` 并校验 `SHA256SUMS.txt`，部署至 `~/.gemini/config/plugins/agy-claude-studio`。
+- 无损保留 `~/.gemini/antigravity/plugin_data/agy-claude-studio/` 个人配置、推送凭据与自定义 `scripts/ops/` 脚本，自动清理旧版 macOS LaunchAgent 并在宿主配置中启用原生插件。
+- 支持状态查看与干净卸载：`curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash -s -- --status` / `--uninstall`（以及离线安装 `--zip <本地包路径>`）。
+
+**离线 / 手动安装**：在 Releases 中下载跨平台通用插件包 `Claude-Studio-v<version>-plugin.zip`：
 - 解压到 `~/.gemini/config/plugins/`（形成 `~/.gemini/config/plugins/agy-claude-studio` 目录）。
 - 携带 `--remote-debugging-port=0` 重新启动 Antigravity，并在 **Customizations → Plugins** 中确认启用即可。
-> **平台说明**：维护者目前没有 Mac 真机测试环境，macOS 与 Linux 用户推荐直接使用通用插件包或发给 Antigravity 里的 Gemini 自动安装，非常欢迎真机环境下的反馈与 PR！
 
 <details>
 <summary><b>方式三：Antigravity 原生插件模式（手动 Git 克隆）</b></summary>
@@ -310,7 +317,7 @@ npm run remove                        # 停止守护并无损还原原生界面
 | 界面微调 | `geminiLoader` | `boolean` | `true` | 加载动效：用可爱的 Gemini 娘和 12 刻度环替换原生转圈 |
 | 进阶交互 | `fileLinkContextMenu` | `boolean` | `true` | 对话文件右键菜单：右击本地文件链接唤起打开/定位/复制路径菜单 |
 | 进阶交互 | `toolbarPluginPin` | `boolean` | `true` | 顶栏插件钉选：允许在 `⋮ → 插件` 子菜单中将常用插件钉在对话顶栏，一键显隐切换 |
-| 进阶交互 | `periodicSelector` / `orchestratorSwitch` | `boolean` | `true` | Gemini 4 元素周期表选择器与协作模式快捷开关 |
+| 进阶交互 | `periodicSelector` / `orchestratorSwitch` | `boolean` | `true` | Gemini 4 元素周期表选择器与编排模式快捷开关 |
 | 进阶交互 | `effortSliderStyle` / `effortAccent` | `'chatgpt'` \| `'claude'` \| `'off'` / `boolean` | `'chatgpt'` / `true` | 思考强度滑块风格（`'off'` 保留原生控件）与色阶 |
 | 进阶交互 | `compactPreset` / `compactCustomText` | `'empty'` \| `'clean'` \| `'dev'` \| `'continue'` \| `'custom'` / `string` | `'clean'` / `''` | `/compact` 压缩预设（含 `continue` 继续压缩）与自定义指令文案 |
 | 进阶交互 | `smoothCaret` / `mascot` / `homeRipple` | `boolean` / `'crab'` \| `'off'` / `boolean` | `true` / `'crab'` / `true` | 丝滑光标、Clawd 挂件、首页字符水波纹 |
@@ -386,7 +393,6 @@ Antigravity 从 `2.33.0` 起默认不再开启 CDP 端口。请彻底退出 Anti
 npm test                 # 运行全部单元测试（Node.js >= 22，零依赖）
 npm run build:installer  # 构建 Windows 单文件安装器
 npm run build:release    # 打包 Windows 伴随启动发布包
-npm run build:macos      # 构建 macOS Universal .app 与 .dmg（需 macOS 环境）
 ```
 
 <details>
@@ -412,11 +418,12 @@ agy-claude-studio/
 │   └── ripple-core.js                          # 首页字符矩阵噪声与二维水波求解器
 ├── locales/                                    # 按需语言包离线词典
 ├── i18n-compat.json                            # 第三方搭档插件免打扰翻译保护名单
-├── installer/ & companion/                     # Windows (C#) / macOS (Swift) 安装器与伴随脚本
+├── install.sh                                  # macOS / Linux 一键安装与卸载脚本（plugin.zip + SHA256 校验）
+├── installer/ & companion/                     # Windows (C#) 安装器与伴随脚本
 ├── scripts/                                    # Stop Hook、更新日志抓取、Windows 助手与构建脚本
 │   ├── notify-stop.mjs / fetch-agy-changelog.mjs # Stop Hook 入口与 Antigravity 更新日志抓取与翻译
 │   ├── WindowsFileAction.cs                    # Windows 原生资源管理器文件选中定位与路径动作
-│   └── build-*.mjs                             # 安装器、macOS、语言包与发布包构建脚本
+│   └── build-*.mjs                             # Windows 安装器、通用插件包、语言包与发布包构建脚本
 ├── test/                                       # node:test 自动化测试套件
 └── assets/                                     # 图标、横幅与实景展示图
 ```

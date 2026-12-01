@@ -1,6 +1,6 @@
 {
   "name": "agy-claude-studio",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Claude Studio (agy-claude-studio) — Native Google Antigravity UI aesthetics plugin featuring Claude & Obsidian palettes, standalone glassmorphism, Gemini 4 Periodic Table model selector, Swarm 5-language localization, pixel crab mascot, and seamless antigravity-usage-monitor integration.",
   "private": true,
   "scripts": {
@@ -13,7 +13,6 @@
     "remove": "node src/remove.js",
     "build:locales": "node scripts/build-locale-packs.mjs",
     "build:installer": "node scripts/build-installer.mjs",
-    "build:macos": "node scripts/build-macos.mjs",
     "build:release": "node scripts/build-release-pack.mjs"
   }
 }

@@ -292,14 +292,16 @@
     ],
     setRingModeTitle: ['右下角圆环显示模式', '右下角圓環顯示模式', '右下角圓環顯示模式', 'Bottom-Right Ring Mode', '右下リング表示モード'],
     setRingModeDesc: [
-      '右下角圆环默认显示上下文窗口剩余百分比或当前模型配额剩余百分比。',
-      '右下角圓環預設顯示上下文視窗剩餘百分比或目前模型配額剩餘百分比。',
-      '右下角圓環預設顯示上下文視窗剩餘百分比定係而家個模型剩餘配額。',
-      'Display Context Remaining % or Model Quota Remaining %.',
-      '右下リングにコンテキスト残量またはモデルクォータ残量のどちらを表示するか選びます。',
+      '右下角圆环可显示上下文或模型配额的剩余 / 已用百分比。',
+      '右下角圓環可顯示上下文或模型配額的剩餘 / 已用百分比。',
+      '右下角圓環可以顯示上下文定模型配額嘅剩餘 / 已用百分比。',
+      'Display remaining or used % of context window or model quota.',
+      '右下リングにコンテキストまたはモデルクォータの残量 / 使用率を表示します。',
     ],
     optRingContext: ['上下文剩余 %', '上下文剩餘 %', '上下文剩餘 %', 'Context Rem %', 'コンテキスト残量 %'],
+    optRingContextUsed: ['上下文已用 %', '上下文已用 %', '上下文已用 %', 'Context Used %', 'コンテキスト使用率 %'],
     optRingQuota: ['配额剩余 %', '配額剩餘 %', '配額剩餘 %', 'Quota Rem %', 'クォータ残量 %'],
+    optRingQuotaUsed: ['配额已用 %', '配額已用 %', '配額已用 %', 'Quota Used %', 'クォータ使用率 %'],
     setTurnBadgesTitle: ['对话轮次 Token 徽章', '對話輪次 Token 徽章', '對話輪次 Token 徽章', 'Per-Turn Token Badges', 'ターン毎 Token バッジ'],
     setTurnBadgesDesc: [
       '在每轮 AI 回复底部渲染上下文增量、输出与速率徽章。',
@@ -327,7 +329,7 @@
     psReleased: ['个已发布', '個已發布', '個已發佈', 'released', 'リリース済み'],
     psTabAll: ['全部', '全部', '全部', 'All', 'すべて'],
     psTabGemini: ['Gemini', 'Gemini', 'Gemini', 'Gemini', 'Gemini'],
-    psTabOrchestrator: ['协作模式', '協作模式', '協作模式', 'Orchestrator', 'Orchestrator'],
+    psTabOrchestrator: ['编排模式', '編排模式', '編排模式', 'Orchestrator', 'Orchestrator'],
     psTabClaude: ['Claude', 'Claude', 'Claude', 'Claude', 'Claude'],
     psTabOther: ['其他', '其他', '其他', 'Other', 'その他'],
     psTriggerTooltip: [
@@ -481,10 +483,22 @@
         : lang === 'ja'
         ? `ツール結果サイズ順 (${tokFmt} tok)`
         : `Tool Results Leaderboard (${tokFmt} tok)`;
-    out.ringTooltip = (remStr, maxStr, remPctStr, usedStr, usedPctStr, quotaPct) => {
+    out.ringTooltip = (remStr, maxStr, remPctStr, usedStr, usedPctStr, quotaPct, display = 'remaining') => {
+      const isUsed = display === 'used';
+      const quotaUsedPct = quotaPct != null ? Math.max(0, Math.min(100, 100 - quotaPct)) : null;
       const qTip =
         quotaPct != null
-          ? lang === 'zh-CN'
+          ? isUsed
+            ? lang === 'zh-CN'
+              ? ` · 配额已用 ${quotaUsedPct.toFixed(1)}% (剩余 ${quotaPct.toFixed(1)}%)`
+              : lang === 'zh-TW'
+              ? ` · 配額已用 ${quotaUsedPct.toFixed(1)}% (剩餘 ${quotaPct.toFixed(1)}%)`
+              : lang === 'yue'
+              ? ` · 配額用咗 ${quotaUsedPct.toFixed(1)}% (剩低 ${quotaPct.toFixed(1)}%)`
+              : lang === 'ja'
+              ? ` · クォータ使用 ${quotaUsedPct.toFixed(1)}% (残 ${quotaPct.toFixed(1)}%)`
+              : ` · Quota Used ${quotaUsedPct.toFixed(1)}% (${quotaPct.toFixed(1)}% left)`
+            : lang === 'zh-CN'
             ? ` · 配额剩余 ${quotaPct.toFixed(1)}%`
             : lang === 'zh-TW'
             ? ` · 配額剩餘 ${quotaPct.toFixed(1)}%`
@@ -494,6 +508,13 @@
             ? ` · クォータ残 ${quotaPct.toFixed(1)}%`
             : ` · Quota Rem ${quotaPct.toFixed(1)}%`
           : '';
+      if (isUsed) {
+        if (lang === 'zh-CN') return `已用 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩余可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'zh-TW') return `已用 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩餘可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'yue') return `用咗 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩低可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'ja') return `使用済 ${usedStr} / ${maxStr} (${usedPctStr}%) · 残り ${remStr} (${remPctStr}%)${qTip}`;
+        return `Used ${usedStr} / ${maxStr} (${usedPctStr}%) · Remaining ${remStr} (${remPctStr}%)${qTip}`;
+      }
       if (lang === 'zh-CN') return `剩余可用 ${remStr} / ${maxStr} (${remPctStr}%) · 已用 ${usedStr} (${usedPctStr}%)${qTip}`;
       if (lang === 'zh-TW') return `剩餘可用 ${remStr} / ${maxStr} (${remPctStr}%) · 已用 ${usedStr} (${usedPctStr}%)${qTip}`;
       if (lang === 'yue') return `剩低可用 ${remStr} / ${maxStr} (${remPctStr}%) · 用咗 ${usedStr} (${usedPctStr}%)${qTip}`;
@@ -1431,7 +1452,7 @@
     ['Previous card', '上一张卡片', '上一張卡片', '上一張卡', '前のカード'],
     ['Add screenshot to conversation', '将截图添加到对话', '將截圖加入對話', '加張截圖入對話', 'スクリーンショットを会話に追加'],
     ['Browser steps', '浏览器步骤', '瀏覽器步驟', '瀏覽器步驟', 'ブラウザステップ'],
-    ['Orchestrator model selection', '协作模式模型选择', '協作模式模型選取', '協作模式揀模型', 'オーケストレーターモデル選択'],
+    ['Orchestrator model selection', '编排器模型选择', '編排器模型選取', '編排器揀模型', 'オーケストレーターモデル選択'],
     ['Conversation Unarchived', '对话已取消归档', '對話已取消封存', '對話已取消封存', '会話のアーカイブを解除しました'],
     ['Renamed', '已重命名', '已重新命名', '已改名', '名前を変更しました'],
     ['Cloud conversation', '云端对话', '雲端對話', '雲端對話', 'クラウド会話'],
@@ -2522,14 +2543,14 @@
     ['The coordinator asked. Answer it in its chat.', '协调者发起了提问，请在协调者对话中回复。', '協調者提出了問題，請在協調者對話中回覆。', '協調者問咗問題，請去佢個對話度覆。', 'コーディネーターからの質問です。チャットで回答してください。'],
 
     // ── Plan, Orchestrator, Coordinator & Newer Workbench Strings ──────────
-    ['Orchestrator', '协作模式', '協作模式', '協作模式', 'オーケストレーター'],
-    ['Orchestrator Settings', '协作模式设置', '協作模式設定', '協作模式設定', 'オーケストレーター設定'],
-    ['Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.', '选择协作模式使用的模型。搭配更强的大模型负责规划与更快更省的执行模型，可用更少 Token 获得高质量结果。', '選擇協作模式使用的模型。以更強大的規劃模型搭配更快速划算的執行模型，可用更少 Token 達成高品質成果。', '揀協作模式用邊啲模型。用更強嘅大模型做規劃，配個快啲平啲嘅執行模型，慳 Token 又高質。', 'オーケストレーターが使用するモデルを選択します。高性能な計画モデルと高速・低コストな実行モデルの組み合わせで、少ないトークンで高品質な結果を得られます。'],
+    ['Orchestrator', '编排器', '編排器', '編排器', 'オーケストレーター'],
+    ['Orchestrator Settings', '编排器设置', '編排器設定', '編排器設定', 'オーケストレーター設定'],
+    ['Choose the models Orchestrator uses. A larger, smarter orchestrator model with a faster, cheaper executor gives high quality for fewer tokens.', '选择编排器使用的模型。搭配更强的大模型负责规划与更快更省的执行模型，可用更少 Token 获得高质量结果。', '選擇編排器使用的模型。以更強大的規劃模型搭配更快速划算的執行模型，可用更少 Token 達成高品質成果。', '揀編排器用邊啲模型。用更強嘅大模型做規劃，配個快啲平啲嘅執行模型，慳 Token 又高質。', 'オーケストレーターが使用するモデルを選択します。高性能な計画モデルと高速・低コストな実行モデルの組み合わせで、少ないトークンで高品質な結果を得られます。'],
     ['Orchestrator Model', '规划模型', '規劃模型', '規劃模型', '計画モデル'],
-    ['Plans the work, makes design decisions, and reviews the result. Pick a top-tier model. You can also pick one per conversation from the Orchestrator row in the model menu.', '负责规划工作、做出设计决策并审查结果，建议选择顶级模型。也可以在模型菜单的“协作模式”行中为每个对话单独指定。', '負責規劃工作、做出設計決策並審查結果，建議選用頂級模型。也可在模型選單的「協作模式」列中為個別對話單獨指定。', '負責規劃工作、做設計決定同審查結果，建議揀頂級模型。亦可以喺模型選單嘅「協作模式」嗰行幫每段對話逐個揀。', '作業計画・設計判断・結果レビューを担当します。最上位モデルを推奨します。モデルメニューのオーケストレーター行から会話ごとに選択することもできます。'],
+    ['Plans the work, makes design decisions, and reviews the result. Pick a top-tier model. You can also pick one per conversation from the Orchestrator row in the model menu.', '负责规划工作、做出设计决策并审查结果，建议选择顶级模型。也可以在模型菜单的“编排器”行中为每个对话单独指定。', '負責規劃工作、做出設計決策並審查結果，建議選用頂級模型。也可在模型選單的「編排器」列中為個別對話單獨指定。', '負責規劃工作、做設計決定同審查結果，建議揀頂級模型。亦可以喺模型選單嘅「編排器」嗰行幫每段對話逐個揀。', '作業計画・設計判断・結果レビューを担当します。最上位モデルを推奨します。モデルメニューのオーケストレーター行から会話ごとに選択することもできます。'],
     ['Executor Model', '执行模型', '執行模型', '執行模型', '実行モデル'],
     ['Carries out the plan: searches, edits, builds, and tests. Pick a faster, cheaper model.', '负责执行计划：搜索、编辑、构建与测试。建议选择更快、成本更低的模型。', '負責執行計畫：搜尋、編輯、建置與測試。建議選用更快速、成本更低的模型。', '負責落實計畫：搜尋、改碼、建置同測試。建議揀快啲平啲嘅模型。', '計画を実行します（検索・編集・ビルド・テスト）。高速で低コストなモデルを選択してください。'],
-    ["The Orchestrator's own planner", '协作模式自带规划器', '協作模式內建規劃器', '協作模式自帶規劃器', 'オーケストレーター内蔵プランナー'],
+    ["The Orchestrator's own planner", '编排器自带规划器', '編排器內建規劃器', '編排器自帶規劃器', 'オーケストレーター内蔵プランナー'],
     ['Coordinators', '协调者', '協調者', '協調者', 'コーディネーター'],
     ['No coordinators', '暂无协调者', '尚無協調者', '暫時冇協調者', 'コーディネーターなし'],
     ['New Coordinator', '新建协调者', '新增協調者', '開新協調者', '新しいコーディネーター'],
