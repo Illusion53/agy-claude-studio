@@ -43,6 +43,7 @@ const PLUGIN_SRC_FILES = [
   'scripts-core.js',
   'periodic-sync.js',
   'i18n-sync.js',
+  'ai-translate-core.js',
 ];
 
 const PLUGIN_RUNTIME_SUBDIRS = [

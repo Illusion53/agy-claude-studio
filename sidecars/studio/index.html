@@ -1476,6 +1476,330 @@
       border-top: 1px solid var(--divider-col);
     }
 
+    /* 3-State Segmented Control (Thought Summary Translation Mode) */
+    .row.is-stacked {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 7px;
+    }
+    .seg-control {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px;
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border-col);
+      background: var(--control-bg);
+    }
+    button.seg-btn {
+      width: 100%;
+      min-height: 26px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted-fg);
+      font-size: 11.5px;
+      font-weight: 500;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    button.seg-btn:hover:not(.is-active) {
+      color: var(--fg);
+      background: var(--control-hover);
+      border-color: transparent;
+    }
+    button.seg-btn.is-active {
+      background: var(--card-bg);
+      border-color: var(--border-col);
+      color: var(--fg);
+      font-weight: 600;
+    }
+    button.seg-btn.is-active.is-warn-mode {
+      background: var(--brand-accent-soft);
+      border-color: color-mix(in srgb, var(--brand-accent) 34%, transparent);
+      color: var(--brand-accent);
+    }
+
+    /* AI Studio BYOK Translation Card */
+    .ai-tr-warn-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      margin: 2px 0 8px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(217, 155, 56, 0.36);
+      background: rgba(217, 155, 56, 0.1);
+      color: var(--warn-fg, #b57a1c);
+      font-size: 11px;
+      line-height: 1.48;
+    }
+    html[data-theme="dark"] .ai-tr-warn-banner,
+    body.dark .ai-tr-warn-banner {
+      color: #f0be67;
+      border-color: rgba(240, 190, 103, 0.34);
+      background: rgba(240, 190, 103, 0.1);
+    }
+    .ai-tr-warn-banner-icon {
+      flex-shrink: 0;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .ai-tr-card {
+      margin: 8px 0 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border-col);
+      background: var(--card-elev);
+      overflow: hidden;
+    }
+    button.ai-tr-head {
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 4px;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--fg);
+      cursor: pointer;
+      text-align: left;
+      white-space: normal;
+      overflow: visible;
+      transition: background 120ms ease;
+    }
+    button.ai-tr-head:hover {
+      background: var(--control-hover);
+      border-color: transparent;
+    }
+    .ai-tr-head-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+    .ai-tr-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg);
+      line-height: 1.3;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ai-tr-sub {
+      font-size: 10.5px;
+      color: var(--muted-fg);
+      line-height: 1.38;
+      white-space: normal;
+      word-break: break-word;
+    }
+    .ai-tr-head-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .ai-tr-status-pill {
+      font-size: 10px;
+      font-weight: 550;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-col);
+      color: var(--muted-fg);
+      background: var(--input-bg);
+      white-space: nowrap;
+    }
+    .ai-tr-status-pill.is-ready {
+      color: var(--ok, #2f9e66);
+      border-color: color-mix(in srgb, var(--ok, #2f9e66) 36%, transparent);
+      background: color-mix(in srgb, var(--ok, #2f9e66) 10%, transparent);
+    }
+    .ai-tr-chevron {
+      display: inline-flex;
+      color: var(--muted-fg);
+      transition: transform 150ms ease;
+    }
+    .ai-tr-card.is-open .ai-tr-chevron {
+      transform: rotate(180deg);
+    }
+    .ai-tr-body {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 9px 10px 11px;
+      border-top: 1px solid var(--divider-col);
+    }
+    .ai-tr-card.is-open .ai-tr-body {
+      display: flex;
+    }
+    .ai-tr-key-meta {
+      font-size: 11px;
+      color: var(--muted-fg);
+      line-height: 1.4;
+      word-break: break-all;
+    }
+    .ai-tr-key-meta strong {
+      color: var(--fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 600;
+    }
+    .ai-tr-model-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ai-tr-model-grid .is-full-row {
+      grid-column: 1 / -1;
+    }
+    .ai-tr-chain-note {
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border-col);
+      background: var(--control-bg);
+      font-size: 10.5px;
+      line-height: 1.46;
+      color: var(--muted-fg);
+    }
+    .ai-tr-chain-path {
+      color: var(--fg);
+      font-weight: 550;
+      margin-bottom: 2px;
+      word-break: break-word;
+    }
+    .ai-tr-prompt-input {
+      width: 100%;
+      min-height: 54px;
+      max-height: 110px;
+      resize: vertical;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border-col);
+      background: var(--input-bg);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 11.5px;
+      line-height: 1.45;
+      box-sizing: border-box;
+    }
+    .ai-tr-prompt-input:focus {
+      outline: none;
+      border-color: var(--brand-accent);
+    }
+    .ai-tr-presets {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .ai-tr-presets-label {
+      font-size: 10.5px;
+      color: var(--muted-fg);
+    }
+    button.ai-tr-preset-chip {
+      width: auto;
+      min-height: 22px;
+      border: 1px solid var(--border-col);
+      background: var(--input-bg);
+      color: var(--muted-fg);
+      font-size: 10.5px;
+      line-height: 1.2;
+      padding: 2px 7px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+    }
+    button.ai-tr-preset-chip:hover {
+      color: var(--fg);
+      border-color: var(--brand-accent);
+      background: var(--control-hover);
+    }
+    .ai-tr-select {
+      width: 100%;
+      min-height: 30px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border-col);
+      background: var(--select-bg);
+      color: var(--fg);
+      font-size: 11.5px;
+    }
+    .ai-tr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    button.ai-tr-btn {
+      width: auto;
+      min-height: 27px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-col);
+      background: var(--input-bg);
+      color: var(--fg);
+      font-size: 11.5px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    }
+    button.ai-tr-btn:hover:not(:disabled) {
+      background: var(--control-hover);
+      border-color: var(--brand-accent);
+    }
+    button.ai-tr-btn.primary {
+      background: var(--brand-accent);
+      border-color: var(--brand-accent);
+      color: #fff;
+    }
+    button.ai-tr-btn.primary:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+    button.ai-tr-btn.danger {
+      color: var(--err, #d9534f);
+    }
+    button.ai-tr-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .ai-tr-test-res {
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border-col);
+      background: var(--input-bg);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--fg);
+    }
+    .ai-tr-test-res.is-ok {
+      border-color: color-mix(in srgb, var(--ok, #2f9e66) 36%, transparent);
+    }
+    .ai-tr-test-res.is-err {
+      border-color: color-mix(in srgb, var(--err, #d9534f) 38%, transparent);
+      color: var(--err, #d9534f);
+    }
+    .ai-tr-test-meta {
+      font-size: 10.5px;
+      color: var(--muted-fg);
+      margin-bottom: 4px;
+    }
+    .ai-tr-test-sample {
+      color: var(--muted-fg);
+      margin-bottom: 3px;
+    }
+    .ai-tr-test-out {
+      color: var(--fg);
+      font-weight: 500;
+    }
     button.ghost-reset {
       width: auto;
       min-height: 26px;
@@ -2732,6 +3056,9 @@
       .status-pill .status-detail {
         display: none;
       }
+      .ai-tr-model-grid {
+        grid-template-columns: 1fr;
+      }
     }
     @media (max-width: 340px) {
       .studio-shell {
@@ -3555,6 +3882,9 @@
         items: {
           language: ['界面语言', '切换全局界面语言，自动保留代码与对话原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['插件市场一键翻译', '在插件市场列表与详情页顶部嵌入谷歌翻译，点击即可翻译并支持切回原文（不消耗模型额度）'],
+          thoughtTranslate: ['思考摘要按需翻译', '在「思考了 X 秒」标题右侧显示快捷翻译按钮，点击后译为当前界面语言，默认不自动发请求'],
+          thoughtAutoTranslate: ['自动翻译思考摘要', '思考块展开且思考完成后自动翻译为当前界面语言（默认关闭）'],
+          thoughtAutoExpand: ['默认展开思考过程', '自动展开「思考了 X 秒」并防止思考完成后自动折叠，配合自动翻译直观查看模型思路（仍可手动点击折叠）'],
           homeLayout: ['首页布局', '新会话首页样式：用量看板 / 经典居中 / 原生', [['studio', '用量看板'], ['classic', '经典居中'], ['off', '原生首页']]],
           palette: ['主题配色', '直接选用浅色/深色主题（跨宿主明暗生效），或选跟随宿主保留原生配色', PALETTE_OPTS['zh-CN']],
           glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框、看图悬浮胶囊及聚焦柔光环'],
@@ -3724,6 +4054,9 @@
         items: {
           language: ['介面語言', '切換全域介面語言，自動保留程式碼與對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['外掛市場一鍵翻譯', '在外掛市場列表與詳情頁頂部嵌入 Google 翻譯，點擊即可翻譯並切回原文（不消耗模型額度）'],
+          thoughtTranslate: ['思考摘要按需翻譯', '在「思考了 X 秒」標題右側顯示快捷翻譯按鈕，點擊後譯為目前介面語言，預設不自動發送請求'],
+          thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開且思考完成後自動翻譯為目前介面語言（預設關閉）'],
+          thoughtAutoExpand: ['預設展開思考過程', '自動展開「思考了 X 秒」並防止思考完成後自動折疊，配合自動翻譯直觀查看模型思路（仍可手動點擊折疊）'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接選用淺色/深色主題（跨宿主明暗生效），或選跟隨宿主保留原生配色', PALETTE_OPTS['zh-TW']],
           glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框、看圖懸浮膠囊及聚焦柔光環'],
@@ -3893,6 +4226,9 @@
         items: {
           language: ['介面語言', '切換全介面語言，自動保留代碼同對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['外掛市場一鍵翻譯', '喺外掛市場列表同詳情頁頂部嵌入 Google 翻譯，撳一下就譯得仲可以切返原文（唔扣模型額度）'],
+          thoughtTranslate: ['思考摘要按需翻譯', '喺「思考了 X 秒」標題右邊顯示快捷翻譯掣，撳一下就譯成目前介面語言，預設唔會自動發請求'],
+          thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開兼思考完成後自動譯成目前介面語言（預設關閉）'],
+          thoughtAutoExpand: ['預設展開思考過程', '自動展開「思考了 X 秒」兼防止思考完之後自動收埋，配合自動翻譯一眼睇清模型思路（仍然可以手動撳收起）'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接揀淺色/深色主題（跨宿主明暗生效），或者揀跟隨宿主保留原生配色', PALETTE_OPTS.yue],
           glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框、睇圖懸浮膠囊同聚焦柔光環'],
@@ -4062,6 +4398,9 @@
         items: {
           language: ['Interface Language', 'Global UI localization while keeping code and chat intact', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['Marketplace Google Translate', 'Embed an on-demand Google Translate pill on Plugin Marketplace list & detail pages (zero model tokens)'],
+          thoughtTranslate: ['On-Demand Thought Translation', 'Show a compact translate button beside "Thought for Xs" headers to translate into the UI language on click'],
+          thoughtAutoTranslate: ['Auto-Translate Thought Summaries', 'Automatically translate expanded, completed thought blocks into the UI language (off by default)'],
+          thoughtAutoExpand: ['Auto-Expand Thought Blocks', 'Keep "Thought for Xs" blocks expanded by default and prevent auto-collapse after thinking (manual collapse still works)'],
           homeLayout: ['Home Layout', 'New-chat home style: Usage Dashboard / Classic / Native', [['studio', 'Usage Dashboard'], ['classic', 'Classic'], ['off', 'Native']]],
           palette: ['Color Palette', 'Pick an explicit light or dark palette regardless of host theme, or keep Host Native', PALETTE_OPTS.en],
           glassEffect: ['Frosted Glass Effect', 'Frosted surfaces with 1px specular borders, floating media pills & focus halos'],
@@ -4231,6 +4570,9 @@
         items: {
           language: ['表示言語', 'コードと本文を保護しつつ UI 全体を 5 言語化', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['マーケットプレイス翻訳', 'プラグイン市場の一覧・詳細ページ上部に Google 翻訳ボタンを配置（クリック時のみ翻訳・トークン消費なし）'],
+          thoughtTranslate: ['思考サマリーオンデマンド翻訳', '「Thought for Xs」見出しの右側に翻訳ボタンを表示し、クリック時に現在の表示言語へ翻訳します'],
+          thoughtAutoTranslate: ['思考サマリー自動翻訳', '展開済みかつ完了した思考ブロックを自動的に表示言語へ翻訳します（デフォルトオフ）'],
+          thoughtAutoExpand: ['思考プロセスを自動展開', '「Thought for Xs」をデフォルトで展開し、思考完了後の自動折りたたみを防ぎます（手動折りたたみ可）'],
           homeLayout: ['ホームレイアウト', '新規チャット画面：使用量ダッシュボード / クラシック / 標準', [['studio', '使用量ボード'], ['classic', 'クラシック'], ['off', '標準']]],
           palette: ['テーマ配色', 'ホストの明暗に関係なくライト／ダーク配色を直接指定、またはホスト標準を維持', PALETTE_OPTS.ja],
           glassEffect: ['すりガラス質感', '入力欄・浮遊パネルのすりガラス＆高光枠、画像プレビューカプセル、フォーカス光輪'],
@@ -4368,7 +4710,7 @@
         id: 'translation',
         iconKey: 'translation',
         titleKey: 'grpTranslation',
-        keys: ['language', 'pluginPageTranslate'],
+        keys: ['language', 'pluginPageTranslate', 'thoughtAutoExpand', 'thoughtTranslate', 'thoughtAutoTranslate'],
       },
       {
         id: 'layout',
@@ -5696,6 +6038,665 @@
     let compactDraftDirty = false;
     let i18nPacksExpanded = false;
 
+    const AI_TR_DEFAULT_MODELS = [
+      { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B A4B (Default)' },
+      { id: 'gemma-4-31b-it', label: 'Gemma 4 31B' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+      { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
+    ];
+
+    const aiTrState = {
+      loaded: false,
+      loading: false,
+      open: false,
+      saving: false,
+      testing: false,
+      dirty: false,
+      keyRevealed: false,
+      apiKeyInput: '',
+      config: {
+        hasKey: false,
+        keyMasked: '',
+        hasEnvKey: false,
+        model: 'gemma-4-26b-a4b-it',
+        fallbackModel: 'gemma-4-31b-it',
+        longTextModel: 'gemini-3.5-flash-lite',
+        customPrompt: '',
+        autoTranslateThoughts: false,
+      },
+      models: AI_TR_DEFAULT_MODELS.slice(),
+      testResult: null,
+    };
+
+    function getAiTrCopy(lang = currentConfig.language || 'zh-CN') {
+      if (lang === 'en') {
+        return {
+          title: 'AI Studio Translation Engine (Optional BYOK)',
+          sub: 'Bring your own Google AI Studio key for higher-quality translation; falls back to Google Translate when unset',
+          pillKey: 'Key Saved',
+          pillEnv: 'Env Key',
+          pillFallback: 'Google Fallback',
+          keyLabel: 'AI Studio API Key',
+          keyHint: 'Stored locally only',
+          keyPlaceholderNew: 'AIzaSy... (leave blank to use Google fallback)',
+          keyPlaceholderSaved: 'Saved key (enter a new key to replace)',
+          keyStatusSaved: (mask) => `Current key: ${mask}`,
+          keyStatusEnv: 'Detected GEMINI_API_KEY / GOOGLE_API_KEY in environment',
+          keyStatusNone: 'No API key configured — using Google Translate fallback',
+          primaryModel: 'Thought Primary Model',
+          fallbackModel: 'Fallback AI Model (on error)',
+          fallbackNone: 'Off (do not switch AI models)',
+          longTextModel: 'Long-Text Model (changelog / pages only)',
+          chainLabel: 'Active thought fallback order: ',
+          chainGoogle: 'Google Translate (no login)',
+          chainNote: 'Switches strictly in the order above on 429 / 503 / timeout; never silently calls unselected AI models.',
+          chainNoteNoAi: 'Only uses the selected primary model, then falls back to Google Translate; never calls other AI models.',
+          customPromptLabel: 'Custom Style / Glossary (Optional)',
+          customPromptHint: 'Leave blank for general style',
+          customPromptPlaceholder: 'e.g. Keep concise developer tone; render "ergonomics" as UX feel; keep library names in English.',
+          presetsLabel: 'Examples:',
+          presets: [
+            ['Dev / UI', 'Concise developer tone; keep common technical terms in English; render UX terms naturally (e.g., ergonomics -> UX feel).'],
+            ['Academic', 'Formal academic style; preserve standard domain terminology and equations accurately.'],
+            ['Casual', 'Plain, conversational phrasing; avoid stiff literal translation.'],
+          ],
+          btnTest: 'Test',
+          btnTesting: 'Testing...',
+          btnSave: 'Save',
+          btnSaving: 'Saving...',
+          btnClearKey: 'Clear Key',
+          savedToast: 'AI Studio translation settings saved',
+          clearedToast: 'AI Studio API key cleared',
+          saveErr: (msg) => `Save failed: ${msg}`,
+          testErr: (msg) => `Test failed: ${msg}`,
+          samplePrefix: 'Sample: ',
+          outputPrefix: 'Output: ',
+        };
+      }
+      if (lang === 'ja') {
+        return {
+          title: 'AI Studio 翻訳エンジン（任意・BYOK）',
+          sub: 'Google AI Studio API Key を設定すると高精度翻訳を使用（未設定時は Google 翻訳へ自動フォールバック）',
+          pillKey: 'Key 設定済',
+          pillEnv: '環境変数 Key',
+          pillFallback: 'Google フォールバック',
+          keyLabel: 'AI Studio API Key',
+          keyHint: 'ローカルのみ保存',
+          keyPlaceholderNew: 'AIzaSy...（空欄時は Google 翻訳）',
+          keyPlaceholderSaved: '保存済み（更新する場合のみ入力）',
+          keyStatusSaved: (mask) => `現在の Key: ${mask}`,
+          keyStatusEnv: '環境変数の API Key を検出しました',
+          keyStatusNone: '未設定 — 現在は Google 翻訳フォールバックを使用',
+          primaryModel: '思考サマリー主力モデル',
+          fallbackModel: '失敗時の代替 AI モデル',
+          fallbackNone: 'オフ（他の AI モデルへ切替しない）',
+          longTextModel: '長文用モデル（更新履歴・詳細のみ）',
+          chainLabel: '思考サマリーの実際のフォールバック順：',
+          chainGoogle: 'Google 翻訳（ログイン不要）',
+          chainNote: '429 / 503 / タイムアウト時のみ上記順でフォールバックし、未選択の AI モデルを勝手に呼び出すことはありません。',
+          chainNoteNoAi: '選択した主力モデルのみを使用し、失敗時は Google 翻訳へフォールバックします（他の AI モデルは呼び出しません）。',
+          customPromptLabel: '翻訳スタイル・用語指定（任意）',
+          customPromptHint: '空欄時は標準スタイル',
+          customPromptPlaceholder: '例：簡潔な開発者向け表現にし、ライブラリ名や専門用語は英語のまま残す。',
+          presetsLabel: '入力例：',
+          presets: [
+            ['開発・UI', '簡潔で自然な開発者向け表現にし、UI・技術用語はカタカナや英語を自然に併用する。'],
+            ['学術・論文', '正確で落ち着いた学術調で訳し、専門用語の訳語を統一する。'],
+            ['やさしい口調', '硬い直訳を避け、わかりやすく自然な話し言葉寄りで訳す。'],
+          ],
+          btnTest: '接続テスト',
+          btnTesting: 'テスト中...',
+          btnSave: '保存',
+          btnSaving: '保存中...',
+          btnClearKey: 'Key を削除',
+          savedToast: 'AI Studio 翻訳設定を保存しました',
+          clearedToast: 'API Key を削除しました',
+          saveErr: (msg) => `保存失敗: ${msg}`,
+          testErr: (msg) => `テスト失敗: ${msg}`,
+          samplePrefix: '原文: ',
+          outputPrefix: '訳文: ',
+        };
+      }
+      if (lang === 'zh-TW' || lang === 'yue') {
+        return {
+          title: 'AI Studio 精翻引擎（可選自帶 Key）',
+          sub: '填入 Google AI Studio API Key 啟用高品質精翻，未配置時自動降級至 Google 翻譯',
+          pillKey: '已配置 Key',
+          pillEnv: '環境變數',
+          pillFallback: 'Google 兜底',
+          keyLabel: 'AI Studio API Key',
+          keyHint: '僅保存在本機設定檔',
+          keyPlaceholderNew: 'AIzaSy...（留空則使用 Google 翻譯）',
+          keyPlaceholderSaved: '已儲存 Key（如需替換請輸入新 Key）',
+          keyStatusSaved: (mask) => `已儲存 Key：${mask}`,
+          keyStatusEnv: '已偵測到系統環境變數 Key',
+          keyStatusNone: '尚未配置 Key，目前使用 Google 翻譯兜底',
+          primaryModel: '思考摘要主力模型',
+          fallbackModel: '失敗時備選 AI 模型',
+          fallbackNone: '關閉（不切換其他 AI 模型）',
+          longTextModel: '長文翻譯模型（僅用於長文場景）',
+          chainLabel: '目前思考摘要實際呼叫順序：',
+          chainGoogle: '免登入 Google 翻譯',
+          chainNote: '僅在 429 / 503 / 逾時時嚴格按上述順序回退，絕不靜默呼叫未選中的其他 AI 模型。',
+          chainNoteNoAi: '僅使用所選主力模型，失敗時直接回退免登入 Google 翻譯，不會呼叫其他 AI 模型。',
+          customPromptLabel: '自訂翻譯風格 / 術語提示（可選）',
+          customPromptHint: '留空即用通用風格',
+          customPromptPlaceholder: '例：偏口語精煉；保留常見英文技術詞；ergonomics 譯作「互動手感」。',
+          presetsLabel: '範例：',
+          presets: [
+            ['研發 / UI', '用自然簡練的中文研發表達，常見英文術語可保留，ergonomics 譯作「互動手感」，turn 譯作「對話輪次」。'],
+            ['學術科研', '保持嚴謹準確的學術論文風格，專有名詞首次出現可附英文原詞。'],
+            ['輕鬆口語', '用直白好懂的日常口語意譯，避免書面腔和生硬直譯。'],
+          ],
+          btnTest: '測試連通',
+          btnTesting: '測試中...',
+          btnSave: '儲存',
+          btnSaving: '儲存中...',
+          btnClearKey: '清除 Key',
+          savedToast: 'AI Studio 精翻設定已儲存',
+          clearedToast: '已清除 AI Studio API Key',
+          saveErr: (msg) => `儲存失敗：${msg}`,
+          testErr: (msg) => `測試失敗：${msg}`,
+          samplePrefix: '範例：',
+          outputPrefix: '譯文：',
+        };
+      }
+      return {
+        title: 'AI Studio 精翻引擎（可选自带 Key）',
+        sub: '填入 Google AI Studio API Key 启用高质量精翻，未配置时自动降级至 Google 翻译',
+        pillKey: '已配置 Key',
+        pillEnv: '环境变量',
+        pillFallback: 'Google 兜底',
+        keyLabel: 'AI Studio API Key',
+        keyHint: '仅保存在本机配置文件',
+        keyPlaceholderNew: 'AIzaSy...（留空则使用 Google 翻译）',
+        keyPlaceholderSaved: '已保存 Key（如需更换请输入新 Key）',
+        keyStatusSaved: (mask) => `当前已保存 Key：${mask}`,
+        keyStatusEnv: '已检测到本机环境变量 Key',
+        keyStatusNone: '尚未配置 Key，当前使用 Google 翻译兜底',
+        primaryModel: '思考摘要主力模型',
+        fallbackModel: '失败时备选 AI 模型',
+        fallbackNone: '关闭（不切换其他 AI 模型）',
+        longTextModel: '长文翻译模型（仅用于长文场景）',
+        chainLabel: '当前思考摘要实际调用顺序：',
+        chainGoogle: '免登录 Google 翻译',
+        chainNote: '仅在 429 / 503 / 超时时严格按上方顺序回退，绝不静默调用未选中的其他 AI 模型。',
+        chainNoteNoAi: '仅使用所选主力模型，失败时直接回退免登录 Google 翻译，不会调用其他 AI 模型。',
+        customPromptLabel: '自定义翻译风格 / 术语提示（可选）',
+        customPromptHint: '留空即用通用风格',
+        customPromptPlaceholder: '例：简洁研发口语；保留常见英文技术词；ergonomics 译作「交互手感」。',
+        presetsLabel: '一键示例：',
+        presets: [
+          ['研发 / UI', '采用简洁自然的中文研发表达，常见英文技术术语可直接保留，ergonomics 译作「交互手感」，turn 译作「对话轮次」。'],
+          ['学术科研', '保持严谨准确的学术论文风格，专业术语译法统一，必要时保留英文原词。'],
+          ['轻松口语', '用直白好懂的日常口语意译，避免生硬的翻译腔和冗余表述。'],
+        ],
+        btnTest: '测试连通',
+        btnTesting: '测试中...',
+        btnSave: '保存',
+        btnSaving: '保存中...',
+        btnClearKey: '清除 Key',
+        savedToast: 'AI Studio 精翻设置已保存',
+        clearedToast: '已清除 AI Studio API Key',
+        saveErr: (msg) => `保存失败：${msg}`,
+        testErr: (msg) => `测试失败：${msg}`,
+        samplePrefix: '英文样例：',
+        outputPrefix: '实时译文：',
+      };
+    }
+
+    function normalizeAiTrModels(rawModels) {
+      const seen = new Set();
+      const out = [];
+      const addItem = (item) => {
+        const id = typeof item === 'string' ? item : String(item?.id || '').trim();
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        const label = typeof item === 'object' && item?.label ? String(item.label) : id;
+        out.push({ id, label });
+      };
+      if (Array.isArray(rawModels)) rawModels.forEach(addItem);
+      AI_TR_DEFAULT_MODELS.forEach(addItem);
+      return out;
+    }
+
+    function refreshAiTranslateCardInPlace() {
+      const existing = document.querySelector('#sections .ai-tr-card');
+      if (!existing || !existing.parentElement) return;
+      const nextCard = buildAiTranslateCard();
+      existing.parentElement.replaceChild(nextCard, existing);
+    }
+
+    async function loadAiTranslateConfig({ silent = true } = {}) {
+      if (aiTrState.loading) return;
+      aiTrState.loading = true;
+      try {
+        const res = await apiFetch('/api/ai-translate/read', { body: '{}' });
+        const data = await res.json();
+        if (data && data.config) {
+          aiTrState.config = {
+            ...aiTrState.config,
+            ...data.config,
+          };
+        }
+        if (Array.isArray(data?.models) && data.models.length) {
+          aiTrState.models = normalizeAiTrModels(data.models);
+        }
+        aiTrState.loaded = true;
+        refreshAiTranslateCardInPlace();
+      } catch (err) {
+        if (!silent) showToast(getAiTrCopy().saveErr(err.message));
+      } finally {
+        aiTrState.loading = false;
+      }
+    }
+
+    async function saveAiTranslateConfig({ clearKey = false } = {}) {
+      if (aiTrState.saving) return;
+      const copy = getAiTrCopy();
+      aiTrState.saving = true;
+      refreshAiTranslateCardInPlace();
+      try {
+        const payload = {
+          apiKey: clearKey ? '' : aiTrState.apiKeyInput.trim(),
+          clearKey: Boolean(clearKey),
+          model: aiTrState.config.model || 'gemma-4-26b-a4b-it',
+          fallbackModel: typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel : '',
+          longTextModel: aiTrState.config.longTextModel || 'gemini-3.5-flash-lite',
+          customPrompt: typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '',
+          autoTranslateThoughts: Boolean(aiTrState.config.autoTranslateThoughts),
+        };
+        const res = await apiFetch('/api/ai-translate/save', { body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          throw new Error(data?.error || 'save_failed');
+        }
+        if (data.config) {
+          aiTrState.config = { ...aiTrState.config, ...data.config };
+        }
+        aiTrState.apiKeyInput = '';
+        aiTrState.dirty = false;
+        aiTrState.loaded = true;
+        showToast(clearKey ? copy.clearedToast : copy.savedToast);
+      } catch (err) {
+        showToast(copy.saveErr(err.message || 'unknown'));
+      } finally {
+        aiTrState.saving = false;
+        refreshAiTranslateCardInPlace();
+      }
+    }
+
+    async function testAiTranslateConfig() {
+      if (aiTrState.testing) return;
+      const copy = getAiTrCopy();
+      aiTrState.testing = true;
+      aiTrState.testResult = null;
+      refreshAiTranslateCardInPlace();
+      try {
+        const payload = {
+          apiKey: aiTrState.apiKeyInput.trim(),
+          model: aiTrState.config.model || 'gemma-4-26b-a4b-it',
+          fallbackModel: typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel : '',
+          customPrompt: typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '',
+        };
+        const res = await apiFetch('/api/ai-translate/test', { body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!data || data.ok === false) {
+          aiTrState.testResult = {
+            ok: false,
+            error: String(data?.error || 'test_failed'),
+          };
+        } else {
+          aiTrState.testResult = {
+            ok: true,
+            provider: String(data.provider || 'ai-studio'),
+            modelUsed: String(data.modelUsed || data.model || payload.model),
+            latencyMs: Number(data.latencyMs || 0),
+            sampleText: String(data.sampleOriginal || data.sampleText || data.sourceText || ''),
+            translatedText: String(data.sampleTranslated || data.translatedText || ''),
+            fallbackReason: String(data.fallbackReason || ''),
+          };
+        }
+      } catch (err) {
+        aiTrState.testResult = {
+          ok: false,
+          error: String(err?.message || 'network_error'),
+        };
+      } finally {
+        aiTrState.testing = false;
+        refreshAiTranslateCardInPlace();
+      }
+    }
+
+    function buildAiTranslateCard() {
+      const copy = getAiTrCopy();
+      const card = document.createElement('div');
+      card.className = 'ai-tr-card' + (aiTrState.open ? ' is-open' : '');
+
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'ai-tr-head';
+      head.setAttribute('aria-expanded', String(aiTrState.open));
+
+      const headTop = document.createElement('div');
+      headTop.className = 'ai-tr-head-top';
+
+      const title = document.createElement('div');
+      title.className = 'ai-tr-title';
+      title.textContent = copy.title.replace(/[（(][^）)]*[）)]\s*$/, '').trim() || copy.title;
+      title.title = copy.title;
+
+      const headRight = document.createElement('div');
+      headRight.className = 'ai-tr-head-right';
+      const pill = document.createElement('span');
+      pill.className = 'ai-tr-status-pill';
+      if (aiTrState.config.hasKey) {
+        pill.classList.add('is-ready');
+        pill.textContent = copy.pillKey;
+      } else if (aiTrState.config.hasEnvKey) {
+        pill.classList.add('is-ready');
+        pill.textContent = copy.pillEnv;
+      } else {
+        pill.textContent = copy.pillFallback;
+      }
+      const chev = document.createElement('span');
+      chev.className = 'ai-tr-chevron';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+      headRight.append(pill, chev);
+      headTop.append(title, headRight);
+
+      const sub = document.createElement('div');
+      sub.className = 'ai-tr-sub';
+      sub.textContent = copy.sub;
+
+      head.append(headTop, sub);
+
+      head.addEventListener('click', () => {
+        aiTrState.open = !aiTrState.open;
+        card.classList.toggle('is-open', aiTrState.open);
+        head.setAttribute('aria-expanded', String(aiTrState.open));
+        if (aiTrState.open && !aiTrState.loaded && !aiTrState.loading) {
+          void loadAiTranslateConfig({ silent: true });
+        }
+      });
+
+      const body = document.createElement('div');
+      body.className = 'ai-tr-body';
+
+      // Key status meta line
+      const keyMeta = document.createElement('div');
+      keyMeta.className = 'ai-tr-key-meta';
+      if (aiTrState.config.hasKey) {
+        const prefix = copy.keyStatusSaved('').replace(/\s*$/, '');
+        keyMeta.appendChild(document.createTextNode(prefix + ' '));
+        const strong = document.createElement('strong');
+        strong.textContent = aiTrState.config.keyMasked || '****';
+        keyMeta.appendChild(strong);
+      } else if (aiTrState.config.hasEnvKey) {
+        keyMeta.textContent = copy.keyStatusEnv;
+      } else {
+        keyMeta.textContent = copy.keyStatusNone;
+      }
+      body.appendChild(keyMeta);
+
+      // API Key input with eye toggle (reusing notify credential styles)
+      const keyField = document.createElement('div');
+      keyField.className = 'notify-field';
+      const keyHead = document.createElement('div');
+      keyHead.className = 'notify-field-head';
+      const keyLbl = document.createElement('label');
+      keyLbl.className = 'notify-field-label';
+      keyLbl.setAttribute('for', 'ai-tr-api-key');
+      keyLbl.textContent = copy.keyLabel;
+      const keyHint = document.createElement('span');
+      keyHint.className = 'notify-field-hint';
+      keyHint.textContent = copy.keyHint;
+      keyHead.append(keyLbl, keyHint);
+
+      const inputWrap = document.createElement('div');
+      inputWrap.className = 'notify-input-wrap has-eye';
+      const inp = document.createElement('input');
+      inp.id = 'ai-tr-api-key';
+      inp.className = 'notify-input';
+      inp.type = aiTrState.keyRevealed ? 'text' : 'password';
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      inp.placeholder = aiTrState.config.hasKey ? copy.keyPlaceholderSaved : copy.keyPlaceholderNew;
+      inp.value = aiTrState.apiKeyInput;
+      inp.addEventListener('input', () => {
+        aiTrState.apiKeyInput = inp.value;
+        aiTrState.dirty = true;
+      });
+      inp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          void saveAiTranslateConfig({ clearKey: false });
+        }
+      });
+
+      const eye = document.createElement('button');
+      eye.type = 'button';
+      eye.className = 'notify-eye-btn';
+      eye.title = 'Show / Hide';
+      const syncEye = () => {
+        eye.innerHTML = aiTrState.keyRevealed
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      };
+      syncEye();
+      eye.addEventListener('click', () => {
+        aiTrState.keyRevealed = !aiTrState.keyRevealed;
+        inp.type = aiTrState.keyRevealed ? 'text' : 'password';
+        syncEye();
+      });
+      inputWrap.append(inp, eye);
+      keyField.append(keyHead, inputWrap);
+      body.appendChild(keyField);
+
+      // Model selectors
+      const modelGrid = document.createElement('div');
+      modelGrid.className = 'ai-tr-model-grid';
+
+      const buildModelField = (id, labelText, currentVal, onChange, { allowEmpty = false, emptyLabel = '', fullRow = false } = {}) => {
+        const f = document.createElement('div');
+        f.className = 'notify-field' + (fullRow ? ' is-full-row' : '');
+        const l = document.createElement('label');
+        l.className = 'notify-field-label';
+        l.setAttribute('for', id);
+        l.textContent = labelText;
+        const sel = document.createElement('select');
+        sel.id = id;
+        sel.className = 'ai-tr-select';
+        const list = normalizeAiTrModels(aiTrState.models);
+        if (allowEmpty) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.textContent = emptyLabel || copy.fallbackNone;
+          if (!currentVal) noneOpt.selected = true;
+          sel.appendChild(noneOpt);
+        }
+        if (currentVal && !list.some((m) => m.id === currentVal)) {
+          list.unshift({ id: currentVal, label: currentVal });
+        }
+        for (const m of list) {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.label;
+          if (m.id === currentVal) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          onChange(sel.value);
+          aiTrState.dirty = true;
+          updateChainPreview();
+        });
+        f.append(l, sel);
+        return f;
+      };
+
+      const chainBox = document.createElement('div');
+      chainBox.className = 'ai-tr-chain-note';
+      const chainPathEl = document.createElement('div');
+      chainPathEl.className = 'ai-tr-chain-path';
+      const chainDescEl = document.createElement('div');
+      chainBox.append(chainPathEl, chainDescEl);
+
+      const getModelDisplayLabel = (modelId) => {
+        const hit = normalizeAiTrModels(aiTrState.models).find((m) => m.id === modelId);
+        return hit ? hit.label : modelId;
+      };
+
+      const updateChainPreview = () => {
+        const primary = aiTrState.config.model || 'gemma-4-26b-a4b-it';
+        const fb = typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel.trim() : '';
+        const steps = [getModelDisplayLabel(primary)];
+        const hasDistinctFb = Boolean(fb && fb !== primary);
+        if (hasDistinctFb) steps.push(getModelDisplayLabel(fb));
+        steps.push(copy.chainGoogle);
+        chainPathEl.textContent = copy.chainLabel + steps.join(' → ');
+        chainDescEl.textContent = hasDistinctFb ? copy.chainNote : copy.chainNoteNoAi;
+      };
+
+      modelGrid.append(
+        buildModelField('ai-tr-model-primary', copy.primaryModel, aiTrState.config.model, (val) => {
+          aiTrState.config.model = val;
+        }),
+        buildModelField(
+          'ai-tr-model-fallback',
+          copy.fallbackModel,
+          typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel : '',
+          (val) => {
+            aiTrState.config.fallbackModel = val;
+          },
+          { allowEmpty: true, emptyLabel: copy.fallbackNone }
+        ),
+        buildModelField(
+          'ai-tr-model-long',
+          copy.longTextModel,
+          aiTrState.config.longTextModel,
+          (val) => {
+            aiTrState.config.longTextModel = val;
+          },
+          { fullRow: true }
+        )
+      );
+      updateChainPreview();
+      body.append(modelGrid, chainBox);
+
+      // Optional custom translation style / glossary prompt
+      const promptField = document.createElement('div');
+      promptField.className = 'notify-field';
+      const promptHead = document.createElement('div');
+      promptHead.className = 'notify-field-head';
+      const promptLbl = document.createElement('label');
+      promptLbl.className = 'notify-field-label';
+      promptLbl.setAttribute('for', 'ai-tr-custom-prompt');
+      promptLbl.textContent = copy.customPromptLabel;
+      const promptHint = document.createElement('span');
+      promptHint.className = 'notify-field-hint';
+      promptHint.textContent = copy.customPromptHint;
+      promptHead.append(promptLbl, promptHint);
+
+      const promptArea = document.createElement('textarea');
+      promptArea.id = 'ai-tr-custom-prompt';
+      promptArea.className = 'ai-tr-prompt-input';
+      promptArea.maxLength = 500;
+      promptArea.placeholder = copy.customPromptPlaceholder;
+      promptArea.value = typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '';
+      promptArea.addEventListener('input', () => {
+        aiTrState.config.customPrompt = promptArea.value;
+        aiTrState.dirty = true;
+      });
+
+      const presetsRow = document.createElement('div');
+      presetsRow.className = 'ai-tr-presets';
+      const presetsLbl = document.createElement('span');
+      presetsLbl.className = 'ai-tr-presets-label';
+      presetsLbl.textContent = copy.presetsLabel;
+      presetsRow.appendChild(presetsLbl);
+      (copy.presets || []).forEach(([pName, pText]) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ai-tr-preset-chip';
+        chip.textContent = pName;
+        chip.title = pText;
+        chip.addEventListener('click', () => {
+          aiTrState.config.customPrompt = pText;
+          promptArea.value = pText;
+          aiTrState.dirty = true;
+          promptArea.focus();
+        });
+        presetsRow.appendChild(chip);
+      });
+      promptField.append(promptHead, promptArea, presetsRow);
+      body.appendChild(promptField);
+
+      // Action buttons
+      const actions = document.createElement('div');
+      actions.className = 'ai-tr-actions';
+
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'ai-tr-btn';
+      testBtn.disabled = aiTrState.testing || aiTrState.saving;
+      testBtn.textContent = aiTrState.testing ? copy.btnTesting : copy.btnTest;
+      testBtn.addEventListener('click', () => void testAiTranslateConfig());
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'ai-tr-btn primary';
+      saveBtn.disabled = aiTrState.saving || aiTrState.testing;
+      saveBtn.textContent = aiTrState.saving ? copy.btnSaving : copy.btnSave;
+      saveBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: false }));
+
+      actions.append(testBtn, saveBtn);
+
+      if (aiTrState.config.hasKey) {
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'ai-tr-btn danger';
+        clearBtn.disabled = aiTrState.saving || aiTrState.testing;
+        clearBtn.textContent = copy.btnClearKey;
+        clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+        actions.appendChild(clearBtn);
+      }
+      body.appendChild(actions);
+
+      // Test result box
+      if (aiTrState.testResult) {
+        const resBox = document.createElement('div');
+        resBox.className = 'ai-tr-test-res ' + (aiTrState.testResult.ok ? 'is-ok' : 'is-err');
+        if (aiTrState.testResult.ok) {
+          const meta = document.createElement('div');
+          meta.className = 'ai-tr-test-meta';
+          const parts = [aiTrState.testResult.provider, aiTrState.testResult.modelUsed];
+          if (aiTrState.testResult.latencyMs > 0) parts.push(`${aiTrState.testResult.latencyMs}ms`);
+          if (aiTrState.testResult.fallbackReason) parts.push(`fallback: ${aiTrState.testResult.fallbackReason}`);
+          meta.textContent = parts.filter(Boolean).join(' · ');
+          resBox.appendChild(meta);
+          if (aiTrState.testResult.sampleText) {
+            const sample = document.createElement('div');
+            sample.className = 'ai-tr-test-sample';
+            sample.textContent = `${copy.samplePrefix}${aiTrState.testResult.sampleText}`;
+            resBox.appendChild(sample);
+          }
+          if (aiTrState.testResult.translatedText) {
+            const out = document.createElement('div');
+            out.className = 'ai-tr-test-out';
+            out.textContent = `${copy.outputPrefix}${aiTrState.testResult.translatedText}`;
+            resBox.appendChild(out);
+          }
+        } else {
+          resBox.textContent = copy.testErr(aiTrState.testResult.error || 'unknown');
+        }
+        body.appendChild(resBox);
+      }
+
+      card.append(head, body);
+      return card;
+    }
+
     function buildFormRenderKey(cfg) {
       const packs = Array.isArray(lastStatus?.i18nPack?.packs) ? lastStatus.i18nPack.packs : null;
       return JSON.stringify({
@@ -5714,6 +6715,9 @@
         if (nextKey === lastFormRenderKey) return;
         const activeCompactInput = container.querySelector('.compact-preset-input');
         if (activeCompactInput && (document.activeElement === activeCompactInput || compactDraftDirty)) {
+          return;
+        }
+        if (document.activeElement?.closest?.('.ai-tr-card') || aiTrState.dirty) {
           return;
         }
       }
@@ -5757,11 +6761,126 @@
         body.className = 'section-body';
 
         for (const key of group.keys) {
+          if (key === 'thoughtAutoTranslate') continue;
           const itemDef = t.items[key];
           if (!itemDef) continue;
           const [labelText, rawDescText, options] = itemDef;
           const descText = rawDescText;
           const dimmed = isRowDimmed(key, cfg);
+
+          if (key === 'thoughtTranslate') {
+            const uiLang = currentConfig.language || 'zh-CN';
+            const mode = cfg.thoughtTranslate === false ? 'off' : (cfg.thoughtAutoTranslate ? 'auto' : 'manual');
+            const segMeta = uiLang === 'en'
+              ? {
+                  title: 'Thought Summary Translation',
+                  descs: {
+                    off: 'Disabled — hide translate button on thought blocks',
+                    manual: 'On demand — click the button beside "Thought for Xs" to translate',
+                    auto: 'Auto — translate expanded, completed thought blocks automatically',
+                  },
+                  opts: [['off', 'Off'], ['manual', 'On Demand'], ['auto', 'Auto']],
+                  warn: 'Warning: Auto-translation sends a request for every expanded, completed thought block and may quickly exhaust your translation quota or trigger rate limits. Using your own AI Studio API key is recommended.',
+                }
+              : uiLang === 'ja'
+              ? {
+                  title: '思考サマリー翻訳',
+                  descs: {
+                    off: 'オフ — 思考見出しの翻訳ボタンを非表示にします',
+                    manual: '手動 — 見出し右側のボタンを押したときだけ翻訳します',
+                    auto: '自動 — 展開済みかつ完了した思考ブロックを自動で翻訳します',
+                  },
+                  opts: [['off', 'オフ'], ['manual', '手動'], ['auto', '自動']],
+                  warn: '注意：自動翻訳をオンにすると展開・完了した思考サマリーごとにリクエストが発生し、翻訳クォータの上限やレート制限に早く達する可能性があります。自前の AI Studio API Key の利用を推奨します。',
+                }
+              : uiLang === 'zh-TW'
+              ? {
+                  title: '思考摘要翻譯',
+                  descs: {
+                    off: '關閉 — 隱藏思考標題右側的翻譯按鈕',
+                    manual: '按需 — 點擊「思考了 X 秒」右側按鈕才翻譯（不自動發請求）',
+                    auto: '自動 — 思考區塊展開且思考完成後自動翻譯',
+                  },
+                  opts: [['off', '關閉'], ['manual', '按需'], ['auto', '自動']],
+                  warn: '警示：開啟後每次展開且完成的思考摘要都會自動發起翻譯請求，可能導致翻譯配額快速達到上限或觸發限流；建議配合自有 AI Studio API Key 使用。',
+                }
+              : uiLang === 'yue'
+              ? {
+                  title: '思考摘要翻譯',
+                  descs: {
+                    off: '關閉 — 隱藏思考標題右邊嘅翻譯掣',
+                    manual: '按需 — 撳「思考了 X 秒」右邊個掣先至翻譯（唔會自動發請求）',
+                    auto: '自動 — 思考區塊展開兼思考完成後自動翻譯',
+                  },
+                  opts: [['off', '關閉'], ['manual', '按需'], ['auto', '自動']],
+                  warn: '警示：開啟後每次展開兼完成嘅思考摘要都會自動發起翻譯請求，可能好快用晒翻譯配額或者觸發限流；建議配合自己嘅 AI Studio API Key 用。',
+                }
+              : {
+                  title: '思考摘要翻译',
+                  descs: {
+                    off: '关闭 — 隐藏「思考了 X 秒」右侧的翻译按钮',
+                    manual: '按需 — 点击标题右侧按钮后翻译，不自动发请求',
+                    auto: '自动 — 思考块展开且思考完成后自动翻译',
+                  },
+                  opts: [['off', '关闭'], ['manual', '按需'], ['auto', '自动']],
+                  warn: '警示：开启后每次展开且完成的思考摘要都会自动发起翻译请求，可能导致翻译配额快速达到上限或触发限流；建议配合自有 AI Studio API Key 使用。',
+                };
+
+            const segRow = document.createElement('div');
+            segRow.className = 'row is-stacked';
+            segRow.setAttribute('data-row-key', 'thoughtTranslate');
+            const segLabel = document.createElement('div');
+            segLabel.className = 'row-label';
+            const segName = document.createElement('div');
+            segName.className = 'row-name';
+            segName.textContent = segMeta.title;
+            const segDesc = document.createElement('div');
+            segDesc.className = 'row-desc';
+            segDesc.textContent = segMeta.descs[mode] || segMeta.descs.manual;
+            segLabel.append(segName, segDesc);
+
+            const segCtrl = document.createElement('div');
+            segCtrl.className = 'seg-control';
+            segCtrl.setAttribute('role', 'radiogroup');
+            segCtrl.setAttribute('aria-label', segMeta.title);
+            for (const [mVal, mLbl] of segMeta.opts) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'seg-btn' + (mode === mVal ? ' is-active' : '') + (mVal === 'auto' ? ' is-warn-mode' : '');
+              b.setAttribute('role', 'radio');
+              b.setAttribute('aria-checked', String(mode === mVal));
+              b.textContent = mLbl;
+              b.addEventListener('click', () => {
+                if (mVal === mode) return;
+                if (mVal === 'off') {
+                  void saveMany({ thoughtTranslate: false, thoughtAutoTranslate: false }, 'thoughtTranslate');
+                } else if (mVal === 'auto') {
+                  void saveMany({ thoughtTranslate: true, thoughtAutoTranslate: true }, 'thoughtAutoTranslate');
+                } else {
+                  void saveMany({ thoughtTranslate: true, thoughtAutoTranslate: false }, 'thoughtTranslate');
+                }
+              });
+              segCtrl.appendChild(b);
+            }
+            segRow.append(segLabel, segCtrl);
+            body.appendChild(segRow);
+
+            if (mode === 'auto') {
+              const warn = document.createElement('div');
+              warn.className = 'ai-tr-warn-banner';
+              const icon = document.createElement('span');
+              icon.className = 'ai-tr-warn-banner-icon';
+              icon.textContent = '⚠';
+              const msg = document.createElement('span');
+              msg.textContent = segMeta.warn;
+              warn.append(icon, msg);
+              body.appendChild(warn);
+            }
+
+            body.appendChild(buildAiTranslateCard());
+            continue;
+          }
+
           const row = document.createElement('div');
           row.className = 'row';
           row.setAttribute('data-row-key', key);
@@ -5786,7 +6905,7 @@
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.checked =
-              key === 'glassEffect' || key === 'orchestratorSwitch' || key === 'pluginPageTranslate' || key === 'fileLinkContextMenu' || key === 'toolbarPluginPin' || key === 'geminiLoader'
+              key === 'glassEffect' || key === 'orchestratorSwitch' || key === 'pluginPageTranslate' || key === 'thoughtTranslate' || key === 'fileLinkContextMenu' || key === 'toolbarPluginPin' || key === 'geminiLoader'
                 ? cfg[key] !== false
                 : key === 'mascot'
                 ? cfg[key] === 'crab'
@@ -6094,6 +7213,9 @@
         renderForm(currentConfig);
         if (!notifyLoaded && !notifyDirty) {
           void loadNotifyConfig();
+        }
+        if (!aiTrState.loaded && !aiTrState.dirty) {
+          void loadAiTranslateConfig({ silent: true });
         }
       } catch (err) {
         const t = getT();
@@ -8335,6 +9457,7 @@
     void refreshStatus();
     void checkUpdateSilently();
     void loadNotifyConfig();
+    void loadAiTranslateConfig({ silent: true });
     void loadConversationInspector();
     void loadLiveTasks();
     void loadScripts();
