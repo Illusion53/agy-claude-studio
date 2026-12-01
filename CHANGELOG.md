@@ -2,6 +2,38 @@
 
 All notable changes to **Claude Studio (`agy-claude-studio`)** and its upstream base **AGY Claude Style (`0DNANCY/agy-claude-style`)** are documented in this file.
 
+## [v2.3.1] - 2026-12-01
+
+`v2.3.1` 聚焦性能根治、用量可读性增强与跨平台安装减负：彻底修复内置预览面板打开 PDF 卡死与待机高 CPU/GPU 占用问题（Issue #8），新增右下角圆环与顶部上下文进度条的「剩余 / 已用百分比」自由切换（Issue #6），将 Orchestrator 译名回调为「编排 / 编排模式 / 编排器」并升级宽屏脚本输出卡片支持 Markdown 表格渲染，同时移除已停发的 macOS Swift DMG 打包链路，推出零依赖的 macOS / Linux 一键安装脚本 `install.sh`。
+
+### 修复预览面板打开 PDF 卡死与待机高 CPU/GPU（Issue #8）
+- **清除宽范围 `:has()` 与通配滚动条规则**：移除 `src/style.css` 中触发 Blink 全文档样式重算与祖先粘性标记（`AncestorsOrSiblingsAffectedByHas`）的文档级/属性 `:has(...)` 及通配 `* { scrollbar-width }`，改为由运行时按集合差量维护精确 `data-ag-cs-*` 属性（洁净进程对照测字耗时由 `51.7ms` 降至 `0.9ms` 且无粘性残留）。
+- **PDF 离屏测字保护与文本层防误翻**：新增可卸载还原的 PDF.js `hiddenCanvasElement` 离屏测字保护（4 页近 5,000 个文本 span 的 `RecalcStyle` 耗时由 `39.58s` 降至 `0.77s`，在线热更新免重启亦可兜底防卡死），并在 `i18n-core` 与 `MutationObserver` 中剪枝跳过 PDF 文本层子树。
+- **待机 CPU/GPU 与轮询减负**：为像素小螃蟹 Clawd 增加图层隔离并在窗口隐藏时暂停 Web Animation 与轮询（待机 GPU 占用由 ~`82%` 降至 `0~1%`）；非宿主帧（`about:`、`blob:`、PDF 与无关 iframe）前置早退；Sidecar `/btw` 查询增加 4.5s TTL 缓存、并发去重与隐藏 iframe 门控，消除热路径中的 `innerText` 强制同步重排。
+
+### 右下角圆环与顶部上下文条支持「剩余 / 已用百分比」切换（Issue #6）
+- **右下角圆环 4 态自由切换**：`ringMode` 扩展为 `上下文剩余`（`context`，默认）、`上下文已用`（`context-used`）、`模型配额剩余`（`quota`）、`模型配额已用`（`quota-used`）；告警色始终按真实余量判定不会反转，`0%` 隐藏残留描边，悬停提示同步前置对应口径，点击配额模式圆环仍直达「配额」标签页。
+- **顶部上下文条次级选项与防反转**：在「顶部上下文条」正下方新增 5 语种缩进次级选项 `hudTopBarMode`（`remaining` / `used`），主数值可切换为 `已用 X% (已用 / 上限)` + 次数值 `剩余 Y`；修复 `hudRimProgress` 边缘进度线直接读取 `contextUsedPct`，避免圆环切换为已用模式后反向。
+
+### 编排器译名回调、脚本表格渲染与控制室打磨
+- **编排器译名回调与图标重绘**：将「协作模式」回调为「编排 / 编排模式 / 编排器」（同步更新 4 份多语种语言包、`studio-setup` 与文档），快捷开关图标重绘为双圆角节点线框 SVG。
+- **宽屏脚本输出卡片 Markdown 表格渲染**：支持 GFM Markdown 表格解析与样式（对齐、转义 `\|`、等宽数字与内联格式），升级 `scripts/ops/check-repo-metrics.mjs` 为 GitHub / Bilibili 双表结构。
+- **按钮图标与元数据整理**：对齐设置页「检查更新」（环形刷新）与「一键更新」（向下下载箭头）图标，补齐 `config.example.json` 的 `hudTopBarMode` 示例字段并刷新 `plugin.json` 简介文案。
+
+### macOS / Linux 一键安装脚本与发布流水线瘦身
+- **新增零依赖 `install.sh` 一键脚本**：自动下载校验 `Claude-Studio-v2.3.1-plugin.zip` 与 `SHA256SUMS.txt`、部署并启用原生插件、无损保留个人数据与自定义脚本并清理旧版 LaunchAgent，支持 `--status` / `--uninstall` / `--version` / `--zip`。
+- **移除已停发的 macOS Swift DMG 链路**：清理 `installer/macos/`、`scripts/build-macos.mjs` 与空转的 `macos-latest` CI 任务，缩短 CI 与发布耗时；同步更新 Windows C# 安装器非宿主帧早退逻辑。
+
+### Summary (English)
+- **Fix PDF Preview Freeze & High Idle CPU/GPU (Issue #8)**: Eliminates broad/attribute `:has(...)` rules and universal `* { scrollbar-width }` in `src/style.css` in favor of set-diffed JS `data-ag-cs-*` tags (`51.7ms → 0.9ms` clean-window `measureText` with zero sticky Blink invalidation), adds a reversible PDF.js `hiddenCanvasElement` offscreen guard (`39.58s → 0.77s` `RecalcStyle` on a 4-page ~5,000-span PDF), isolates and pauses pixel crab animations when hidden (idle GPU `~82% → 0–1%`), adds non-host frame early-skip guards and PDF subtree pruning in `i18n-core`, and adds 4.5s TTL caching, in-flight deduplication, and hidden-iframe gating in the Studio sidecar.
+- **Remaining / Used % Switching for Ring & Top Context Bar (Issue #6)**: Expands `ringMode` to 4 choices (`context`, `context-used`, `quota`, `quota-used`) with headroom-based severity colors, clean `0%` stroke hiding, and updated tooltips; adds a 5-language indented `hudTopBarMode` (`remaining` / `used`) sub-option under Top Context Bar; and fixes `hudRimProgress` to read `contextUsedPct` directly so it never inverts.
+- **Orchestrator Wording, Script Markdown Tables & Studio Polish**: Reverts Chinese Orchestrator labels to `编排 / 编排模式 / 编排器` with a redesigned two-node toggle SVG, adds GFM Markdown table rendering to wide script output cards (and dual GitHub/Bilibili tables in `check-repo-metrics.mjs`), aligns update button icons, and updates `config.example.json` and `plugin.json`.
+- **macOS / Linux `install.sh` & Leaner Pipeline**: Adds a zero-dependency `install.sh` one-liner (`--status`, `--uninstall`, `--version`, `--zip`) with `SHA256SUMS.txt` verification, removes the retired macOS Swift DMG sources and idle `macos-latest` CI job, and syncs the Windows C# installer early-skip guard.
+
+**Full Changelog**: https://github.com/eosglyph/agy-claude-studio/compare/v2.3.0...v2.3.1
+
+---
+
 ## [v2.3.0] - 2026-11-28
 
 `v2.3.0` 推出独立常驻三栏 Claude Studio 侧栏与对话顶栏插件快捷钉住，升级 5 套对称显式浅/深配色，新增 Claude 风格环境分支菜单与完整 `/btw` 旁支提问工作流，同步完成 Antigravity `v2.36.0` 本地化、技能说明按需翻译胶囊、暖白 Windows 安装器改版，以及 CLI 宿主隔离、旧文件自清理与 Windows 代理环境变量透传加固。
