@@ -1143,16 +1143,74 @@
       opacity: 0.8;
     }
     .i18n-packs-box {
-      margin: 4px 0 8px;
-      padding: 8px 0 0;
-      border-top: 1px dashed var(--divider-col);
+      margin: 2px 0 8px;
+      border-radius: 9px;
+      border: 1px solid var(--border-col);
+      background: var(--card-elev);
+      overflow: hidden;
+    }
+    button.i18n-packs-toggle {
+      width: 100%;
+      min-height: 32px;
+      padding: 6px 10px;
+      border: 0;
+      border-radius: 0;
       background: transparent;
+      color: var(--fg);
       display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+    }
+    button.i18n-packs-toggle:hover {
+      background: var(--control-bg);
+    }
+    .i18n-packs-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--fg);
+    }
+    .i18n-packs-summary-count {
+      color: var(--muted-fg);
+      font-weight: 450;
+      font-variant-numeric: tabular-nums;
+    }
+    .i18n-packs-toggle-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      font-size: 11px;
+      color: var(--brand-accent);
+      font-weight: 550;
+    }
+    .i18n-packs-chev {
+      display: inline-flex;
+      transition: transform 150ms ease;
+    }
+    .i18n-packs-box.is-open .i18n-packs-chev {
+      transform: rotate(180deg);
+    }
+    .i18n-packs-list {
+      display: none;
       flex-direction: column;
-      gap: 0;
+      padding: 6px 10px 8px;
+      border-top: 1px solid var(--divider-col);
+    }
+    .i18n-packs-box.is-open .i18n-packs-list {
+      display: flex;
     }
     .i18n-packs-head {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--muted-fg);
       line-height: 1.4;
       margin-bottom: 4px;
@@ -1267,6 +1325,145 @@
       opacity: 0.55;
       cursor: wait;
     }
+    /* Settings Split Layout (Left Icon Rail + Right Active Stage) */
+    .settings-split {
+      display: flex;
+      align-items: flex-start;
+      gap: 0;
+      margin-top: 2px;
+      margin-left: -12px;
+    }
+    .settings-rail {
+      position: sticky;
+      top: 4px;
+      width: 45px;
+      flex: 0 0 45px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 6px 5px 10px 0;
+      border-right: 1px solid var(--divider-col);
+    }
+    button.settings-rail-btn {
+      position: relative;
+      width: 100%;
+      min-height: 42px;
+      padding: 5px 2px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted-fg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1.15;
+      overflow: visible;
+      white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    button.settings-rail-btn:hover {
+      background: var(--control-bg);
+      border-color: transparent;
+      color: var(--fg);
+    }
+    button.settings-rail-btn.is-active {
+      background: var(--brand-accent-soft);
+      border-color: color-mix(in srgb, var(--brand-accent) 28%, transparent);
+      color: var(--brand-accent);
+      font-weight: 600;
+    }
+    button.settings-rail-btn.is-active::before {
+      content: '';
+      position: absolute;
+      left: -1px;
+      top: 9px;
+      bottom: 9px;
+      width: 2.5px;
+      border-radius: 999px;
+      background: var(--brand-accent);
+    }
+    button.settings-rail-btn:focus-visible {
+      outline: 2px solid var(--brand-accent);
+      outline-offset: -2px;
+    }
+    .settings-rail-ico {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+    .settings-rail-ico svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+    .settings-rail-lbl {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .settings-rail-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 1.5px var(--bg);
+    }
+    .settings-rail-dot.is-accent {
+      background: var(--brand-accent);
+    }
+    .settings-stage {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 2px 0 8px 11px;
+    }
+    #panel-settings .section {
+      border-bottom: none;
+    }
+    #panel-settings .section[data-group-id].is-collapsed {
+      display: none;
+    }
+    #panel-settings button.section-head {
+      width: 100%;
+      margin: 0 0 6px;
+      padding: 5px 0 8px;
+      border-radius: 0;
+      border-bottom: 1px solid var(--divider-col);
+      cursor: default;
+      pointer-events: none;
+    }
+    #panel-settings button.section-head:hover {
+      background: transparent;
+    }
+    #panel-settings button.section-head .section-icon,
+    #panel-settings button.section-head .section-head-right,
+    #panel-settings button.section-head .section-chevron {
+      display: none;
+    }
+    #panel-settings .section-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #panel-settings .section-body,
+    #panel-settings .update-card-body {
+      padding: 2px 0 10px;
+    }
+    #panel-settings .footer-actions {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider-col);
+    }
+
     button.ghost-reset {
       width: auto;
       min-height: 26px;
@@ -2508,6 +2705,16 @@
     }
 
     /* Responsive layout rules for narrow & stretched sidecar widths */
+    @media (max-width: 440px) {
+      #panel-settings .row:has(> select) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+      #panel-settings .row:has(> select) > select {
+        width: 100%;
+      }
+    }
     @media (max-width: 400px) {
       .brand-sub .meta-detail,
       .status-pill .status-detail {
@@ -2517,6 +2724,9 @@
     @media (max-width: 340px) {
       .studio-shell {
         padding: 12px 12px 24px;
+      }
+      .settings-split {
+        margin-left: -8px;
       }
       .row:has(> select) {
         flex-direction: column;
@@ -2535,6 +2745,16 @@
         grid-template-columns: 1fr;
       }
     }
+    @media (max-width: 320px) {
+      .settings-rail {
+        width: 43px;
+        flex: 0 0 43px;
+        padding-right: 4px;
+      }
+      .settings-stage {
+        padding-left: 9px;
+      }
+    }
     @media (max-width: 290px) {
       .actions-secondary {
         grid-template-columns: 1fr;
@@ -2544,6 +2764,9 @@
     /* Compact Sidebar mode (shared with sidebarCompact setting) */
     :root[data-sidebar-compact] .studio-shell {
       padding: 10px 14px 16px;
+    }
+    :root[data-sidebar-compact] .settings-split {
+      margin-left: -10px;
     }
     :root[data-sidebar-compact] .header-card {
       padding: 0;
@@ -2876,9 +3099,12 @@
   </div>
 
   <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>
-    <div id="sections"></div>
+    <div class="settings-split">
+      <nav class="settings-rail" id="settings-rail" role="tablist" aria-orientation="vertical"></nav>
+      <div class="settings-stage" id="settings-stage">
+        <div id="sections"></div>
 
-    <div class="section" id="notify-section" data-group-id="notify">
+        <div class="section" id="notify-section" data-group-id="notify">
       <button type="button" class="section-head" id="notify-section-head" aria-expanded="false">
         <span class="section-title" id="notify-section-title">手机推送</span>
         <span class="section-head-right">
@@ -3050,6 +3276,8 @@
 
     <div class="footer-actions">
       <button class="ghost-reset" id="btn-reset"></button>
+    </div>
+      </div>
     </div>
   </div>
 
@@ -4331,6 +4559,16 @@
         const headEl = el.querySelector('.section-head');
         if (headEl) headEl.setAttribute('aria-expanded', String(!isCollapsed));
       }
+      const rail = typeof document.getElementById === 'function' ? document.getElementById('settings-rail') : null;
+      if (rail && typeof rail.querySelectorAll === 'function') {
+        const railBtns = rail.querySelectorAll('button.settings-rail-btn[data-group-id]');
+        for (const btn of railBtns) {
+          const gid = btn.getAttribute('data-group-id');
+          const isOpen = Boolean(gid && !collapsedGroups.has(gid));
+          btn.classList.toggle('is-active', isOpen);
+          btn.setAttribute('aria-selected', String(isOpen));
+        }
+      }
     }
 
     function setSettingsAccordionOpen(groupId) {
@@ -4388,6 +4626,115 @@
       const lang = currentConfig?.language;
       const base = lang === 'en' || lang === 'ja' ? TEXTS.en : TEXTS['zh-CN'];
       return { ...base, ...(TEXTS[lang] || TEXTS['zh-CN']) };
+    }
+
+    const SETTINGS_RAIL_LABELS = {
+      'zh-CN': {
+        basics: '基础',
+        translation: '语言',
+        layout: '微调',
+        advanced: '交互',
+        telemetry: '用量',
+        notify: '推送',
+        updates: '更新',
+      },
+      'zh-TW': {
+        basics: '基礎',
+        translation: '語言',
+        layout: '微調',
+        advanced: '互動',
+        telemetry: '用量',
+        notify: '推送',
+        updates: '更新',
+      },
+      yue: {
+        basics: '基礎',
+        translation: '語言',
+        layout: '微調',
+        advanced: '互動',
+        telemetry: '用量',
+        notify: '推送',
+        updates: '更新',
+      },
+      en: {
+        basics: 'Basic',
+        translation: 'Lang',
+        layout: 'UI',
+        advanced: 'Flow',
+        telemetry: 'Stats',
+        notify: 'Push',
+        updates: 'Update',
+      },
+      ja: {
+        basics: '基本',
+        translation: '言語',
+        layout: '外観',
+        advanced: '操作',
+        telemetry: '統計',
+        notify: '通知',
+        updates: '更新',
+      },
+    };
+
+    function renderSettingsRail() {
+      const rail = document.getElementById('settings-rail');
+      if (!rail) return;
+      const lang = currentConfig?.language || 'zh-CN';
+      const t = getT();
+      const shortLabels = SETTINGS_RAIL_LABELS[lang] || SETTINGS_RAIL_LABELS['zh-CN'];
+      const fullTitles = {
+        basics: t.grpBasics,
+        translation: t.grpTranslation,
+        layout: t.grpLayout,
+        advanced: t.grpAdvanced,
+        telemetry: t.grpTelemetry,
+        notify: t.grpNotify || t.notifyTitle,
+        updates: lang === 'ja' ? 'アップデート' : lang === 'en' ? 'Updates & Sync' : '版本更新',
+      };
+      rail.innerHTML = '';
+      for (const gid of ALL_SETTINGS_GROUP_IDS) {
+        const isOpen = !collapsedGroups.has(gid);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'settings-rail-btn' + (isOpen ? ' is-active' : '');
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('data-group-id', gid);
+        btn.setAttribute('aria-selected', String(isOpen));
+        btn.title = fullTitles[gid] || shortLabels[gid] || gid;
+
+        const ico = document.createElement('span');
+        ico.className = 'settings-rail-ico';
+        ico.setAttribute('aria-hidden', 'true');
+        ico.innerHTML = SECTION_ICONS[gid] || '';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'settings-rail-lbl';
+        lbl.textContent = shortLabels[gid] || gid;
+
+        btn.append(ico, lbl);
+
+        if (gid === 'notify' && notifyConfig?.enabled) {
+          const dot = document.createElement('span');
+          dot.className = 'settings-rail-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+        } else if (gid === 'updates' && lastUpdateCheck?.hasUpdate) {
+          const dot = document.createElement('span');
+          dot.className = 'settings-rail-dot is-accent';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+        }
+
+        btn.addEventListener('click', () => {
+          setSettingsAccordionOpen(gid);
+          try {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          } catch {
+            window.scrollTo(0, 0);
+          }
+        });
+        rail.appendChild(btn);
+      }
     }
 
     function parseColorLuminance(raw) {
@@ -4874,6 +5221,7 @@
         renderNotifyCreds();
       }
       updateNotifyBadgesAndDirtyHint();
+      renderSettingsRail();
     }
 
     async function loadNotifyConfig() {
@@ -5148,6 +5496,7 @@
       const selfLbl = document.getElementById('btn-self-update-lbl');
       if (selfLbl) selfLbl.textContent = t.btnSelfUpdate;
       renderHeaderUpgradePill();
+      renderSettingsRail();
     }
 
     function renderStaticChrome() {
@@ -5321,6 +5670,7 @@
 
     let lastFormRenderKey = '';
     let compactDraftDirty = false;
+    let i18nPacksExpanded = false;
 
     function buildFormRenderKey(cfg) {
       const packs = Array.isArray(lastStatus?.i18nPack?.packs) ? lastStatus.i18nPack.packs : null;
@@ -5465,20 +5815,70 @@
             const isEnUi = uiLang === 'en';
             const isJaUi = uiLang === 'ja';
             const isTradUi = uiLang === 'zh-TW' || uiLang === 'yue';
+            const packsArr = lastStatus.i18nPack.packs;
+            const installedCnt = packsArr.filter((p) => p.installed).length;
+            const hasPackUpdate = packsArr.some((p) => p.installed && p.hasRemoteUpdate);
+
             const box = document.createElement('div');
-            box.className = 'i18n-packs-box';
+            box.className = 'i18n-packs-box' + (i18nPacksExpanded ? ' is-open' : '');
+
+            const toggleBtn = document.createElement('button');
+            toggleBtn.type = 'button';
+            toggleBtn.className = 'i18n-packs-toggle';
+            toggleBtn.setAttribute('aria-expanded', String(i18nPacksExpanded));
+
+            const sumSpan = document.createElement('span');
+            sumSpan.className = 'i18n-packs-summary';
+            const sumTitle = document.createElement('span');
+            sumTitle.textContent = isEnUi ? 'Language Packs' : isJaUi ? '言語パック' : isTradUi ? '多語種詞庫' : '多语种词库';
+            const sumCount = document.createElement('span');
+            sumCount.className = 'i18n-packs-summary-count';
+            sumCount.textContent = `${installedCnt}/${packsArr.length}`;
+            sumSpan.append(sumTitle, sumCount);
+            if (hasPackUpdate) {
+              const updTag = document.createElement('span');
+              updTag.className = 'i18n-pack-tag is-update';
+              updTag.textContent = isEnUi ? 'Update' : isJaUi ? '更新あり' : '可更新';
+              sumSpan.appendChild(updTag);
+            }
+
+            const rightSpan = document.createElement('span');
+            rightSpan.className = 'i18n-packs-toggle-right';
+            const rightLbl = document.createElement('span');
+            const syncToggleLbl = () => {
+              rightLbl.textContent = i18nPacksExpanded
+                ? (isEnUi ? 'Hide' : isJaUi ? '閉じる' : '收起')
+                : (isEnUi ? 'Manage' : isJaUi ? '管理' : '管理');
+            };
+            syncToggleLbl();
+            const chev = document.createElement('span');
+            chev.className = 'i18n-packs-chev';
+            chev.setAttribute('aria-hidden', 'true');
+            chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+            rightSpan.append(rightLbl, chev);
+            toggleBtn.append(sumSpan, rightSpan);
+            toggleBtn.addEventListener('click', () => {
+              i18nPacksExpanded = !i18nPacksExpanded;
+              box.classList.toggle('is-open', i18nPacksExpanded);
+              toggleBtn.setAttribute('aria-expanded', String(i18nPacksExpanded));
+              syncToggleLbl();
+            });
+            box.appendChild(toggleBtn);
+
+            const listEl = document.createElement('div');
+            listEl.className = 'i18n-packs-list';
             const head = document.createElement('div');
             head.className = 'i18n-packs-head';
             head.textContent = isEnUi
-              ? 'Language Packs (Simplified Chinese & English built-in; others download on demand from GitHub)'
+              ? 'Simplified Chinese & English built-in; others download on demand from GitHub.'
               : isJaUi
-              ? '言語パック（簡体中国語・英語は内蔵、その他は GitHub からオンデマンド取得）'
+              ? '簡体中国語・英語は内蔵。その他は GitHub からオンデマンド取得できます。'
               : isTradUi
-              ? '多語種詞庫（預設內建簡中 + 英文，其他語言按需從 GitHub 下載）'
-              : '多语种词库（默认内置简中 + 英文，其他语种按需从 GitHub 手动下载）';
-            box.appendChild(head);
+              ? '預設內建簡中 + 英文，其他語言按需從 GitHub 下載。'
+              : '默认内置简中 + 英文，其他语种按需从 GitHub 手动下载。';
+            listEl.appendChild(head);
 
-            for (const pack of lastStatus.i18nPack.packs) {
+            for (const pack of packsArr) {
               const pRow = document.createElement('div');
               pRow.className = 'i18n-pack-row';
               const info = document.createElement('div');
@@ -5549,8 +5949,9 @@
 
               pRow.appendChild(info);
               pRow.appendChild(btns);
-              box.appendChild(pRow);
+              listEl.appendChild(pRow);
             }
+            box.appendChild(listEl);
             body.appendChild(box);
           }
 
@@ -5612,6 +6013,7 @@
         container.appendChild(sec);
       }
       renderNotifySection({ rebuildCreds: !notifyDirty });
+      renderSettingsRail();
     }
 
     async function saveMany(updates, toastKey) {
@@ -5899,6 +6301,7 @@
       notifyHeadEl.addEventListener('click', () => toggleGroupCollapse('notify', notifySecEl, notifyHeadEl));
     }
     syncSettingsAccordionDom();
+    renderSettingsRail();
 
     const ovNotifySecEl = document.getElementById('overview-notify-card');
     const ovNotifyHeadEl = document.getElementById('ov-notify-head');
