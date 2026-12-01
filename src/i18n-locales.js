@@ -292,14 +292,16 @@
     ],
     setRingModeTitle: ['右下角圆环显示模式', '右下角圓環顯示模式', '右下角圓環顯示模式', 'Bottom-Right Ring Mode', '右下リング表示モード'],
     setRingModeDesc: [
-      '右下角圆环默认显示上下文窗口剩余百分比或当前模型配额剩余百分比。',
-      '右下角圓環預設顯示上下文視窗剩餘百分比或目前模型配額剩餘百分比。',
-      '右下角圓環預設顯示上下文視窗剩餘百分比定係而家個模型剩餘配額。',
-      'Display Context Remaining % or Model Quota Remaining %.',
-      '右下リングにコンテキスト残量またはモデルクォータ残量のどちらを表示するか選びます。',
+      '右下角圆环可显示上下文或模型配额的剩余 / 已用百分比。',
+      '右下角圓環可顯示上下文或模型配額的剩餘 / 已用百分比。',
+      '右下角圓環可以顯示上下文定模型配額嘅剩餘 / 已用百分比。',
+      'Display remaining or used % of context window or model quota.',
+      '右下リングにコンテキストまたはモデルクォータの残量 / 使用率を表示します。',
     ],
     optRingContext: ['上下文剩余 %', '上下文剩餘 %', '上下文剩餘 %', 'Context Rem %', 'コンテキスト残量 %'],
+    optRingContextUsed: ['上下文已用 %', '上下文已用 %', '上下文已用 %', 'Context Used %', 'コンテキスト使用率 %'],
     optRingQuota: ['配额剩余 %', '配額剩餘 %', '配額剩餘 %', 'Quota Rem %', 'クォータ残量 %'],
+    optRingQuotaUsed: ['配额已用 %', '配額已用 %', '配額已用 %', 'Quota Used %', 'クォータ使用率 %'],
     setTurnBadgesTitle: ['对话轮次 Token 徽章', '對話輪次 Token 徽章', '對話輪次 Token 徽章', 'Per-Turn Token Badges', 'ターン毎 Token バッジ'],
     setTurnBadgesDesc: [
       '在每轮 AI 回复底部渲染上下文增量、输出与速率徽章。',
@@ -481,10 +483,22 @@
         : lang === 'ja'
         ? `ツール結果サイズ順 (${tokFmt} tok)`
         : `Tool Results Leaderboard (${tokFmt} tok)`;
-    out.ringTooltip = (remStr, maxStr, remPctStr, usedStr, usedPctStr, quotaPct) => {
+    out.ringTooltip = (remStr, maxStr, remPctStr, usedStr, usedPctStr, quotaPct, display = 'remaining') => {
+      const isUsed = display === 'used';
+      const quotaUsedPct = quotaPct != null ? Math.max(0, Math.min(100, 100 - quotaPct)) : null;
       const qTip =
         quotaPct != null
-          ? lang === 'zh-CN'
+          ? isUsed
+            ? lang === 'zh-CN'
+              ? ` · 配额已用 ${quotaUsedPct.toFixed(1)}% (剩余 ${quotaPct.toFixed(1)}%)`
+              : lang === 'zh-TW'
+              ? ` · 配額已用 ${quotaUsedPct.toFixed(1)}% (剩餘 ${quotaPct.toFixed(1)}%)`
+              : lang === 'yue'
+              ? ` · 配額用咗 ${quotaUsedPct.toFixed(1)}% (剩低 ${quotaPct.toFixed(1)}%)`
+              : lang === 'ja'
+              ? ` · クォータ使用 ${quotaUsedPct.toFixed(1)}% (残 ${quotaPct.toFixed(1)}%)`
+              : ` · Quota Used ${quotaUsedPct.toFixed(1)}% (${quotaPct.toFixed(1)}% left)`
+            : lang === 'zh-CN'
             ? ` · 配额剩余 ${quotaPct.toFixed(1)}%`
             : lang === 'zh-TW'
             ? ` · 配額剩餘 ${quotaPct.toFixed(1)}%`
@@ -494,6 +508,13 @@
             ? ` · クォータ残 ${quotaPct.toFixed(1)}%`
             : ` · Quota Rem ${quotaPct.toFixed(1)}%`
           : '';
+      if (isUsed) {
+        if (lang === 'zh-CN') return `已用 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩余可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'zh-TW') return `已用 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩餘可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'yue') return `用咗 ${usedStr} / ${maxStr} (${usedPctStr}%) · 剩低可用 ${remStr} (${remPctStr}%)${qTip}`;
+        if (lang === 'ja') return `使用済 ${usedStr} / ${maxStr} (${usedPctStr}%) · 残り ${remStr} (${remPctStr}%)${qTip}`;
+        return `Used ${usedStr} / ${maxStr} (${usedPctStr}%) · Remaining ${remStr} (${remPctStr}%)${qTip}`;
+      }
       if (lang === 'zh-CN') return `剩余可用 ${remStr} / ${maxStr} (${remPctStr}%) · 已用 ${usedStr} (${usedPctStr}%)${qTip}`;
       if (lang === 'zh-TW') return `剩餘可用 ${remStr} / ${maxStr} (${remPctStr}%) · 已用 ${usedStr} (${usedPctStr}%)${qTip}`;
       if (lang === 'yue') return `剩低可用 ${remStr} / ${maxStr} (${remPctStr}%) · 用咗 ${usedStr} (${usedPctStr}%)${qTip}`;
