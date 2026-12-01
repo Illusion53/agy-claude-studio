@@ -1522,7 +1522,7 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
     assert.deepEqual(signalsOwned, []);
     assert.equal(fs.readFileSync(pidFile, 'utf8'), '9102');
 
-    // 4. Owned PID that exits during grace poll re-evaluates and acquires lock
+    // 4. Owned PID that exits during grace poll re-evaluates and acquires lock (explicit positive duplicateWaitMs)
     let pollChecks = 0;
     let exitedExitCalled = false;
     const exitedRes = injectMod.acquireLock({
@@ -1530,6 +1530,7 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
       targetDir: lockDir,
       selfPid: 9104,
       allowGracefulDuplicateExit: true,
+      duplicateWaitMs: 500,
       skipExitHook: true,
       killFn: (p, sig) => {
         if (sig === 0) {
@@ -1555,6 +1556,33 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
     assert.equal(exitedRes.acquired, true);
     assert.equal(exitedRes.replaced, true);
     assert.equal(fs.readFileSync(pidFile, 'utf8'), '9104');
+
+    // 5. Default duplicateWaitMs (0) skips blocking Atomics.wait loop when owned PID is alive
+    let defaultWaitChecks = 0;
+    const t0 = Date.now();
+    const immediateDupRes = injectMod.acquireLock({
+      pidFile,
+      targetDir: lockDir,
+      selfPid: 9105,
+      allowGracefulDuplicateExit: true,
+      skipExitHook: true,
+      killFn: (p, sig) => {
+        if (sig === 0) defaultWaitChecks++;
+      },
+      inspectFn: () => ({
+        cmd: `"${process.execPath}" "${path.join(lockDir, 'inject.js')}" --managed`,
+        args: null,
+        exePath: null,
+        cwd: null,
+      }),
+      exitFn: () => {
+        throw new Error('should not exit');
+      },
+    });
+    const elapsedMs = Date.now() - t0;
+    assert.deepEqual(immediateDupRes, { acquired: false, duplicate: true, pid: 9104 });
+    assert.equal(defaultWaitChecks, 2, 'Should only check alive once in resolveExistingWatchPidAction and once after guard');
+    assert.ok(elapsedMs < 200, `Expected non-blocking default duplicateWaitMs=0, took ${elapsedMs}ms`);
   } finally {
     fs.rmSync(lockDir, { recursive: true, force: true });
   }

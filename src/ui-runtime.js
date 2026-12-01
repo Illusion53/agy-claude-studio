@@ -375,17 +375,21 @@
     return bucket.resetIn || '';
   }
 
+  function detectHostTheme() {
+    const b = document.body?.classList;
+    const h = document.documentElement?.classList;
+    if (b?.contains('theme-light') || b?.contains('light-theme') || b?.contains('light')) return 'light';
+    if (b?.contains('theme-dark') || b?.contains('dark') || b?.contains('dark-theme')) return 'dark';
+    if (h?.contains('theme-light') || h?.contains('light-theme') || h?.contains('light')) return 'light';
+    if (h?.contains('theme-dark') || h?.contains('dark') || h?.contains('dark-theme')) return 'dark';
+    return 'dark';
+  }
+
   function isDarkTheme() {
     const p = getEffectivePalette();
     if (isExplicitDarkPalette(p)) return true;
     if (isExplicitLightPalette(p)) return false;
-    const b = document.body?.classList;
-    const h = document.documentElement?.classList;
-    if (b?.contains('theme-light') || b?.contains('light-theme') || b?.contains('light')) return false;
-    if (b?.contains('theme-dark') || b?.contains('dark') || b?.contains('dark-theme')) return true;
-    if (h?.contains('theme-light') || h?.contains('light-theme') || h?.contains('light')) return false;
-    if (h?.contains('theme-dark') || h?.contains('dark') || h?.contains('dark-theme')) return true;
-    return true;
+    return detectHostTheme() === 'dark';
   }
 
   let lastThemeKey = '';
@@ -562,6 +566,7 @@
     lastEffortSliderEnabled = nextEffortEnabled;
     setHtmlAttr('data-ag-cs-style', '1');
     setHtmlAttr('data-ag-cs-palette', palette);
+    setHtmlAttr('data-ag-cs-host-theme', detectHostTheme());
     setHtmlAttr('data-ag-cs-glass', cfg.glassEffect === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-home', cfg.homeLayout === 'classic' ? 'classic' : cfg.homeLayout === 'off' ? 'off' : 'studio');
     setHtmlAttr('data-ag-cs-composer', cfg.composerRestyle === false ? 'off' : 'on');
@@ -1617,8 +1622,13 @@
 
   function unmountRipple() {
     if (!rippleMount) return;
+    rippleMount.disposed = true;
     clearTimeout(rippleMount.timer);
     if (rippleMount.rafId) cancelAnimationFrame(rippleMount.rafId);
+    if (rippleMount.resizeRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rippleMount.resizeRafId);
+    }
+    rippleMount.resizeRafId = 0;
     if (rippleMount.ro && typeof rippleMount.ro.disconnect === 'function') rippleMount.ro.disconnect();
     if (rippleMount.root && typeof rippleMount.root.removeEventListener === 'function') {
       rippleMount.root.removeEventListener('pointerdown', rippleMount.onPress);
@@ -1660,6 +1670,8 @@
       field: null,
       timer: 0,
       rafId: 0,
+      resizeRafId: 0,
+      disposed: false,
       ro: null,
       onPress: null,
       onVis: null,
@@ -1760,8 +1772,18 @@
 
     if (typeof ResizeObserver === 'function') {
       state.ro = new ResizeObserver(() => {
-        layout();
-        wake();
+        if (destroyed || state.disposed || state.resizeRafId) return;
+        if (typeof requestAnimationFrame === 'function') {
+          state.resizeRafId = requestAnimationFrame(() => {
+            state.resizeRafId = 0;
+            if (destroyed || state.disposed) return;
+            layout();
+            wake();
+          });
+        } else {
+          layout();
+          wake();
+        }
       });
       state.ro.observe(home);
     }
@@ -4671,8 +4693,12 @@
   }
 
   // ── Per-Turn Token Badges (.ag-cs-turn-bar) & Surround HUD Bars ────────
+  let hasMountedTurnBadges = true;
+
   function clearTurnBadges() {
+    if (!hasMountedTurnBadges) return;
     document.querySelectorAll('.ag-cs-turn-bar').forEach((n) => n.remove());
+    hasMountedTurnBadges = false;
   }
 
   function extractFiberTurnContainer(el) {
@@ -4963,6 +4989,7 @@
         });
         host.appendChild(bar);
       }
+      hasMountedTurnBadges = true;
       activeSet.add(bar);
 
       const dSign = t.ctxDelta >= 0 ? '+' : '';
@@ -5165,9 +5192,12 @@
       }
     }
 
-    document.querySelectorAll('.ag-cs-turn-bar').forEach((b) => {
-      if (!activeSet.has(b)) b.remove();
-    });
+    if (hasMountedTurnBadges) {
+      document.querySelectorAll('.ag-cs-turn-bar').forEach((b) => {
+        if (!activeSet.has(b)) b.remove();
+      });
+      hasMountedTurnBadges = activeSet.size > 0;
+    }
   }
 
   function hasAnySurroundHudEnabled() {
@@ -6342,13 +6372,28 @@
     }
   }
 
+  function syncPeriodicOpenHostAttr(btn, isOpen) {
+    const host = btn?.parentElement;
+    if (!host || !host.classList?.contains?.('agy-composer-footer')) return;
+    if (isOpen) {
+      if (host.getAttribute('data-ag-cs-periodic-open') !== '1') {
+        host.setAttribute('data-ag-cs-periodic-open', '1');
+      }
+    } else if (host.hasAttribute?.('data-ag-cs-periodic-open')) {
+      host.removeAttribute('data-ag-cs-periodic-open');
+    }
+  }
+
   function closePeriodicSelector() {
     if (openPsResizeFn && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', openPsResizeFn);
     }
     openPsResizeFn = null;
-    if (openPsTrigger && openPsTrigger.isConnected) {
-      openPsTrigger.setAttribute('aria-expanded', 'false');
+    if (openPsTrigger) {
+      if (openPsTrigger.isConnected) {
+        openPsTrigger.setAttribute('aria-expanded', 'false');
+      }
+      syncPeriodicOpenHostAttr(openPsTrigger, false);
     }
     if (openPsBackdrop && openPsBackdrop.parentElement) {
       openPsBackdrop.parentElement.removeChild(openPsBackdrop);
@@ -6431,7 +6476,19 @@
         if (existing.parentElement?.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
           existing.parentElement.removeAttribute('data-ag-cs-inline-model-wrap');
         }
+        if (existing.parentElement?.hasAttribute?.('data-ag-cs-has-periodic')) {
+          existing.parentElement.removeAttribute('data-ag-cs-has-periodic');
+        }
+        if (existing.parentElement?.hasAttribute?.('data-ag-cs-periodic-open')) {
+          existing.parentElement.removeAttribute('data-ag-cs-periodic-open');
+        }
         existing.remove();
+      }
+      if (footer?.hasAttribute?.('data-ag-cs-has-periodic')) {
+        footer.removeAttribute('data-ag-cs-has-periodic');
+      }
+      if (footer?.hasAttribute?.('data-ag-cs-periodic-open')) {
+        footer.removeAttribute('data-ag-cs-periodic-open');
       }
       return;
     }
@@ -6453,7 +6510,16 @@
     const inlineMode = !footer || cfg.composerRestyle === false;
     const inlineAnchor = inlineMode ? resolveInlineModelAnchor(modelBtn) : null;
     const desiredParent = inlineMode ? inlineAnchor.parent : footer;
-    if (!desiredParent) return;
+    const clearPeriodicParentAttrs = (el) => {
+      if (!el) return;
+      if (el.hasAttribute?.('data-ag-cs-inline-model-wrap')) el.removeAttribute('data-ag-cs-inline-model-wrap');
+      if (el.hasAttribute?.('data-ag-cs-has-periodic')) el.removeAttribute('data-ag-cs-has-periodic');
+      if (el.hasAttribute?.('data-ag-cs-periodic-open')) el.removeAttribute('data-ag-cs-periodic-open');
+    };
+    if (!desiredParent) {
+      clearPeriodicParentAttrs(existing?.parentElement);
+      return;
+    }
 
     const btn = existing || buildPeriodicTriggerButton();
     btn._agCsModelBtn = modelBtn;
@@ -6482,8 +6548,14 @@
 
     if (inlineMode) {
       const slot = inlineAnchor.slot;
-      if (existing?.parentElement && existing.parentElement !== desiredParent && existing.parentElement.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
-        existing.parentElement.removeAttribute('data-ag-cs-inline-model-wrap');
+      if (existing?.parentElement && existing.parentElement !== desiredParent) {
+        clearPeriodicParentAttrs(existing.parentElement);
+      }
+      if (footer?.hasAttribute?.('data-ag-cs-has-periodic')) {
+        footer.removeAttribute('data-ag-cs-has-periodic');
+      }
+      if (footer?.hasAttribute?.('data-ag-cs-periodic-open')) {
+        footer.removeAttribute('data-ag-cs-periodic-open');
       }
       if (desiredParent.getAttribute?.('data-ag-cs-inline-model-wrap') !== '1') {
         desiredParent.setAttribute?.('data-ag-cs-inline-model-wrap', '1');
@@ -6492,12 +6564,16 @@
         desiredParent.insertBefore(btn, slot);
       }
     } else {
-      if (existing?.parentElement && existing.parentElement !== footer && existing.parentElement.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
-        existing.parentElement.removeAttribute('data-ag-cs-inline-model-wrap');
+      if (existing?.parentElement && existing.parentElement !== footer) {
+        clearPeriodicParentAttrs(existing.parentElement);
       }
       if (btn.parentElement !== footer) {
         footer.appendChild(btn);
       }
+      if (footer.getAttribute?.('data-ag-cs-has-periodic') !== '1') {
+        footer.setAttribute?.('data-ag-cs-has-periodic', '1');
+      }
+      syncPeriodicOpenHostAttr(btn, expandedVal === 'true');
     }
   }
 
@@ -7410,7 +7486,10 @@
     openPsDrawer = drawer;
     openPsTrigger = btn || null;
     openPsModelBtn = mBtn || null;
-    if (openPsTrigger) openPsTrigger.setAttribute('aria-expanded', 'true');
+    if (openPsTrigger) {
+      openPsTrigger.setAttribute('aria-expanded', 'true');
+      syncPeriodicOpenHostAttr(openPsTrigger, true);
+    }
 
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
@@ -7652,7 +7731,9 @@
       visibleCount += 1;
 
       if (isTypingEvent) {
-        caret.setAttribute('data-ag-cs-caret-typing', '1');
+        if (caret.getAttribute('data-ag-cs-caret-typing') !== '1') {
+          caret.setAttribute('data-ag-cs-caret-typing', '1');
+        }
         if (caretTypingTimer) clearTimeout(caretTypingTimer);
         caretTypingTimer = setTimeout(() => {
           caretTypingTimer = null;
@@ -9067,7 +9148,15 @@
     if (!isToolbarPluginPinEnabled()) {
       document.querySelectorAll('.ag-cs-menu-pin-btn').forEach((el) => {
         try {
+          if (el.parentElement?.hasAttribute?.('data-ag-cs-has-pin')) {
+            el.parentElement.removeAttribute('data-ag-cs-has-pin');
+          }
           el.remove();
+        } catch {}
+      });
+      document.querySelectorAll('[data-ag-cs-has-pin]').forEach((el) => {
+        try {
+          el.removeAttribute('data-ag-cs-has-pin');
         } catch {}
       });
       return;
@@ -9079,7 +9168,12 @@
 
     for (const item of items) {
       const sidecarId = extractSidecarIdFromMenuItem(item);
-      if (!sidecarId) continue;
+      if (!sidecarId) {
+        if (item.hasAttribute?.('data-ag-cs-has-pin')) {
+          item.removeAttribute('data-ag-cs-has-pin');
+        }
+        continue;
+      }
 
       const label = readMenuItemCleanLabel(item);
       if (label) {
@@ -9120,6 +9214,9 @@
           });
         });
         item.appendChild(pinBtn);
+      }
+      if (item.getAttribute?.('data-ag-cs-has-pin') !== '1') {
+        item.setAttribute('data-ag-cs-has-pin', '1');
       }
 
       const pinned = pinnedSet.has(sidecarId);
@@ -9178,7 +9275,15 @@
     toolbarPinGroupEl = null;
     document.querySelectorAll('.ag-cs-toolbar-pin-group, .ag-cs-menu-pin-btn').forEach((el) => {
       try {
+        if (el.parentElement?.hasAttribute?.('data-ag-cs-has-pin')) {
+          el.parentElement.removeAttribute('data-ag-cs-has-pin');
+        }
         el.remove();
+      } catch {}
+    });
+    document.querySelectorAll('[data-ag-cs-has-pin]').forEach((el) => {
+      try {
+        el.removeAttribute('data-ag-cs-has-pin');
       } catch {}
     });
   }
@@ -9902,6 +10007,9 @@
         card
           .querySelectorAll('.ag-cs-inline-stats, .ag-cs-context-ring, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip')
           .forEach((n) => n.remove());
+        if (footer?.hasAttribute?.('data-ag-cs-has-hud-widgets')) {
+          footer.removeAttribute('data-ag-cs-has-hud-widgets');
+        }
         const composerShell = card.closest?.('#antigravity\\.agentSidePanelInputBox') || card.parentElement;
         if (composerShell) composerShell.removeAttribute('data-ag-cs-rim');
         if (hudSuppressed) {
@@ -9977,6 +10085,9 @@
     card._agCsLastData = d;
     if (cfg.inlineStats === false) {
       footer.querySelectorAll('.ag-cs-inline-stats, .ag-cs-context-ring').forEach((n) => n.remove());
+      if (footer.hasAttribute?.('data-ag-cs-has-hud-widgets')) {
+        footer.removeAttribute('data-ag-cs-has-hud-widgets');
+      }
       return;
     }
     const lang = getLang();
@@ -10091,6 +10202,9 @@
         fillCircle.setAttribute('stroke-dasharray', `${dash} ${circ.toFixed(2)}`);
       }
       if (pctSpan) pctSpan.textContent = `${pctRound}%`;
+    }
+    if (footer.getAttribute?.('data-ag-cs-has-hud-widgets') !== '1') {
+      footer.setAttribute?.('data-ag-cs-has-hud-widgets', '1');
     }
   }
 
@@ -10995,6 +11109,8 @@
   const thoughtAutoTried = new Set();
   const thoughtAutoQueue = [];
   const thoughtStabilityMap = new WeakMap(); // parentEl -> { sig: string, changedAt: number }
+  const thoughtSourceCache = new WeakMap(); // mdRoot -> { raw: string, childCount: number, codeCount: number, preCount: number, text: string, hash: string }
+  const THOUGHT_BLOCK_TAGS = new Set(['P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE']);
   const THOUGHT_AUTO_STABLE_MS = 1800;
   let thoughtUserCollapsed = new WeakSet();
   const thoughtProgrammaticClicks = new WeakSet();
@@ -11392,42 +11508,91 @@
     return null;
   }
 
+  function readThoughtNodeText(node, inPre, inInlineCode) {
+    if (!node) return '';
+    if (node.nodeType === 3 || node.nodeType === 4) {
+      return String(node.nodeValue ?? node.textContent ?? '');
+    }
+    if (node.nodeType !== 1) return '';
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'STYLE' || tag === 'SCRIPT') return '';
+    const nextInPre = inPre || tag === 'PRE';
+    const isInlineCode = tag === 'CODE' && !inPre && !inInlineCode;
+    let out = '';
+    const childNodes = node.childNodes;
+    if (childNodes && childNodes.length > 0) {
+      for (let i = 0; i < childNodes.length; i += 1) {
+        out += readThoughtNodeText(childNodes[i], nextInPre, inInlineCode || isInlineCode);
+      }
+    } else if (!node.children || node.children.length === 0) {
+      out = String(node.textContent || '');
+    } else {
+      for (let i = 0; i < node.children.length; i += 1) {
+        out += readThoughtNodeText(node.children[i], nextInPre, inInlineCode || isInlineCode);
+      }
+    }
+    if (isInlineCode && out && !out.startsWith('`')) {
+      return '`' + out + '`';
+    }
+    return out;
+  }
+
   function extractThoughtSourceText(mdRoot) {
     if (!mdRoot) return '';
-    const clone = mdRoot.cloneNode(true);
-    clone.querySelectorAll('style, script').forEach((el) => el.remove());
-    clone.querySelectorAll('code').forEach((codeEl) => {
-      if (codeEl.closest('pre')) return;
-      const raw = codeEl.textContent || '';
-      if (raw && !raw.startsWith('`')) {
-        codeEl.textContent = '`' + raw + '`';
-      }
-    });
-    const blockTags = new Set(['P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE']);
     const blocks = [];
-    function walk(node) {
+    function walk(node, inPre) {
       if (!node || node.nodeType !== 1) return;
-      const tag = node.tagName;
-      if (blockTags.has(tag)) {
-        const hasInnerBlock = Array.from(node.children).some(
-          (c) => blockTags.has(c.tagName) || c.tagName === 'UL' || c.tagName === 'OL'
-        );
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'STYLE' || tag === 'SCRIPT') return;
+      const nextInPre = inPre || tag === 'PRE';
+      const children = node.children || [];
+      if (THOUGHT_BLOCK_TAGS.has(tag)) {
+        let hasInnerBlock = false;
+        for (let i = 0; i < children.length; i += 1) {
+          const cTag = String(children[i]?.tagName || '').toUpperCase();
+          if (THOUGHT_BLOCK_TAGS.has(cTag) || cTag === 'UL' || cTag === 'OL') {
+            hasInnerBlock = true;
+            break;
+          }
+        }
         if (hasInnerBlock) {
-          for (const child of node.children) walk(child);
+          for (let i = 0; i < children.length; i += 1) walk(children[i], nextInPre);
         } else {
-          const txt = String(node.textContent || '').replace(/\r\n/g, '\n').trim();
+          const txt = readThoughtNodeText(node, inPre, false).replace(/\r\n/g, '\n').trim();
           if (txt) blocks.push(txt);
         }
         return;
       }
-      for (const child of node.children) walk(child);
+      for (let i = 0; i < children.length; i += 1) walk(children[i], nextInPre);
     }
-    walk(clone);
+    walk(mdRoot, false);
     if (blocks.length > 0) return blocks.join('\n\n');
-    return String(clone.textContent || '')
+    return readThoughtNodeText(mdRoot, false, false)
       .replace(/\r\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+  }
+
+  function getThoughtSourceSnapshot(mdRoot) {
+    if (!mdRoot) return { text: '', hash: '' };
+    const raw = String(mdRoot.textContent || '');
+    const childCount = mdRoot.childElementCount ?? mdRoot.children?.length ?? 0;
+    const codeCount = typeof mdRoot.getElementsByTagName === 'function' ? mdRoot.getElementsByTagName('code').length : -1;
+    const preCount = typeof mdRoot.getElementsByTagName === 'function' ? mdRoot.getElementsByTagName('pre').length : -1;
+    const cached = thoughtSourceCache.get(mdRoot);
+    if (
+      cached &&
+      cached.raw === raw &&
+      cached.childCount === childCount &&
+      cached.codeCount === codeCount &&
+      cached.preCount === preCount
+    ) {
+      return { text: cached.text, hash: cached.hash };
+    }
+    const text = extractThoughtSourceText(mdRoot);
+    const hash = text ? hashThoughtText(text) : '';
+    thoughtSourceCache.set(mdRoot, { raw, childCount, codeCount, preCount, text, hash });
+    return { text, hash };
   }
 
   function formatThoughtProviderBadge(entry, lang = getLang()) {
@@ -11730,7 +11895,7 @@
     const trParas = trParasRaw.length > 0 ? trParasRaw : rawTranslated ? [rawTranslated] : [];
 
     if (uiState.bilingual) {
-      const rawOrig = extractThoughtSourceText(mdRoot).replace(/\r\n/g, '\n').trim();
+      const rawOrig = getThoughtSourceSnapshot(mdRoot).text.replace(/\r\n/g, '\n').trim();
       const origParasRaw = rawOrig.split(/\n{2,}/).filter((p) => p.trim());
       const origParas = origParasRaw.length > 0 ? origParasRaw : rawOrig ? [rawOrig] : [];
       if (origParas.length > 0 && origParas.length === trParas.length) {
@@ -11820,13 +11985,13 @@
       }
     }
 
-    const sourceText = extractThoughtSourceText(mdRoot);
+    const { text: sourceText, hash: sourceHash } = getThoughtSourceSnapshot(mdRoot);
     if (!sourceText) {
       flashThoughtBtnTip(btn, s.emptyTip, 'idle');
       return;
     }
 
-    const cacheKey = `${lang}::${hashThoughtText(sourceText)}`;
+    const cacheKey = `${lang}::${sourceHash}`;
     const prevUi = thoughtTranslateUiState.get(cacheKey);
     const uiState = {
       translated: true,
@@ -11892,8 +12057,8 @@
         if (btn.isConnected) setThoughtBtnVisual(btn, 'idle');
         return;
       }
-      const liveSourceText = extractThoughtSourceText(liveMdRoot);
-      const liveCacheKey = liveSourceText ? `${lang}::${hashThoughtText(liveSourceText)}` : cacheKey;
+      const { text: liveSourceText, hash: liveSourceHash } = getThoughtSourceSnapshot(liveMdRoot);
+      const liveCacheKey = liveSourceText ? `${lang}::${liveSourceHash}` : cacheKey;
       if (liveSourceText && liveCacheKey !== cacheKey && !force && isOwner && _retryDepth < 1) {
         // Streaming appended more paragraphs while translation was in flight; translate full text once more.
         setThoughtBtnVisual(btn, 'idle');
@@ -11920,9 +12085,9 @@
       if (!trig || trig.getAttribute('aria-expanded') !== 'true' || isThinkingInProgress(trig)) continue;
       const mdRoot = findThoughtMarkdownRoot(item.parentEl);
       if (!mdRoot) continue;
-      const liveSrc = extractThoughtSourceText(mdRoot);
+      const { text: liveSrc, hash: liveHash } = getThoughtSourceSnapshot(mdRoot);
       if (!liveSrc) continue;
-      const liveKey = `${getLang()}::${hashThoughtText(liveSrc)}`;
+      const liveKey = `${getLang()}::${liveHash}`;
       const existingBox = mdRoot.parentElement?.querySelector(':scope > .' + THOUGHT_TR_BOX_CLS);
       if (existingBox && existingBox.getAttribute('data-ag-cs-cache-key') === liveKey) continue;
       const stableFor = trackThoughtStability(item.parentEl, trig, liveKey);
@@ -12010,8 +12175,9 @@
       const mdRoot = findThoughtMarkdownRoot(parentEl);
       if (mdRoot && !btn._agCsTipTimer) {
         const existingBox = mdRoot.parentElement?.querySelector(':scope > .' + THOUGHT_TR_BOX_CLS);
-        const src = !thinking ? extractThoughtSourceText(mdRoot) : '';
-        const cacheKey = src ? `${lang}::${hashThoughtText(src)}` : '';
+        const snapshot = !thinking ? getThoughtSourceSnapshot(mdRoot) : null;
+        const src = snapshot ? snapshot.text : '';
+        const cacheKey = src ? `${lang}::${snapshot.hash}` : '';
         const inFlight = Boolean(cacheKey && inFlightThoughtRequests.has(cacheKey));
         if (inFlight) {
           clearThoughtHeaderMeta(parentEl);
@@ -13128,7 +13294,7 @@
   }
 
   const IGNORED_HEAVY_WIDGET_SEL =
-    '.monaco-editor, .xterm, .pdf-sdk-root, .pdf-viewport, [data-testid="artifact-pdf-view"], [data-testid="pdf-text-layer"], .pdf-sdk-root .textLayer, .pdf-viewport .textLayer, [data-testid="artifact-pdf-view"] .textLayer';
+    '.monaco-editor, .xterm, .pdf-sdk-root, .pdf-viewport, [data-testid="artifact-pdf-view"], [data-testid="pdf-text-layer"], .pdf-sdk-root .textLayer, .pdf-viewport .textLayer, [data-testid="artifact-pdf-view"] .textLayer, .pdfViewer, .file-viewer-root, .code-line';
 
   function areAllNodesOwnPlugin(nodeList) {
     if (!nodeList || nodeList.length === 0) return true;
@@ -14020,6 +14186,14 @@
       document.querySelectorAll('[data-ag-cs-inline-model-wrap]').forEach((el) => {
         el.removeAttribute('data-ag-cs-inline-model-wrap');
       });
+      document
+        .querySelectorAll('[data-ag-cs-has-pin], [data-ag-cs-has-periodic], [data-ag-cs-periodic-open], [data-ag-cs-has-hud-widgets]')
+        .forEach((el) => {
+          el.removeAttribute('data-ag-cs-has-pin');
+          el.removeAttribute('data-ag-cs-has-periodic');
+          el.removeAttribute('data-ag-cs-periodic-open');
+          el.removeAttribute('data-ag-cs-has-hud-widgets');
+        });
       document.querySelectorAll('[data-ag-cs-gemini-loader-host]').forEach((el) => {
         el.removeAttribute('data-ag-cs-gemini-loader-host');
       });
@@ -14071,6 +14245,7 @@
         for (const attr of [
           'data-ag-cs-style',
           'data-ag-cs-palette',
+          'data-ag-cs-host-theme',
           'data-ag-cs-glass',
           'data-ag-cs-home',
           'data-ag-cs-in-home',

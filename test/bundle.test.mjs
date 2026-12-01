@@ -5818,11 +5818,11 @@ test('composerRestyle=false and effortSliderStyle=off preserve native footer, gl
 
   // Native footer flex rules are strictly gated on mounted inline stats / context ring and allow shrinking
   assert.ok(
-    css.includes('html[data-ag-cs-composer="off"] .agy-composer-footer:has(> .ag-cs-inline-stats, > .ag-cs-context-ring) > div:nth-child(1)'),
+    css.includes('html[data-ag-cs-composer="off"] .agy-composer-footer[data-ag-cs-has-hud-widgets="1"] > div:nth-child(1)'),
     'composer="off" footer div:nth-child(1) rule must only apply when stats or ring are mounted'
   );
   assert.ok(
-    css.includes('html[data-ag-cs-composer="off"] .agy-composer-footer:has(> .ag-cs-inline-stats, > .ag-cs-context-ring) > div:nth-child(2)'),
+    css.includes('html[data-ag-cs-composer="off"] .agy-composer-footer[data-ag-cs-has-hud-widgets="1"] > div:nth-child(2)'),
     'composer="off" footer div:nth-child(2) rule must only apply when stats or ring are mounted'
   );
   assert.equal(
@@ -6070,8 +6070,10 @@ test('composerRestyle=false and effortSliderStyle=off preserve native footer, gl
     );
     assert.equal(html.getAttribute('data-ag-cs-effort-slider'), 'on');
     assert.equal(html.getAttribute('data-ag-cs-periodic'), 'off');
+    assert.equal(html.getAttribute('data-ag-cs-host-theme'), 'light');
     assert.equal(effortSpan.getAttribute('data-ag-cs-effort'), 'high');
     assert.equal(modelBtn.getAttribute('data-ag-cs-has-effort'), '1');
+    assert.equal(footer.getAttribute('data-ag-cs-has-hud-widgets'), '1', 'footer is tagged with data-ag-cs-has-hud-widgets when inlineStats is enabled');
 
     sandbox.window.__agClaudeStudio.openEffortPopover(effortSpan, modelBtn);
     assert.ok(body.querySelector('.ag-cs-effort-popover'), 'Effort popover opens when effortSliderStyle is chatgpt');
@@ -6108,9 +6110,30 @@ test('composerRestyle=false and effortSliderStyle=off preserve native footer, gl
     sandbox.window.__agClaudeStudio.openEffortPopover(effortSpan, modelBtn);
     assert.equal(body.querySelector('.ag-cs-effort-popover'), null, 'Direct openEffortPopover is no-op when off');
 
+    // Toggling inlineStats off removes data-ag-cs-has-hud-widgets, and re-enabling restores it before REMOVE_EXPRESSION cleans up
+    sandbox.window.__agClaudeStudio.refreshConfig({
+      ...cdp.DEFAULT_CONFIG,
+      composerRestyle: false,
+      periodicSelector: false,
+      effortSliderStyle: 'off',
+      inlineStats: false,
+    });
+    assert.equal(footer.hasAttribute('data-ag-cs-has-hud-widgets'), false, 'Removes data-ag-cs-has-hud-widgets when inlineStats is false');
+
+    sandbox.window.__agClaudeStudio.refreshConfig({
+      ...cdp.DEFAULT_CONFIG,
+      composerRestyle: false,
+      periodicSelector: false,
+      effortSliderStyle: 'off',
+      inlineStats: true,
+    });
+    assert.equal(footer.getAttribute('data-ag-cs-has-hud-widgets'), '1', 'Restores data-ag-cs-has-hud-widgets when inlineStats is re-enabled');
+
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.equal(html.hasAttribute('data-ag-cs-effort-slider'), false);
     assert.equal(html.hasAttribute('data-ag-cs-periodic'), false);
+    assert.equal(html.hasAttribute('data-ag-cs-host-theme'), false);
+    assert.equal(footer.hasAttribute('data-ag-cs-has-hud-widgets'), false);
   } finally {
     for (const id of timers) clearTimeout(id);
   }

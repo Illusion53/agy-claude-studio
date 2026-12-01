@@ -1051,3 +1051,149 @@ test('i18n-sync distinguishes active cloud override from remote manifest updates
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('P1-3a & P2-1: HARD exempts PDF.js / file-viewer classes and regexCache evicts FIFO at 2048', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  const prevLocales = globalThis.__agCsLocales;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+  delete globalThis.__agCsLocales;
+  try {
+    const hardClasses = ['pdfViewer', 'file-viewer-root', 'code-line'];
+    const exemptNodes = hardClasses.map((cls) => {
+      const wrap = makeEl('div', { className: cls });
+      const span = makeEl('span', { text: 'Settings' });
+      wrap.append(span);
+      body.append(wrap);
+      return span;
+    });
+    const pdfViewerWrap = makeEl('div', { className: 'pdfViewer' });
+    const pdfTextLayer = makeEl('div', { className: 'textLayer' });
+    const pdfSpan = makeEl('span', { text: 'Settings' });
+    pdfTextLayer.append(pdfSpan);
+    pdfViewerWrap.append(pdfTextLayer);
+    body.append(pdfViewerWrap);
+
+    const nonPdfTextLayer = makeEl('div', { className: 'textLayer' });
+    const nonPdfSpan = makeEl('span', { text: 'Settings' });
+    nonPdfTextLayer.append(nonPdfSpan);
+    body.append(nonPdfTextLayer);
+
+    const uiBtn = makeEl('button', { text: 'Settings' });
+    body.append(uiBtn);
+
+    const customBundle = {
+      lang: 'zh-CN',
+      agyVersion: '2.36.0',
+      updatedAt: '2026-12-01',
+      cjkLatinSpacing: true,
+      units: { s: '秒' },
+      dict: { Settings: '设置' },
+      rules: [
+        ['^Item (\\d+)$', '', '条目 $1'],
+      ],
+      timeRules: [],
+      sentences: [],
+    };
+
+    const tr = i18nCore.createDomTranslator(() => customBundle);
+    tr.setLanguage('zh-CN', doc);
+
+    // P1-3a: HARD-exempted containers (and .textLayer inside .pdfViewer) must never be translated,
+    // while non-PDF bare .textLayer remains translatable per v2.3.1 contract
+    for (let i = 0; i < hardClasses.length; i++) {
+      assert.equal(
+        exemptNodes[i].textContent,
+        'Settings',
+        `.${hardClasses[i]} must be HARD-exempted from translation`
+      );
+    }
+    assert.equal(pdfSpan.textContent, 'Settings', '.pdfViewer .textLayer must be HARD-exempted');
+    assert.equal(nonPdfSpan.textContent, '设置', 'Non-PDF bare .textLayer must still be translated');
+    assert.equal(uiBtn.textContent, '设置', 'Normal UI button should still be translated');
+
+    // P2-1: Exercise regexCache past REGEX_CACHE_LIMIT (2048) via rule-matched & unmatched text
+    for (let i = 1; i <= 2100; i++) {
+      assert.equal(tr.t(`Item ${i}`), `条目 ${i}`);
+      assert.equal(tr.t(`Unmatched ${i}`), null);
+    }
+    // Re-check earlier & recent items after FIFO eviction still translate cleanly
+    assert.equal(tr.t('Item 1'), '条目 1');
+    assert.equal(tr.t('Item 2100'), '条目 2100');
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+    if (prevLocales === undefined) delete globalThis.__agCsLocales;
+    else globalThis.__agCsLocales = prevLocales;
+  }
+});
+
+test('OPT_OUT short-circuits MutationObserver before enumerating addedNodes for .pdfViewer and .code-line', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createMiniDom();
+  let moCallback = null;
+  class SpyMO extends MutationObserver {
+    constructor(cb) {
+      super(cb);
+      moCallback = cb;
+    }
+  }
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  const prevLocales = globalThis.__agCsLocales;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = SpyMO;
+  delete globalThis.__agCsLocales;
+  try {
+    const pdfViewer = makeEl('div', { className: 'pdfViewer' });
+    const pdfTextLayer = makeEl('div', { className: 'textLayer' });
+    pdfViewer.append(pdfTextLayer);
+    body.append(pdfViewer);
+
+    const codeLine = makeEl('div', { className: 'code-line' });
+    body.append(codeLine);
+
+    const tr = i18nCore.createDomTranslator(() => ({
+      lang: 'zh-CN',
+      agyVersion: '2.36.0',
+      updatedAt: '2026-12-01',
+      cjkLatinSpacing: true,
+      units: { s: '秒' },
+      dict: { Settings: '设置' },
+      rules: [],
+      timeRules: [],
+      sentences: [],
+    }));
+    tr.setLanguage('zh-CN', doc);
+    assert.equal(typeof moCallback, 'function');
+
+    for (const [label, target] of [
+      ['.pdfViewer', pdfViewer],
+      ['.pdfViewer .textLayer', pdfTextLayer],
+      ['.code-line', codeLine],
+    ]) {
+      let readAdded = false;
+      moCallback([
+        {
+          type: 'childList',
+          target,
+          get addedNodes() {
+            readAdded = true;
+            throw new Error(`${label} must be skipped before reading addedNodes`);
+          },
+        },
+      ]);
+      assert.equal(readAdded, false, `${label} must short-circuit MutationObserver before addedNodes`);
+    }
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+    if (prevLocales === undefined) delete globalThis.__agCsLocales;
+    else globalThis.__agCsLocales = prevLocales;
+  }
+});

@@ -1137,6 +1137,7 @@ const REMOVE_EXPRESSION = `(() => {
     root.removeAttribute('data-ag-cs-effort-slider');
     root.removeAttribute('data-ag-cs-effort-accent');
     root.removeAttribute('data-ag-cs-periodic');
+    root.removeAttribute('data-ag-cs-host-theme');
     root.removeAttribute('data-ag-cs-glass');
     root.removeAttribute('data-ag-cs-in-home');
     root.removeAttribute('data-ag-cs-fx-glass');
@@ -1166,6 +1167,14 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-inline-model-wrap]').forEach((el) => {
     el.removeAttribute('data-ag-cs-inline-model-wrap');
   });
+  document
+    .querySelectorAll('[data-ag-cs-has-pin], [data-ag-cs-has-periodic], [data-ag-cs-periodic-open], [data-ag-cs-has-hud-widgets]')
+    .forEach((el) => {
+      el.removeAttribute('data-ag-cs-has-pin');
+      el.removeAttribute('data-ag-cs-has-periodic');
+      el.removeAttribute('data-ag-cs-periodic-open');
+      el.removeAttribute('data-ag-cs-has-hud-widgets');
+    });
   document.querySelectorAll('[data-ag-cs-gemini-loader-host]').forEach((el) => {
     el.removeAttribute('data-ag-cs-gemini-loader-host');
   });

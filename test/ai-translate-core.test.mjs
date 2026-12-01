@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -502,4 +503,146 @@ test('customPrompt stays optional (0 extra rules when blank) and participates in
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot caches by WeakMap + textContent', () => {
+  const runtimeSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, '..', 'src', 'ui-runtime.js'),
+    'utf8'
+  );
+  const cacheDeclStart = runtimeSrc.indexOf('const thoughtSourceCache = new WeakMap();');
+  const cacheDeclEnd = runtimeSrc.indexOf('const THOUGHT_AUTO_STABLE_MS');
+  const hashStart = runtimeSrc.indexOf('function hashThoughtText(');
+  const hashEnd = runtimeSrc.indexOf('function hydrateThoughtTranslateCache(');
+  const extractStart = runtimeSrc.indexOf('function readThoughtNodeText(');
+  const extractEnd = runtimeSrc.indexOf('function formatThoughtProviderBadge(');
+  assert.ok(cacheDeclStart > 0 && cacheDeclEnd > cacheDeclStart);
+  assert.ok(hashStart > 0 && hashEnd > hashStart);
+  assert.ok(extractStart > 0 && extractEnd > extractStart);
+
+  const slice = [
+    runtimeSrc.slice(cacheDeclStart, cacheDeclEnd),
+    runtimeSrc.slice(hashStart, hashEnd),
+    runtimeSrc.slice(extractStart, extractEnd),
+    '({ extractThoughtSourceText, getThoughtSourceSnapshot, hashThoughtText })',
+  ].join('\n');
+  const api = vm.runInNewContext(slice, {});
+
+  function makeNode(tag, children = [], textValue = null) {
+    if (tag === '#text') {
+      return { nodeType: 3, nodeValue: textValue };
+    }
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      childNodes: [],
+      children: [],
+      get childElementCount() {
+        return this.children.length;
+      },
+      getElementsByTagName(targetTag) {
+        const want = String(targetTag || '').toUpperCase();
+        const out = [];
+        const walk = (n) => {
+          for (const ch of n._rawChildren || n.children || []) {
+            if (ch.tagName === want) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      cloneNode() {
+        throw new Error('extractThoughtSourceText must never call cloneNode');
+      },
+      get textContent() {
+        return this.childNodes
+          .map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent))
+          .join('');
+      },
+    };
+    for (const c of children) {
+      el.childNodes.push(c);
+      if (c.nodeType === 1) el.children.push(c);
+    }
+    return el;
+  }
+  const txt = (s) => makeNode('#text', [], s);
+
+  const mdRoot = makeNode('div', [
+    makeNode('style', [txt('.x { color: red; }')]),
+    makeNode('p', [
+      txt('Check '),
+      makeNode('code', [txt('foo()')]),
+      txt(' and '),
+      makeNode('code', [txt('`bar`')]),
+      makeNode('script', [txt('ignored()')]),
+    ]),
+    makeNode('ul', [
+      makeNode('li', [makeNode('p', [txt('Nested item')])]),
+      makeNode('li', [txt('Direct '), makeNode('code', [txt('baz')])]),
+    ]),
+    makeNode('pre', [makeNode('code', [txt('const x = 1;')])]),
+  ]);
+
+  let childrenReads = 0;
+  const origChildren = mdRoot.children;
+  mdRoot._rawChildren = origChildren;
+  Object.defineProperty(mdRoot, 'childElementCount', {
+    get() {
+      return origChildren.length;
+    },
+  });
+  Object.defineProperty(mdRoot, 'children', {
+    get() {
+      childrenReads += 1;
+      return origChildren;
+    },
+  });
+
+  const snap1 = api.getThoughtSourceSnapshot(mdRoot);
+  assert.equal(
+    snap1.text,
+    'Check `foo()` and `bar`\n\nNested item\n\nDirect `baz`\n\nconst x = 1;'
+  );
+  assert.equal(snap1.hash, api.hashThoughtText(snap1.text));
+  assert.equal(childrenReads, 1);
+
+  // Cache hit: O(1) textContent + structural signature check only, zero DOM walk.
+  const snap2 = api.getThoughtSourceSnapshot(mdRoot);
+  assert.deepEqual(snap2, snap1);
+  assert.equal(childrenReads, 1, 'cached snapshot must not re-walk DOM children');
+
+  // Cache invalidates when textContent mutates (streaming append).
+  const pNew = makeNode('p', [txt('Appended line')]);
+  mdRoot.childNodes.push(pNew);
+  origChildren.push(pNew);
+  const snap3 = api.getThoughtSourceSnapshot(mdRoot);
+  assert.equal(
+    snap3.text,
+    'Check `foo()` and `bar`\n\nNested item\n\nDirect `baz`\n\nconst x = 1;\n\nAppended line'
+  );
+  assert.notEqual(snap3.hash, snap1.hash);
+  assert.equal(childrenReads, 2, 'mutated textContent triggers fresh extraction');
+
+  // Structural change under identical textContent (<p>foo</p> -> <p><code>foo</code></p>) must bust cache.
+  const structRoot = makeNode('div', [makeNode('p', [txt('foo')])]);
+  const s1 = api.getThoughtSourceSnapshot(structRoot);
+  assert.equal(s1.text, 'foo');
+  const pEl = structRoot.children[0];
+  pEl.childNodes = [makeNode('code', [txt('foo')])];
+  pEl.children = [...pEl.childNodes];
+  assert.equal(structRoot.textContent, 'foo');
+  const s2 = api.getThoughtSourceSnapshot(structRoot);
+  assert.equal(s2.text, '`foo`');
+  assert.notEqual(s2.hash, s1.hash);
+
+  // Fallback non-block extraction collapses excess newlines and strips style/script.
+  const fallbackRoot = makeNode('div', [
+    txt('Alpha '),
+    makeNode('code', [txt('beta')]),
+    txt('\r\n\r\n\r\n\r\nGamma'),
+    makeNode('style', [txt('hidden')]),
+  ]);
+  assert.equal(api.extractThoughtSourceText(fallbackRoot), 'Alpha `beta`\n\nGamma');
 });
