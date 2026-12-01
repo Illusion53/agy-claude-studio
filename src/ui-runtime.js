@@ -2038,6 +2038,10 @@
     return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
   }
 
+  function isQuotaRingMode(mode) {
+    return mode === 'quota' || mode === 'quota-used';
+  }
+
   function getRingTelemetryForCard(card, data) {
     const draftEst = getDraftInfo(card);
     const activeQuota = getActiveQuotaForInfo(data, card);
@@ -2062,24 +2066,31 @@
     const maxTokens = Number(effectiveInfo?.maxContextTokens || 256000);
     const usedTokens = Number(data?.contextUsed || 0) + draftEst.tokens;
     const remainingTokens = Math.max(0, maxTokens - usedTokens);
-    const pct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
+    const remainingPct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
+    const usedPct = maxTokens > 0 ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
+    const wantUsed = cfg.ringMode === 'context-used' || cfg.ringMode === 'quota-used';
+    const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
-    const color = pct <= 10 ? '#dc3c3d' : pct <= 30 ? '#fbb315' : '#257de0';
+    const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
+    const color = level === 'danger' ? '#dc3c3d' : level === 'warn' ? '#fbb315' : '#257de0';
     return {
       ring: {
         mode: 'context',
+        display: wantUsed ? 'used' : 'remaining',
         pct,
-        remainingPct: pct,
+        remainingPct,
+        usedPct,
         pctRound,
-        level: pct <= 10 ? 'danger' : pct <= 30 ? 'warn' : 'ok',
+        level,
         color,
         usedTokens,
         remainingTokens,
         maxTokens,
         draftTokens: draftEst.tokens,
-        contextUsedPct: 100 - pct,
-        contextRemainingPct: pct,
+        contextUsedPct: usedPct,
+        contextRemainingPct: remainingPct,
         quotaRemainingPct: null,
+        quotaUsedPct: null,
       },
       draftEst,
       activeQuota,
@@ -5206,15 +5217,26 @@
         if (typeof card.insertBefore === 'function') card.insertBefore(topBar, card.firstChild);
         else card.appendChild(topBar);
       }
+      const topBarMode = cfg.hudTopBarMode === 'used' ? 'used' : 'remaining';
       const ctxRemPctRound = Math.round(ring.contextRemainingPct);
+      const ctxUsedPctRound = Math.round(ring.contextUsedPct);
       const isLowCtx = Boolean((d.calls > 0 || ring.usedTokens > 0) && ring.contextRemainingPct <= 20);
       const lowCtxAttr = isLowCtx ? (ring.contextRemainingPct <= 10 ? 'danger' : 'warn') : '';
       if (lowCtxAttr) topBar.setAttribute('data-ctx-low', lowCtxAttr);
       else topBar.removeAttribute('data-ctx-low');
       const ctxColor = ctxRemPctRound <= 10 ? '#dc3c3d' : ctxRemPctRound <= 30 ? 'var(--ag-cs-warn-fg, #9a5b13)' : '#257de0';
-      const topKey = `${ctxRemPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}`;
+      const topKey = `${topBarMode}|${ctxRemPctRound}|${ctxUsedPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}`;
       if (topBar.getAttribute('data-ag-cs-top-key') !== topKey) {
         topBar.setAttribute('data-ag-cs-top-key', topKey);
+        const draftSuffix = draftEst.tokens > 0 ? ` +${formatCompactK(draftEst.tokens)}` : '';
+        const primaryMetricHtml =
+          topBarMode === 'used'
+            ? `<span class="ag-cs-hud-rem" style="color:${ctxColor}">${escapeHtml(ui.usedWord || 'Used')} ${ctxUsedPctRound}% (${formatCompactK(ring.usedTokens)}${draftSuffix} / ${formatCompactK(totalW)})</span>`
+            : `<span class="ag-cs-hud-rem" style="color:${ctxColor}">${escapeHtml(ui.remShort || 'Rem')} ${ctxRemPctRound}% (${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)})</span>`;
+        const secondaryMetricHtml =
+          topBarMode === 'used'
+            ? `<span>${escapeHtml(ui.remShort || 'Rem')} ${formatCompactK(ring.remainingTokens)}</span>`
+            : `<span>${escapeHtml(ui.usedWord || 'Used')} ${formatCompactK(ring.usedTokens)}${draftSuffix}</span>`;
         topBar.innerHTML = `
           <div class="ag-cs-hud-top-track">
             <span style="width:${pctOf(d.sysTokens)}%;background:#3b82f6"></span>
@@ -5225,8 +5247,8 @@
             <span style="width:${pctOf(draftEst.tokens)}%;background:#ec4899"></span>
           </div>
           <div class="ag-cs-hud-top-row">
-            <span class="ag-cs-hud-rem" style="color:${ctxColor}">${escapeHtml(ui.remShort || 'Rem')} ${ctxRemPctRound}% (${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)})</span>
-            <span>${escapeHtml(ui.usedWord || 'Used')} ${formatCompactK(ring.usedTokens)}${draftEst.tokens > 0 ? ` +${formatCompactK(draftEst.tokens)}` : ''}</span>
+            ${primaryMetricHtml}
+            ${secondaryMetricHtml}
             <span>${escapeHtml(ui.cacheShort || 'Cache')} ${Math.round(d.cacheHitPct || 0)}%</span>
             ${topSpeed > 0 ? `<span>⚡ ${topSpeed} tok/s</span>` : ''}
             <button type="button" class="ag-cs-hud-compact-btn"${lowCtxAttr ? ` data-ctx-low="${lowCtxAttr}"` : ''} data-hud-compact-btn="1">/compact</button>
@@ -5295,7 +5317,11 @@
         }
         const fill = rimBar.firstElementChild;
         if (fill) {
-          const usedPct = Math.max(2, Math.min(100, 100 - ring.pct));
+          const baseUsedPct =
+            typeof ring.contextUsedPct === 'number'
+              ? ring.contextUsedPct
+              : 100 - (typeof ring.remainingPct === 'number' ? ring.remainingPct : ring.pct);
+          const usedPct = Math.max(2, Math.min(100, baseUsedPct));
           fill.style.width = `${usedPct.toFixed(1)}%`;
           fill.style.background = ring.color;
         }
@@ -9924,7 +9950,7 @@
         });
       }
       const needQuotaPoll =
-        cfg.ringMode === 'quota' ||
+        isQuotaRingMode(cfg.ringMode) ||
         cfg.hudBottomBar === true ||
         Boolean(openPopover && openPopover.isConnected && activeHudTab === 'quotas');
       if (needQuotaPoll) {
@@ -10008,9 +10034,11 @@
     }
 
     const pct = Math.max(0, Math.min(100, ring.pct));
+    const ringDisplay = ring.display === 'used' ? 'used' : 'remaining';
     const r = 5.5;
     const circ = 2 * Math.PI * r;
     const dash = ((pct / 100) * circ).toFixed(2);
+    const fillOpacity = pct > 0 ? '1' : '0';
     const color = ring.color;
     const strokeColor = color === '#fbb315' ? 'var(--ag-cs-warn-fg, #b45309)' : color;
     const pctRound = ring.pctRound;
@@ -10019,7 +10047,9 @@
     const usedStr = formatCompactK(ring.usedTokens);
     const ringTitle =
       typeof ui.ringTooltip === 'function'
-        ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct)
+        ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct, ringDisplay)
+        : ringDisplay === 'used'
+        ? `Used ${usedStr} / ${maxStr} (${ring.contextUsedPct.toFixed(1)}%) · Remaining ${remStr} (${ring.contextRemainingPct.toFixed(1)}%)`
         : `Remaining ${remStr} / ${maxStr} (${ring.contextRemainingPct.toFixed(1)}%) · Used ${usedStr} (${ring.contextUsedPct.toFixed(1)}%)`;
     const lowCtxRingAttr =
       ring.mode === 'context' && (d.calls > 0 || ring.usedTokens > 0) && ring.contextRemainingPct <= 20
@@ -10027,7 +10057,7 @@
           ? 'danger'
           : 'warn'
         : '';
-    const ringKey = `${ring.mode}|${lowCtxRingAttr}|${pctRound}|${dash}|${strokeColor}|${ringTitle}`;
+    const ringKey = `${ring.mode}|${ringDisplay}|${lowCtxRingAttr}|${pctRound}|${dash}|${fillOpacity}|${strokeColor}|${ringTitle}`;
 
     if (!ringBtn) {
       ringBtn = document.createElement('button');
@@ -10035,12 +10065,13 @@
       ringBtn.className = 'ag-cs-context-ring';
       ringBtn.setAttribute('data-ag-no-i18n', '');
       ringBtn.setAttribute('data-ring-mode', ring.mode);
+      ringBtn.setAttribute('data-ring-display', ringDisplay);
       if (lowCtxRingAttr) ringBtn.setAttribute('data-ctx-low', lowCtxRingAttr);
       ringBtn.setAttribute('title', ringTitle);
-      ringBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="${r}" fill="none" stroke="var(--ag-cs-heat-empty)" stroke-width="2.2"/><circle class="ag-cs-ring-fill" cx="8" cy="8" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-dasharray="${dash} ${circ.toFixed(2)}" stroke-linecap="round"/></svg><span>${pctRound}%</span>`;
+      ringBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="${r}" fill="none" stroke="var(--ag-cs-heat-empty)" stroke-width="2.2"/><circle class="ag-cs-ring-fill" cx="8" cy="8" r="${r}" fill="none" stroke="${strokeColor}" stroke-opacity="${fillOpacity}" stroke-width="2.2" stroke-dasharray="${dash} ${circ.toFixed(2)}" stroke-linecap="round"/></svg><span>${pctRound}%</span>`;
       ringBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const targetTab = cfg.ringMode === 'quota' ? 'quotas' : 'breakdown';
+        const targetTab = isQuotaRingMode(cfg.ringMode) ? 'quotas' : 'breakdown';
         openContextPopover(ringBtn, resolveCardConvoData(card, d), targetTab);
       });
       footer.appendChild(ringBtn);
@@ -10048,6 +10079,7 @@
     } else if (ringBtn.getAttribute('data-ag-cs-ring-key') !== ringKey) {
       ringBtn.setAttribute('data-ag-cs-ring-key', ringKey);
       ringBtn.setAttribute('data-ring-mode', ring.mode);
+      ringBtn.setAttribute('data-ring-display', ringDisplay);
       if (lowCtxRingAttr) ringBtn.setAttribute('data-ctx-low', lowCtxRingAttr);
       else ringBtn.removeAttribute('data-ctx-low');
       ringBtn.setAttribute('title', ringTitle);
@@ -10055,6 +10087,7 @@
       const pctSpan = ringBtn.querySelector('span');
       if (fillCircle) {
         fillCircle.setAttribute('stroke', strokeColor);
+        fillCircle.setAttribute('stroke-opacity', fillOpacity);
         fillCircle.setAttribute('stroke-dasharray', `${dash} ${circ.toFixed(2)}`);
       }
       if (pctSpan) pctSpan.textContent = `${pctRound}%`;

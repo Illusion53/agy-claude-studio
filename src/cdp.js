@@ -149,6 +149,7 @@ const DEFAULT_CONFIG = {
   ringMode: 'context',
   turnBadges: true,
   hudTopBar: true,
+  hudTopBarMode: 'remaining',
   hudBottomBar: false,
   hudRimProgress: false,
   effortSliderStyle: 'chatgpt',
@@ -186,9 +187,10 @@ const CONFIG_VALIDATORS = {
   pinRightPane: ['off', 'studio'],
   usageStatsEnabled: 'boolean',
   inlineStats: 'boolean',
-  ringMode: ['context', 'quota'],
+  ringMode: ['context', 'context-used', 'quota', 'quota-used'],
   turnBadges: 'boolean',
   hudTopBar: 'boolean',
+  hudTopBarMode: ['remaining', 'used'],
   hudBottomBar: 'boolean',
   hudRimProgress: 'boolean',
   effortSliderStyle: ['claude', 'chatgpt', 'off'],
@@ -320,6 +322,12 @@ function sanitizeConfig(raw) {
   }
   out.i18nIgnoreSelectors = sanitizeSelectorList(out.i18nIgnoreSelectors);
   out.pinnedToolbarPlugins = sanitizePinnedToolbarPlugins(out.pinnedToolbarPlugins);
+  if (!CONFIG_VALIDATORS.ringMode.includes(out.ringMode)) {
+    out.ringMode = DEFAULT_CONFIG.ringMode;
+  }
+  if (!CONFIG_VALIDATORS.hudTopBarMode.includes(out.hudTopBarMode)) {
+    out.hudTopBarMode = DEFAULT_CONFIG.hudTopBarMode;
+  }
   if (!CONFIG_VALIDATORS.compactPreset.includes(out.compactPreset)) {
     out.compactPreset = DEFAULT_CONFIG.compactPreset;
   }
@@ -1057,6 +1065,10 @@ function buildConfigScriptExpression(customConfig, expectedCodeHash) {
   const cloudPack = readCloudLocalePackOverride(config.language);
   const pinnedPluginIcons = readPinnedPluginIcons(config.pinnedToolbarPlugins);
   const payload = { ...config, binding: SETTING_BINDING, codeHash: expectedHash };
+  delete payload.configSchemaVersion;
+  delete payload.autoRelaunchWithCdp;
+  delete payload.exitOnHostClose;
+  delete payload.receivePrerelease;
   if (extraOptOut.length) payload.i18nOptOutSelectors = extraOptOut;
   if (periodicOverride) payload.periodicOverride = periodicOverride;
   if (Object.keys(pinnedPluginIcons).length) payload.pinnedPluginIcons = pinnedPluginIcons;

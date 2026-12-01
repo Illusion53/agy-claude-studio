@@ -2186,7 +2186,8 @@
     return null;
   }
 
-  // Compute remaining-usage telemetry for the bottom-right circular ring (.ag-cs-context-ring).
+  // Compute capacity telemetry for the bottom-right circular ring (.ag-cs-context-ring).
+  // Supports 4 ringMode values: 'context' (remaining), 'context-used', 'quota' (remaining), 'quota-used'.
   function computeRingTelemetry({
     activeInfo = null,
     quotaInfo = null,
@@ -2210,26 +2211,28 @@
       quotaInfo && typeof quotaInfo.effectiveRemainingPct === 'number'
         ? Math.max(0, Math.min(100, quotaInfo.effectiveRemainingPct))
         : null;
+    const quotaUsedPct =
+      quotaRemainingPct !== null ? Math.max(0, Math.min(100, 100 - quotaRemainingPct)) : null;
 
-    let mode = ringMode === 'quota' ? 'quota' : 'context';
-    let pct = contextRemainingPct;
-    let level;
-    if (mode === 'quota' && quotaRemainingPct !== null) {
-      pct = quotaRemainingPct;
-      level = pct <= 10 ? 'danger' : pct <= 30 ? 'warn' : 'ok';
-    } else {
-      mode = 'context';
-      pct = contextRemainingPct;
-      level = pct <= 10 ? 'danger' : pct <= 30 ? 'warn' : 'ok';
-    }
+    const wantQuota = ringMode === 'quota' || ringMode === 'quota-used';
+    const wantUsed = ringMode === 'context-used' || ringMode === 'quota-used';
+    const mode = wantQuota && quotaRemainingPct !== null ? 'quota' : 'context';
+    const display = wantUsed ? 'used' : 'remaining';
+    const activeRemainingPct = mode === 'quota' ? quotaRemainingPct : contextRemainingPct;
+    const activeUsedPct = mode === 'quota' ? quotaUsedPct : contextUsedPct;
+    const pct = wantUsed ? activeUsedPct : activeRemainingPct;
+    // Severity & color always reflect remaining headroom regardless of remaining/used display mode.
+    const level = activeRemainingPct <= 10 ? 'danger' : activeRemainingPct <= 30 ? 'warn' : 'ok';
 
     const pctRound = Math.round(pct);
     const color = level === 'danger' ? '#dc3c3d' : level === 'warn' ? '#fbb315' : '#257de0';
 
     return {
       mode,
+      display,
       pct,
-      remainingPct: pct,
+      remainingPct: activeRemainingPct,
+      usedPct: activeUsedPct,
       pctRound,
       level,
       color,
@@ -2240,6 +2243,7 @@
       contextUsedPct,
       contextRemainingPct,
       quotaRemainingPct,
+      quotaUsedPct,
     };
   }
 
