@@ -226,10 +226,8 @@ test('turning off file actions cancels pending timers and ignores late replies a
 
 test('all watcher implementations have the same document extension policy', () => {
   const native = readFileSync(new URL('../scripts/WindowsFileAction.cs', import.meta.url), 'utf8').split('Allowed =')[1].split('};')[0];
-  const swift = readFileSync(new URL('../installer/macos/Watcher/main.swift', import.meta.url), 'utf8').split('let allowed: Set<String> = [')[1].split(']')[0];
   const expected = [...cdp.SAFE_OPEN_FILE_EXTS].sort();
   assert.deepEqual([...native.matchAll(/"(\.[a-z0-9]+)"/g)].map(m => m[1]).sort(), expected);
-  assert.deepEqual([...swift.matchAll(/"([a-z0-9]+)"/g)].map(m => '.' + m[1]).sort(), expected);
 });
 
 test('chat file copy skips late toast and fallback after teardown', async () => {

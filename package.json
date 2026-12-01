@@ -13,7 +13,6 @@
     "remove": "node src/remove.js",
     "build:locales": "node scripts/build-locale-packs.mjs",
     "build:installer": "node scripts/build-installer.mjs",
-    "build:macos": "node scripts/build-macos.mjs",
     "build:release": "node scripts/build-release-pack.mjs"
   }
 }

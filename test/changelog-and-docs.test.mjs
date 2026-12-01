@@ -140,7 +140,9 @@ test('release.yml enforces strict version parity across tag, package/plugin mani
   assert.match(workflow, /installer\/common\/CdpClient\.cs/);
   assert.match(workflow, /installer\/setup\/Program\.cs/);
   assert.match(workflow, /FallbackVersion/);
-  assert.match(workflow, /installer\/macos\/Common\/CdpClient\.swift/);
+  assert.doesNotMatch(workflow, /installer\/macos\/Common\/CdpClient\.swift/);
+  const buildWorkflow = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', '_build-and-test.yml'), 'utf8');
+  assert.doesNotMatch(buildWorkflow, /build-macos|macos-latest|build-macos\.mjs/);
 
   // Execute the embedded version gate script from release.yml against real repo files
   const match = workflow.match(/node --input-type=module - "\$VERSION" <<'EOF'\r?\n([\s\S]*?)\r?\n\s*EOF/);

@@ -217,12 +217,19 @@
 - 自动生成并持久化带有 **Gemini × Clawd 定制图标** 的桌面与开始菜单快捷方式（直连带 `--remote-debugging-port=0` 的 Antigravity）。
 - 支持在 Windows「设置 → 应用」中一键干净卸载还原。
 
-### 方式二：通用插件包（macOS / Linux / 离线安装）
+### 方式二：macOS / Linux 一键安装脚本与通用插件包
 
-在 Releases 中下载跨平台通用插件包 `Claude-Studio-v<version>-plugin.zip`（不再随 Release 预构建 `.dmg` 镜像）：
+**macOS / Linux 一键安装（推荐）**：在终端执行以下命令即可自动部署并启用原生插件：
+```bash
+curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash
+```
+- 自动下载最新版 `Claude-Studio-v<version>-plugin.zip` 并校验 `SHA256SUMS.txt`，部署至 `~/.gemini/config/plugins/agy-claude-studio`。
+- 无损保留 `~/.gemini/antigravity/plugin_data/agy-claude-studio/` 个人配置、推送凭据与自定义 `scripts/ops/` 脚本，自动清理旧版 macOS LaunchAgent 并在宿主配置中启用原生插件。
+- 支持状态查看与干净卸载：`curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash -s -- --status` / `--uninstall`（以及离线安装 `--zip <本地包路径>`）。
+
+**离线 / 手动安装**：在 Releases 中下载跨平台通用插件包 `Claude-Studio-v<version>-plugin.zip`：
 - 解压到 `~/.gemini/config/plugins/`（形成 `~/.gemini/config/plugins/agy-claude-studio` 目录）。
 - 携带 `--remote-debugging-port=0` 重新启动 Antigravity，并在 **Customizations → Plugins** 中确认启用即可。
-> **平台说明**：维护者目前没有 Mac 真机测试环境，macOS 与 Linux 用户推荐直接使用通用插件包或发给 Antigravity 里的 Gemini 自动安装，非常欢迎真机环境下的反馈与 PR！
 
 <details>
 <summary><b>方式三：Antigravity 原生插件模式（手动 Git 克隆）</b></summary>
@@ -386,7 +393,6 @@ Antigravity 从 `2.33.0` 起默认不再开启 CDP 端口。请彻底退出 Anti
 npm test                 # 运行全部单元测试（Node.js >= 22，零依赖）
 npm run build:installer  # 构建 Windows 单文件安装器
 npm run build:release    # 打包 Windows 伴随启动发布包
-npm run build:macos      # 构建 macOS Universal .app 与 .dmg（需 macOS 环境）
 ```
 
 <details>
@@ -412,11 +418,12 @@ agy-claude-studio/
 │   └── ripple-core.js                          # 首页字符矩阵噪声与二维水波求解器
 ├── locales/                                    # 按需语言包离线词典
 ├── i18n-compat.json                            # 第三方搭档插件免打扰翻译保护名单
-├── installer/ & companion/                     # Windows (C#) / macOS (Swift) 安装器与伴随脚本
+├── install.sh                                  # macOS / Linux 一键安装与卸载脚本（plugin.zip + SHA256 校验）
+├── installer/ & companion/                     # Windows (C#) 安装器与伴随脚本
 ├── scripts/                                    # Stop Hook、更新日志抓取、Windows 助手与构建脚本
 │   ├── notify-stop.mjs / fetch-agy-changelog.mjs # Stop Hook 入口与 Antigravity 更新日志抓取与翻译
 │   ├── WindowsFileAction.cs                    # Windows 原生资源管理器文件选中定位与路径动作
-│   └── build-*.mjs                             # 安装器、macOS、语言包与发布包构建脚本
+│   └── build-*.mjs                             # Windows 安装器、通用插件包、语言包与发布包构建脚本
 ├── test/                                       # node:test 自动化测试套件
 └── assets/                                     # 图标、横幅与实景展示图
 ```

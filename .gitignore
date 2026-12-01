@@ -11,9 +11,7 @@ notify-state.json
 installer.exe
 *.exe
 
-# Compiled macOS bundles & disk images (rebuild with `npm run build:macos`)
-*.app/
-*.dmg
+# Build output directory
 dist/
 
 # Dependencies & OS metadata
