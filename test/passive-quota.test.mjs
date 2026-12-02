@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
 const cdp = require('../src/cdp');
 const i18nLocales = require('../src/i18n-locales');
 
@@ -679,5 +684,194 @@ test('all 5 locales provide passive quota empty, source, and cooldown messages',
     assert.equal(typeof ui.quotaCooldownShort, 'function', `${lang} missing quotaCooldownShort`);
     assert.ok(ui.quotaCooldownMsg('2m').includes('2m'));
     assert.ok(ui.quotaCooldownShort('2m').includes('2m'));
+  }
+});
+
+test('style.css keeps turns/sub/tool/quota lists in vertical column rule detached from .ag-cs-ctx-sec-head', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'src', 'style.css'), 'utf8');
+  // 1. .ag-cs-ctx-turns-list, .ag-cs-ctx-sub-list, .ag-cs-ctx-tool-list, .ag-cs-ctx-quota-list share flex-direction: column
+  const listRule = css.match(
+    /\.ag-cs-ctx-turns-list,\s*\.ag-cs-ctx-sub-list,\s*\.ag-cs-ctx-tool-list,\s*\.ag-cs-ctx-quota-list\s*\{([^}]+)\}/,
+  );
+  assert.ok(listRule, 'Expected combined vertical list rule for turns/sub/tool/quota lists');
+  assert.match(listRule[1], /flex-direction:\s*column/);
+
+  // 2. None of the 3 list selectors may be attached to .ag-cs-ctx-sec-head
+  const secHeadMatch = css.match(/([^{}]*\.ag-cs-ctx-sec-head[^{}]*)\{([^}]+)\}/);
+  assert.ok(secHeadMatch, 'Expected standalone .ag-cs-ctx-sec-head rule');
+  const secHeadSelector = secHeadMatch[1];
+  assert.doesNotMatch(secHeadSelector, /\.ag-cs-ctx-turns-list/);
+  assert.doesNotMatch(secHeadSelector, /\.ag-cs-ctx-sub-list/);
+  assert.doesNotMatch(secHeadSelector, /\.ag-cs-ctx-tool-list/);
+  assert.match(secHeadMatch[2], /justify-content:\s*space-between/);
+});
+
+test('manual refresh handles sync throw without lockup, preserves prior snapshot on readFailed/empty, discards post-teardown response, and yields to newer host userStatus', async () => {
+  const futureSec = BigInt(1_796_205_377);
+  let mode = 'sync-throw';
+  let deferredResolve = null;
+
+  const initialConfigs = [
+    {
+      label: 'Gemini 4 Neon (High)',
+      modelId: 'gemini-4-neon-high',
+      disabled: false,
+      quotaInfo: { remainingFraction: 0.82, resetTime: { seconds: futureSec, nanos: 0 } },
+    },
+  ];
+
+  const env = createPassiveQuotaSandbox({
+    initialStoreState: {
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:00:00Z' },
+      },
+      modelQuotaApi: { queries: {} },
+      // Nested state.userStatus.userStatus with BigInt resetTime
+      userStatus: {
+        userStatus: {
+          userTier: { name: 'AI Pro' },
+          cascadeModelConfigData: { clientModelConfigs: initialConfigs },
+        },
+      },
+    },
+    onManualQuotaFetch() {
+      if (mode === 'sync-throw') {
+        throw new Error('sync transport boom');
+      }
+      if (mode === 'read-failed') {
+        return Promise.resolve({
+          readFailed: true,
+          groups: [{ displayName: 'Gemini', buckets: [{ window: '5h', remaining: { case: 'remainingFraction', value: 0.01 } }] }],
+        });
+      }
+      if (mode === 'empty-groups') {
+        return Promise.resolve({ groups: [] });
+      }
+      if (mode === 'valid-manual') {
+        return Promise.resolve({
+          groups: [
+            {
+              displayName: 'Gemini',
+              buckets: [{ bucketId: 'b5h', window: '5h', remaining: { case: 'remainingFraction', value: 0.58 } }],
+            },
+          ],
+        });
+      }
+      if (mode === 'deferred') {
+        return new Promise((resolve) => {
+          deferredResolve = resolve;
+        });
+      }
+      return Promise.resolve({ groups: [] });
+    },
+  });
+
+  try {
+    const res = vm.runInNewContext(
+      cdp.buildInjectExpression({
+        ...cdp.DEFAULT_CONFIG,
+        language: 'zh-CN',
+        mascot: 'off',
+        usageStatsEnabled: true,
+        inlineStats: true,
+        ringMode: 'quota',
+        hudBottomBar: true,
+      }),
+      env.sandbox,
+    );
+    assert.equal(res?.status, 'ok');
+    await new Promise((r) => setTimeout(r, 70));
+
+    // Nested state.userStatus.userStatus read passively -> 82%
+    const ringBtn = env.footer.querySelector('.ag-cs-context-ring');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '82%');
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'userStatus');
+
+    ringBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+    const pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop);
+
+    // 1. Synchronous throw must NOT lock up button; preserves 82% snapshot and shows error feedback
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(env.getQuotaRpcCalls(), 1);
+    assert.ok(!pop.innerHTML.includes('正在刷新…'), 'Sync throw must clear quotaFetchPromise and not lock button in Refreshing state');
+    assert.ok(pop.innerHTML.includes('82.0%'), 'Prior valid snapshot must be preserved on sync throw');
+    assert.ok(pop.querySelector('.ag-cs-ctx-quota-hint'), 'Expected failure feedback hint after sync throw');
+
+    // 2. After cooldown, readFailed: true preserves prior 82% snapshot and shows failure feedback
+    env.advanceTimeMs(181_000);
+    mode = 'read-failed';
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(env.getQuotaRpcCalls(), 2);
+    assert.ok(pop.innerHTML.includes('82.0%'), 'readFailed response must preserve prior 82% snapshot');
+    assert.ok(!pop.innerHTML.includes('1.0%'), 'readFailed response data must not overwrite cached quota');
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'userStatus');
+
+    // 3. After cooldown, empty groups preserves prior 82% snapshot and shows unavailable feedback
+    env.advanceTimeMs(181_000);
+    mode = 'empty-groups';
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(env.getQuotaRpcCalls(), 3);
+    assert.ok(pop.innerHTML.includes('82.0%'), 'Empty groups response must preserve prior 82% snapshot');
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'userStatus');
+    assert.ok(pop.querySelector('.ag-cs-ctx-quota-hint'), 'Expected unavailable feedback hint on empty groups');
+
+    // 4. After cooldown, valid manual refresh updates to 58%, then a newer host userStatus push cleanly supersedes it
+    env.advanceTimeMs(181_000);
+    mode = 'valid-manual';
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(env.getQuotaRpcCalls(), 4);
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '58%');
+
+    // Host pushes updated clientModelConfigs (new array reference -> 71%)
+    env.setStoreState({
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:15:00Z' },
+      },
+      modelQuotaApi: { queries: {} },
+      userStatus: {
+        userStatus: {
+          userTier: { name: 'AI Ultra' },
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              {
+                label: 'Gemini 4 Neon (High)',
+                modelId: 'gemini-4-neon-high',
+                disabled: false,
+                quotaInfo: { remainingFraction: 0.71, resetTime: { seconds: futureSec, nanos: 0 } },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'userStatus', 'Newer host userStatus must supersede older manual snapshot');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '71%');
+
+    // 5. Post-teardown discard: start deferred manual fetch, tear down mid-flight, then resolve -> must not throw or resurrect popover
+    env.advanceTimeMs(181_000);
+    mode = 'deferred';
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(env.getQuotaRpcCalls(), 5);
+    assert.equal(typeof deferredResolve, 'function');
+
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+    assert.equal(env.body.querySelector('.ag-cs-ctx-popover'), null);
+
+    deferredResolve({
+      groups: [{ displayName: 'Gemini', buckets: [{ window: '5h', remaining: { case: 'remainingFraction', value: 0.33 } }] }],
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(env.body.querySelector('.ag-cs-ctx-popover'), null, 'Late post-teardown response must be discarded cleanly');
+  } finally {
+    env.cleanup();
   }
 });

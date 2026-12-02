@@ -2710,6 +2710,11 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
 .ag-cs-ctx-turns-list,
 .ag-cs-ctx-sub-list,
 .ag-cs-ctx-tool-list,
+.ag-cs-ctx-quota-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .ag-cs-ctx-sec-head {
   display: flex;
   align-items: center;
@@ -2739,11 +2744,6 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
 }
 .ag-cs-ctx-quota-hint[data-kind="cooldown"] {
   color: var(--ag-cs-warn-fg, #b45309);
-}
-.ag-cs-ctx-quota-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 .ag-cs-ctx-turn-item,
 .ag-cs-ctx-sub-item,

@@ -1127,3 +1127,77 @@ test('extractHostQuotaCache, getQuotaCooldownStatus, fmtCooldownWait, and BigInt
   assert.equal(usageCore.fmtCooldownWait(45, 'en'), '45s');
   assert.equal(usageCore.fmtCooldownWait(180, 'ja'), '3分');
 });
+
+test('per-model fallback preserves model identity without cross-model mismatch, unwraps nested userStatus, and filters unrelated RTK Query keys', () => {
+  const futureSec = BigInt(Math.floor(Date.now() / 1000) + 7200);
+
+  // 1. Per-model fallback: Sonnet 90% vs Opus 10% -> selecting Opus MUST return 10% (never Sonnet's 90%)
+  const nestedState = {
+    modelQuotaApi: {
+      queries: {
+        // Unrelated RTK Query endpoint with a `groups` array must be ignored!
+        'getTeams(1)': {
+          status: 'fulfilled',
+          endpointName: 'getTeams',
+          fulfilledTimeStamp: 9999999999999,
+          data: {
+            groups: [{ displayName: 'Claude / GPT', buckets: [{ window: '5h', remainingPct: 99 }] }],
+          },
+        },
+      },
+    },
+    userStatus: {
+      userStatus: {
+        userTier: { name: 'AI Pro' },
+        planStatus: { planInfo: { planName: 'Pro' }, availablePromptCredits: 1200 },
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            {
+              label: 'Claude Sonnet 5.5 (High)',
+              modelId: 'claude-sonnet-5-5-high',
+              modelOrAlias: { choice: { value: 2001 } },
+              disabled: false,
+              quotaInfo: { remainingFraction: 0.9, resetTime: { seconds: futureSec, nanos: 0 } },
+            },
+            {
+              label: 'Claude Opus 5.5 (High)',
+              modelId: 'claude-opus-5-5-high',
+              modelOrAlias: { choice: { value: 2002 } },
+              disabled: false,
+              quotaInfo: { remainingFraction: 0.1, resetTime: { seconds: futureSec, nanos: 0 } },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  // Unrelated `getTeams` query is filtered out -> falls back to nested `userStatus.userStatus`
+  const extracted = usageCore.extractHostQuotaCache(nestedState);
+  assert.equal(extracted.source, 'userStatus');
+  assert.equal(extracted.raw, null);
+  assert.equal(usageCore.unwrapUserStatus(nestedState)?.userTier?.name, 'AI Pro');
+
+  const norm = usageCore.normalizeQuotaData(null, nestedState, null, 'zh-CN');
+  assert.equal(norm.groups.length, 2);
+  assert.equal(norm.tierName, 'AI Pro');
+  assert.equal(norm.groups.every((g) => g.isPerModelFallback === true), true);
+  assert.equal(norm.groups[1].bWeek.resetSeconds, Number(futureSec));
+
+  const opusQuota = usageCore.getActiveQuotaInfo(norm, 'Claude Opus 5.5 (High)');
+  assert.ok(opusQuota);
+  assert.equal(opusQuota.groupName, 'Claude Opus 5.5');
+  assert.equal(Math.round(opusQuota.effectiveRemainingPct), 10);
+
+  const opusById = usageCore.getActiveQuotaInfo(norm, 'Unknown Alias', 'claude-opus-5-5-high');
+  assert.ok(opusById);
+  assert.equal(Math.round(opusById.effectiveRemainingPct), 10);
+
+  const sonnetQuota = usageCore.getActiveQuotaInfo(norm, 'Claude Sonnet 5.5 (Low)');
+  assert.ok(sonnetQuota);
+  assert.equal(sonnetQuota.groupName, 'Claude Sonnet 5.5');
+  assert.equal(Math.round(sonnetQuota.effectiveRemainingPct), 90);
+
+  // Unlisted Claude model must NOT fall back to Sonnet's 90% per-model pool
+  assert.equal(usageCore.getActiveQuotaInfo(norm, 'Claude Haiku 4.5'), null);
+});

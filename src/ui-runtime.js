@@ -1819,8 +1819,9 @@
     Number(usageCore?.QUOTA_MANUAL_REFRESH_COOLDOWN_MS) || 180000;
   let cachedQuotaData = null;
   let quotaFetchPromise = null;
+  let quotaRequestGen = 0;
   let lastManualQuotaRefreshAt = 0;
-  let manualQuotaSnapshot = null; // { raw, fetchedAt }
+  let manualQuotaSnapshot = null; // { raw, fetchedAt, userConfigsAtFetch }
   let quotaCacheSource = 'none'; // 'modelQuotaApi' | 'userStatus' | 'manual' | 'none'
   let quotaCacheUpdatedAt = 0;
   let quotaPassiveSig = null;
@@ -2098,6 +2099,15 @@
       st = null;
     }
     const lang = getLang();
+    const userStatusObj =
+      typeof usageCore.unwrapUserStatus === 'function'
+        ? usageCore.unwrapUserStatus(st)
+        : st?.userStatus?.userStatus || st?.userStatus || null;
+    const modelConfigsRef = userStatusObj?.cascadeModelConfigData?.clientModelConfigs || null;
+    const creditsRef = st?.credits || null;
+    const userTierRef = userStatusObj?.userTier || null;
+    const planStatusRef = userStatusObj?.planStatus || null;
+
     const hostCache =
       typeof usageCore.extractHostQuotaCache === 'function'
         ? usageCore.extractHostQuotaCache(st)
@@ -2105,9 +2115,18 @@
 
     const manualGroups = manualQuotaSnapshot?.raw?.response?.groups || manualQuotaSnapshot?.raw?.groups || [];
     const hasManualGroups = Array.isArray(manualGroups) && manualGroups.length > 0;
+    const manualExpired =
+      Boolean(manualQuotaSnapshot) &&
+      Math.max(0, Date.now() - Number(manualQuotaSnapshot.fetchedAt || 0)) >= QUOTA_MANUAL_REFRESH_COOLDOWN_MS;
+    const hostUserStatusUpdated = Boolean(
+      manualQuotaSnapshot &&
+        hostCache.source === 'userStatus' &&
+        modelConfigsRef &&
+        modelConfigsRef !== manualQuotaSnapshot.userConfigsAtFetch
+    );
     const hostHasNewerApi =
       hostCache.source === 'modelQuotaApi' &&
-      (!manualQuotaSnapshot || hostCache.updatedAt >= manualQuotaSnapshot.fetchedAt);
+      (!manualQuotaSnapshot || hostCache.updatedAt >= manualQuotaSnapshot.fetchedAt || manualExpired);
 
     let chosenRaw = null;
     let chosenSource = 'none';
@@ -2117,6 +2136,10 @@
       chosenRaw = hostCache.raw;
       chosenSource = 'modelQuotaApi';
       chosenUpdatedAt = hostCache.updatedAt || 0;
+    } else if (hostCache.source === 'userStatus' && (hostUserStatusUpdated || manualExpired)) {
+      chosenRaw = null;
+      chosenSource = 'userStatus';
+      chosenUpdatedAt = 0;
     } else if (hasManualGroups) {
       chosenRaw = manualQuotaSnapshot.raw;
       chosenSource = 'manual';
@@ -2134,11 +2157,6 @@
       chosenSource = 'manual';
       chosenUpdatedAt = manualQuotaSnapshot.fetchedAt || 0;
     }
-
-    const modelConfigsRef = st?.userStatus?.cascadeModelConfigData?.clientModelConfigs || null;
-    const creditsRef = st?.credits || null;
-    const userTierRef = st?.userStatus?.userTier || null;
-    const planStatusRef = st?.userStatus?.planStatus || null;
 
     if (
       !forceRecompute &&
@@ -2158,7 +2176,7 @@
     const nextData =
       chosenSource === 'none' && !creditsRef && !userTierRef && !planStatusRef
         ? null
-        : usageCore.normalizeQuotaData(chosenRaw, st, creditsRef, lang);
+        : usageCore.normalizeQuotaData(chosenRaw, userStatusObj || st, creditsRef, lang);
 
     const changed =
       quotaCacheSource !== chosenSource ||
@@ -2168,6 +2186,8 @@
       quotaPassiveSig?.raw !== chosenRaw ||
       quotaPassiveSig?.modelConfigs !== modelConfigsRef ||
       quotaPassiveSig?.credits !== creditsRef ||
+      quotaPassiveSig?.userTier !== userTierRef ||
+      quotaPassiveSig?.planStatus !== planStatusRef ||
       quotaPassiveSig?.lang !== lang;
 
     cachedQuotaData = nextData;
@@ -2211,30 +2231,95 @@
         data: cachedQuotaData,
       };
     }
+    const reqGen = ++quotaRequestGen;
     lastManualQuotaRefreshAt = now;
-    quotaFetchPromise = (async () => {
-      let fetched = false;
-      try {
-        const raw = await h.svc.retrieveUserQuotaSummary({});
-        const doneAt = Date.now();
-        lastManualQuotaRefreshAt = doneAt;
-        manualQuotaSnapshot = { raw, fetchedAt: doneAt };
-        syncPassiveQuotaCache(true);
-        fetched = true;
-      } catch {
-        lastManualQuotaRefreshAt = Date.now();
-      } finally {
-        quotaFetchPromise = null;
-      }
-      return {
-        ok: fetched,
-        status: fetched ? 'refreshed' : 'error',
-        remainingMs: QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
-        remainingSec: Math.ceil(QUOTA_MANUAL_REFRESH_COOLDOWN_MS / 1000),
-        data: cachedQuotaData,
-      };
-    })();
-    return quotaFetchPromise;
+    const runPromise = Promise.resolve()
+      .then(() => h.svc.retrieveUserQuotaSummary({}))
+      .then(
+        (raw) => {
+          if (destroyed || reqGen !== quotaRequestGen) {
+            return {
+              ok: false,
+              status: 'aborted',
+              remainingMs: 0,
+              remainingSec: 0,
+              data: cachedQuotaData,
+            };
+          }
+          const doneAt = Date.now();
+          lastManualQuotaRefreshAt = doneAt;
+          const readFailed = Boolean(raw?.readFailed || raw?.response?.readFailed);
+          const hNow = ensureHooks(true);
+          let stNow = null;
+          try {
+            stNow = (hNow?.store || findHostReduxStore())?.getState?.() || null;
+          } catch {
+            stNow = null;
+          }
+          const normalized =
+            !readFailed && raw && typeof usageCore?.normalizeQuotaData === 'function'
+              ? usageCore.normalizeQuotaData(raw, null, stNow?.credits || null, getLang())
+              : null;
+          const hasValidPools = Boolean(
+            !readFailed &&
+              normalized &&
+              Array.isArray(normalized.groups) &&
+              normalized.groups.length > 0
+          );
+          if (!hasValidPools) {
+            return {
+              ok: false,
+              status: readFailed ? 'error' : 'empty',
+              remainingMs: QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+              remainingSec: Math.ceil(QUOTA_MANUAL_REFRESH_COOLDOWN_MS / 1000),
+              data: cachedQuotaData,
+            };
+          }
+          const userStatusNow =
+            typeof usageCore?.unwrapUserStatus === 'function'
+              ? usageCore.unwrapUserStatus(stNow)
+              : stNow?.userStatus?.userStatus || stNow?.userStatus || null;
+          manualQuotaSnapshot = {
+            raw,
+            fetchedAt: doneAt,
+            userConfigsAtFetch: userStatusNow?.cascadeModelConfigData?.clientModelConfigs || null,
+          };
+          syncPassiveQuotaCache(true);
+          return {
+            ok: true,
+            status: 'refreshed',
+            remainingMs: QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+            remainingSec: Math.ceil(QUOTA_MANUAL_REFRESH_COOLDOWN_MS / 1000),
+            data: cachedQuotaData,
+          };
+        },
+        () => {
+          if (destroyed || reqGen !== quotaRequestGen) {
+            return {
+              ok: false,
+              status: 'aborted',
+              remainingMs: 0,
+              remainingSec: 0,
+              data: cachedQuotaData,
+            };
+          }
+          lastManualQuotaRefreshAt = Date.now();
+          return {
+            ok: false,
+            status: 'error',
+            remainingMs: QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+            remainingSec: Math.ceil(QUOTA_MANUAL_REFRESH_COOLDOWN_MS / 1000),
+            data: cachedQuotaData,
+          };
+        }
+      )
+      .finally(() => {
+        if (quotaFetchPromise === runPromise) {
+          quotaFetchPromise = null;
+        }
+      });
+    quotaFetchPromise = runPromise;
+    return runPromise;
   }
 
   function getActiveQuotaForInfo(data, card) {
@@ -4224,7 +4309,7 @@
           const curLang = getLang();
           const curUi = uiText(curLang);
           const applyQuotaManualOutcome = (qRes) => {
-            if (!qRes) return;
+            if (destroyed || !qRes || qRes.status === 'aborted') return;
             if (qRes.status === 'cooldown') {
               const waitStr = formatQuotaCooldownWait(qRes.remainingSec, curLang);
               const msg =
@@ -4243,7 +4328,7 @@
                   btn.setAttribute('title', resetUi.refreshBtnTitle || 'Refresh telemetry');
                 }, 2200);
               }
-            } else if (qRes.status === 'unavailable') {
+            } else if (qRes.status === 'unavailable' || qRes.status === 'empty') {
               setQuotaFeedback(
                 curUi.quotaRefreshUnavailable || 'Manual refresh is temporarily unavailable; showing local cache',
                 'info'
@@ -4266,6 +4351,7 @@
               if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
             }
             qProm.then((qRes) => {
+              if (destroyed || qRes?.status === 'aborted') return;
               applyQuotaManualOutcome(qRes);
               if (openPopover === pop && pop.isConnected) {
                 const latest = activeTrajCache.get(cascadeId)?.data || data;
@@ -4277,6 +4363,7 @@
             const convoProm = cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null);
             const quotaProm = refreshQuotaManually();
             Promise.all([convoProm, quotaProm]).then(([fresh, qRes]) => {
+              if (destroyed || qRes?.status === 'aborted') return;
               applyQuotaManualOutcome(qRes);
               if (openPopover === pop && pop.isConnected) {
                 renderContextPopoverContent(pop, fresh || data, cascadeId);
@@ -13875,6 +13962,7 @@
     }
     cancelSideQuestionRestore();
     clearQuotaFeedback();
+    quotaRequestGen += 1;
     cachedQuotaData = null;
     quotaFetchPromise = null;
     lastManualQuotaRefreshAt = 0;
