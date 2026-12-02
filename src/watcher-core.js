@@ -202,7 +202,8 @@ async function startWatchController(options = {}) {
           const msg = JSON.parse(payload);
           const fileAction = msg?.action === 'fileLinkAction';
           const translateAction = msg?.action === 'translateText';
-          if ((fileAction || translateAction || msg?.key === 'fileLinkContextMenu') && !await trustedSource(executionContextId, fileAction)) return;
+          const strictSource = fileAction || translateAction;
+          if ((strictSource || msg?.key === 'fileLinkContextMenu') && !await trustedSource(executionContextId, strictSource)) return;
           if (msg && msg.action === 'syncPeriodicElements') {
             const requestId = String(msg.requestId || '');
             if (periodicSyncInFlight) {
@@ -288,6 +289,16 @@ async function startWatchController(options = {}) {
             const requestId = String(msg.requestId || '').slice(0, 100);
             const text = typeof msg.text === 'string' ? msg.text.slice(0, 12000) : '';
             const scene = msg.scene === 'long' ? 'long' : 'thought';
+            const freshCdp = require('./cdp');
+            const cfg = freshCdp.readConfig();
+            if (cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) {
+              if (!session.closed && requestId) {
+                session
+                  .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ok: false, translatedText: '', provider: '', modelUsed: '', cached: false, latencyMs: 0, fallbackReason: '', error: 'thought_translate_disabled' })})`)
+                  .catch(() => {});
+              }
+              return;
+            }
             if (!session.closed && requestId) {
               session
                 .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ack: true })})`)
@@ -305,8 +316,6 @@ async function startWatchController(options = {}) {
                   globalThis.__agCsAiCoreMtime = stat.mtimeMs;
                 } catch {}
                 const aiTranslateCore = require(aiCorePath);
-                const freshCdp = require('./cdp');
-                const cfg = freshCdp.readConfig();
                 const dataDir = freshCdp.PLUGIN_DATA_DIR || freshCdp.STATE_DIR;
                 const targetLang =
                   typeof msg.targetLang === 'string' && msg.targetLang.trim()

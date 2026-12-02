@@ -11146,8 +11146,12 @@
     }
   }
 
+  function isThoughtTranslateEnabled() {
+    return cfg.receivePrerelease === true && cfg.thoughtTranslate !== false;
+  }
+
   function isThoughtAutoExpandEnabled() {
-    return cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true;
+    return isThoughtTranslateEnabled() && cfg.thoughtAutoExpand === true && cfg.thoughtAutoTranslate === true;
   }
 
   function handleThoughtTriggerClick(ev) {
@@ -11200,7 +11204,7 @@
 
   function syncToolGroupThoughtScrollClamps(triggers) {
     const activeToolGroups = new Set();
-    const shouldEnable = isThoughtAutoExpandEnabled() || cfg.thoughtTranslate !== false;
+    const shouldEnable = isThoughtAutoExpandEnabled() || isThoughtTranslateEnabled();
     if (shouldEnable && triggers) {
       for (const triggerBtn of triggers) {
         if (!triggerBtn || !triggerBtn.isConnected || isOwnPluginNode(triggerBtn)) continue;
@@ -11287,16 +11291,16 @@
         thoughtAutoExpandTimer = null;
         if (!destroyed && isThoughtAutoExpandEnabled()) {
           syncThoughtAutoExpand();
-          if (cfg.thoughtTranslate !== false) scheduleSync();
+          if (isThoughtTranslateEnabled()) scheduleSync();
         }
       }, needRetryMs);
     }
     if (expandedThisPass > 0 && !destroyed) {
       scheduleSync();
-      if (!thoughtAutoExpandPostTimer && cfg.thoughtTranslate !== false) {
+      if (!thoughtAutoExpandPostTimer && isThoughtTranslateEnabled()) {
         thoughtAutoExpandPostTimer = setTimeout(() => {
           thoughtAutoExpandPostTimer = null;
-          if (!destroyed && cfg.thoughtTranslate !== false) {
+          if (!destroyed && isThoughtTranslateEnabled()) {
             syncThoughtTranslateButtons();
           }
         }, 180);
@@ -11315,7 +11319,7 @@
     }
     thoughtUserCollapsed = new WeakSet();
     thoughtExpandState = new WeakMap();
-    if (cfg.thoughtTranslate === false || destroyed) {
+    if (!isThoughtTranslateEnabled() || destroyed) {
       clearAllThoughtScrollClamps();
     }
   }
@@ -12141,7 +12145,7 @@
   }
 
   function drainThoughtAutoQueue() {
-    if (destroyed || thoughtAutoActive || cfg.thoughtTranslate === false || cfg.thoughtAutoTranslate !== true) {
+    if (destroyed || thoughtAutoActive || !isThoughtTranslateEnabled() || cfg.thoughtAutoTranslate !== true) {
       return;
     }
     while (thoughtAutoQueue.length > 0) {
@@ -12190,7 +12194,7 @@
             thoughtAutoTimer = null;
             drainThoughtAutoQueue();
           }, 260);
-        } else if (cfg.thoughtAutoTranslate === true) {
+        } else if (isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true) {
           scheduleThoughtStabilityTimer(320);
         }
       });
@@ -12214,13 +12218,13 @@
     const triggers = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
     syncThoughtAutoExpand(triggers);
     syncToolGroupThoughtScrollClamps(triggers);
-    if (cfg.thoughtTranslate === false) {
+    if (!isThoughtTranslateEnabled()) {
       teardownThoughtTranslate();
       return;
     }
     hydrateThoughtTranslateCache();
     const lang = getLang();
-    const autoEnabled = cfg.thoughtAutoTranslate === true;
+    const autoEnabled = isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true;
     let minStabilityWaitMs = 0;
     const noteStabilityWait = (waitMs) => {
       const w = Math.max(200, Math.round(waitMs));
@@ -12392,7 +12396,7 @@
       if (!b.classList.contains('is-hidden')) visibleBoxCount += 1;
     });
     return {
-      enabled: cfg.thoughtTranslate !== false,
+      enabled: isThoughtTranslateEnabled(),
       autoExpand: isThoughtAutoExpandEnabled(),
       thoughtCount,
       expandedCount,
@@ -14127,10 +14131,10 @@
         pendingFileActions.clear();
         clearFileLinkToast();
       }
-      if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
+      if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
         teardownThoughtTranslate();
       }
-      if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
+      if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
         teardownThoughtAutoExpand();
       }
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
