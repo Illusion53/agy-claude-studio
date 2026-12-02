@@ -5371,7 +5371,7 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
       querySelector: (sel) => (sel === '.section-head' ? head : null),
     };
   };
-  const groupIds = ['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify', 'updates'];
+  const groupIds = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs'];
   const secMap = new Map(groupIds.map((id) => [id, makeSectionEl(id)]));
   const ovNotifySec = makeSectionEl('ovNotify');
   const panelSettings = { querySelectorAll: () => Array.from(secMap.values()) };
@@ -5402,19 +5402,27 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
     ${html.slice(accordionStart, accordionEnd)}
     const collapsedGroups = loadCollapsedGroups();
     syncSettingsAccordionDom();
-    ({ GROUP_DEFS, collapsedGroups, toggleGroupCollapse, expandGroupAndScroll, loadCollapsedGroups })
+    ({ GROUP_DEFS, ALL_SETTINGS_GROUP_IDS, SETTINGS_RAIL_DIVIDER_BEFORE, collapsedGroups, toggleGroupCollapse, expandGroupAndScroll, loadCollapsedGroups })
   `;
   const api = vm.runInNewContext(script, sandbox);
 
-  // 1. Verify requested setting item placements
+  // 1. Verify 9-rail setting item placements (including Labs below Updates)
+  assert.deepEqual(Array.from(api.ALL_SETTINGS_GROUP_IDS), groupIds);
+  assert.equal(api.SETTINGS_RAIL_DIVIDER_BEFORE.has('telemetry'), true);
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.keys]));
+  assert.deepEqual(Array.from(byId.translation), ['language', 'pluginPageTranslate']);
+  assert.deepEqual(Array.from(byId.labs), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
   assert.equal(byId.basics[0], 'pinRightPane', 'pinRightPane must be the first item in basics');
   assert.ok(!byId.telemetry.includes('pinRightPane'), 'pinRightPane must no longer be in telemetry');
-  assert.ok(byId.advanced.includes('composerRestyle'), 'composerRestyle must be in advanced');
-  assert.ok(!byId.layout.includes('composerRestyle'), 'composerRestyle must no longer be in layout');
-  for (const k of ['smoothCaret', 'mascot', 'homeRipple']) {
-    assert.ok(byId.layout.includes(k), `${k} must be in layout`);
-    assert.ok(!byId.advanced.includes(k), `${k} must no longer be in advanced`);
+  assert.ok(byId.appearance.includes('composerRestyle'), 'composerRestyle must be in appearance');
+  assert.ok(!byId.efficiency.includes('composerRestyle'), 'composerRestyle must no longer be in efficiency');
+  for (const k of ['mascot', 'smoothCaret', 'homeRipple', 'geminiLoader']) {
+    assert.ok(byId.motion.includes(k), `${k} must be in motion`);
+    assert.ok(!byId.appearance.includes(k), `${k} must no longer be in appearance`);
+    assert.ok(!byId.efficiency.includes(k), `${k} must no longer be in efficiency`);
+  }
+  for (const k of ['periodicSelector', 'orchestratorSwitch', 'effortSliderStyle', 'effortAccent', 'toolbarPluginPin', 'fileLinkContextMenu', 'compactPreset']) {
+    assert.ok(byId.efficiency.includes(k), `${k} must be in efficiency`);
   }
 
   const getOpenSettings = () => groupIds.filter((id) => !secMap.get(id).classList.contains('is-collapsed'));
@@ -5427,12 +5435,12 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   api.toggleGroupCollapse('basics', secMap.get('basics'), secMap.get('basics').head);
   assert.deepEqual(getOpenSettings(), ['basics']);
 
-  // 4. Opening 'layout' closes 'basics'
-  api.toggleGroupCollapse('layout', secMap.get('layout'), secMap.get('layout').head);
-  assert.deepEqual(getOpenSettings(), ['layout']);
+  // 4. Opening 'appearance' closes 'basics'
+  api.toggleGroupCollapse('appearance', secMap.get('appearance'), secMap.get('appearance').head);
+  assert.deepEqual(getOpenSettings(), ['appearance']);
 
-  // 5. Closing the last open section ('layout') automatically opens 'updates'
-  api.toggleGroupCollapse('layout', secMap.get('layout'), secMap.get('layout').head);
+  // 5. Closing the last open section ('appearance') automatically opens 'updates'
+  api.toggleGroupCollapse('appearance', secMap.get('appearance'), secMap.get('appearance').head);
   assert.deepEqual(getOpenSettings(), ['updates']);
 
   // 6. Clicking 'updates' when it is the only open section keeps 'updates' open
@@ -5451,6 +5459,23 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   api.toggleGroupCollapse('ovNotify', ovNotifySec, ovNotifySec.head);
   assert.equal(api.collapsedGroups.has('ovNotify'), false);
   assert.deepEqual(getOpenSettings(), ['updates']);
+
+  // 10. Legacy 7-rail localStorage migration preserves active section mapping cleanly
+  storage.set('agCsStudioCollapseAccordionV3', '1');
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'translation', 'advanced', 'telemetry', 'notify', 'updates', 'ovNotify']));
+  const migratedLayout = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !migratedLayout.has(id)), ['appearance']);
+  assert.equal(migratedLayout.has('ovNotify'), true);
+  assert.equal(migratedLayout.has('layout'), false);
+  assert.equal(migratedLayout.has('advanced'), false);
+
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'translation', 'layout', 'telemetry', 'notify', 'updates']));
+  const migratedAdvanced = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !migratedAdvanced.has(id)), ['efficiency']);
+
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify']));
+  const migratedUpdates = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !migratedUpdates.has(id)), ['updates']);
 });
 
 test('configSchemaVersion v2 enables pinRightPane once on upgrade while respecting later manual off, and 5-lang /compact presets stay synced & <=600 chars', () => {

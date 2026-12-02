@@ -615,4 +615,8 @@ test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option 
   assert.equal(api.isRowDimmed('hudTopBarMode', { usageStatsEnabled: false, hudTopBar: true }), true);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: true }), false);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: false }), true);
+  assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: false, thoughtAutoTranslate: false }), true);
+  assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: false }), true);
+  assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: false, thoughtAutoTranslate: true }), true);
+  assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: true }), false);
 });

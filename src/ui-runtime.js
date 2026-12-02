@@ -9571,7 +9571,7 @@
     const collapseBtn = document.createElement('button');
     collapseBtn.type = 'button';
     collapseBtn.className = 'ag-cs-dock-btn';
-    collapseBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 17 5-5-5-5"/><path d="m6 17 5-5-5-5"/></svg>';
+    collapseBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg>';
     collapseBtn.addEventListener?.('click', (ev) => {
       ev.stopPropagation?.();
       setPinnedDockCollapsed(true);
@@ -11146,8 +11146,12 @@
     }
   }
 
+  function isThoughtAutoExpandEnabled() {
+    return cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true;
+  }
+
   function handleThoughtTriggerClick(ev) {
-    if (destroyed || cfg.thoughtAutoExpand !== true) return;
+    if (destroyed || !isThoughtAutoExpandEnabled()) return;
     const target = ev && ev.target;
     const triggerBtn = target && typeof target.closest === 'function'
       ? target.closest(THOUGHT_TR_TRIGGER_SEL)
@@ -11196,7 +11200,7 @@
 
   function syncToolGroupThoughtScrollClamps(triggers) {
     const activeToolGroups = new Set();
-    const shouldEnable = cfg.thoughtAutoExpand === true || cfg.thoughtTranslate !== false;
+    const shouldEnable = isThoughtAutoExpandEnabled() || cfg.thoughtTranslate !== false;
     if (shouldEnable && triggers) {
       for (const triggerBtn of triggers) {
         if (!triggerBtn || !triggerBtn.isConnected || isOwnPluginNode(triggerBtn)) continue;
@@ -11228,7 +11232,7 @@
   }
 
   function syncThoughtAutoExpand(triggers) {
-    if (destroyed || cfg.thoughtAutoExpand !== true) return;
+    if (destroyed || !isThoughtAutoExpandEnabled()) return;
     const list = triggers || document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
     const now = Date.now();
     let expandedThisPass = 0;
@@ -11281,7 +11285,7 @@
     if (needRetryMs > 0 && !thoughtAutoExpandTimer && !destroyed) {
       thoughtAutoExpandTimer = setTimeout(() => {
         thoughtAutoExpandTimer = null;
-        if (!destroyed && cfg.thoughtAutoExpand === true) {
+        if (!destroyed && isThoughtAutoExpandEnabled()) {
           syncThoughtAutoExpand();
           if (cfg.thoughtTranslate !== false) scheduleSync();
         }
@@ -12153,7 +12157,7 @@
       if (!trig || isThinkingInProgress(trig)) continue;
       if (trig.getAttribute('aria-expanded') !== 'true') {
         // Host may have just auto-collapsed right before auto-expand re-opens it; re-sync instead of dropping permanently.
-        if (cfg.thoughtAutoExpand === true && !thoughtUserCollapsed.has(trig)) {
+        if (isThoughtAutoExpandEnabled() && !thoughtUserCollapsed.has(trig)) {
           scheduleSync();
         }
         continue;
@@ -12369,7 +12373,7 @@
     document.querySelectorAll('.' + THOUGHT_TR_ORIG_HIDDEN_CLS).forEach((el) => {
       el.classList.remove(THOUGHT_TR_ORIG_HIDDEN_CLS);
     });
-    if (cfg.thoughtAutoExpand !== true) {
+    if (!isThoughtAutoExpandEnabled()) {
       clearAllThoughtScrollClamps();
     }
   }
@@ -12389,7 +12393,7 @@
     });
     return {
       enabled: cfg.thoughtTranslate !== false,
-      autoExpand: cfg.thoughtAutoExpand === true,
+      autoExpand: isThoughtAutoExpandEnabled(),
       thoughtCount,
       expandedCount,
       buttonCount,
@@ -14126,7 +14130,7 @@
       if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
         teardownThoughtTranslate();
       }
-      if (cfg.thoughtAutoExpand !== true && typeof teardownThoughtAutoExpand === 'function') {
+      if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
         teardownThoughtAutoExpand();
       }
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
