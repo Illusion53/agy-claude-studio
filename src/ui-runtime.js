@@ -6786,7 +6786,16 @@
   }
 
   function commitPeriodicModelOption(fiberProps, option) {
-    if (!option || !fiberProps || typeof fiberProps.setSelectedModel !== 'function') return;
+    if (
+      !option ||
+      (typeof periodicCore?.isNonSelectableModelOption === 'function'
+        ? periodicCore.isNonSelectableModelOption(option)
+        : option.disabled) ||
+      !fiberProps ||
+      typeof fiberProps.setSelectedModel !== 'function'
+    ) {
+      return;
+    }
     try {
       fiberProps.setSelectedModel(option);
     } catch {}
@@ -6933,7 +6942,9 @@
       head.appendChild(createEl('span', 'ag-cs-ps-badge is-new', 'New'));
     }
     if (tile.isSubscriptionLocked) {
-      head.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', ui.psSubscriptionLocked || 'Unavailable on current plan'));
+      const lockBase = ui.psSubscriptionLocked || 'Unavailable on current plan';
+      const lockTag = tile.disabledInfo?.tagTitle ? `${lockBase} · ${tile.disabledInfo.tagTitle}` : lockBase;
+      head.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', lockTag));
     } else if (tile.isPreviewOnly) {
       head.appendChild(createEl('span', 'ag-cs-ps-badge is-preview', ui.psPreviewOnly || 'Not available on current account'));
     }
@@ -7201,7 +7212,8 @@
 
     const effectiveTab = psTab === 'periodic' ? 'all' : psTab;
     const list = periodicCore.filterModelFamilies(grouped.families, effectiveTab, psQuery);
-    if (list.length === 0) {
+    const lockedList = periodicCore.filterModelFamilies(grouped.lockedFamilies || [], effectiveTab, psQuery);
+    if (list.length === 0 && lockedList.length === 0) {
       contentEl.appendChild(createEl('div', 'ag-cs-ps-empty', ui.psNoResults || 'No matching models'));
       return;
     }
@@ -7260,6 +7272,38 @@
       });
       listEl.appendChild(card);
     }
+
+    if (lockedList.length > 0) {
+      const commonDesc = lockedList[0]?.tagDescription && lockedList.every((f) => f.tagDescription === lockedList[0].tagDescription)
+        ? lockedList[0].tagDescription
+        : '';
+      listEl.appendChild(
+        createEl('div', 'ag-cs-ps-list-section-hdr', commonDesc || ui.psSubscriptionLocked || 'Unavailable on current plan')
+      );
+      for (const fam of lockedList) {
+        const card = createEl('div', 'ag-cs-ps-list-card is-locked');
+        card.setAttribute('data-ps-family', fam.id);
+        card.setAttribute('data-ps-locked', '1');
+        card.setAttribute('aria-disabled', 'true');
+
+        const top = createEl('div', 'ag-cs-ps-list-top');
+        const titleWrap = createEl('div', 'ag-cs-ps-list-title-wrap');
+        titleWrap.appendChild(createEl('span', 'ag-cs-ps-preview-title', fam.baseName));
+        if (fam.modelIdBase) {
+          titleWrap.appendChild(createEl('span', 'ag-cs-ps-preview-slug', fam.modelIdBase));
+        }
+        const lockLabel = fam.tagTitle || ui.psSubscriptionLocked || 'Unavailable on current plan';
+        titleWrap.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', lockLabel));
+        top.appendChild(titleWrap);
+        card.appendChild(top);
+
+        const desc = (!commonDesc && fam.tagDescription) || fam.spec?.desc || '';
+        if (desc) {
+          card.appendChild(createEl('p', 'ag-cs-ps-preview-desc', desc));
+        }
+        listEl.appendChild(card);
+      }
+    }
     contentEl.appendChild(listEl);
   }
 
@@ -7270,7 +7314,15 @@
     const lang = getLang();
     const ui = uiText(lang);
     const fiberProps = getModelFiberProps(openPsModelBtn);
-    const grouped = periodicCore.groupModelOptions(fiberProps?.modelOptions || [], fiberProps?.selectedModel || null);
+    const lockedOpts =
+      typeof periodicCore.collectPlanLockedOptions === 'function'
+        ? periodicCore.collectPlanLockedOptions(fiberProps)
+        : [];
+    const grouped = periodicCore.groupModelOptions(
+      fiberProps?.modelOptions || [],
+      fiberProps?.selectedModel || null,
+      lockedOpts
+    );
     const curEffortId = periodicCore.parseOptionEffort(fiberProps?.selectedModel?.label).effortId || 'high';
 
     const header = createEl('div', 'ag-cs-ps-header');
@@ -7440,7 +7492,15 @@
     drawer.appendChild(body);
     drawer._agCsRefreshContent = () => {
       const latestFp = getModelFiberProps(openPsModelBtn);
-      const latestGrouped = periodicCore.groupModelOptions(latestFp?.modelOptions || [], latestFp?.selectedModel || null);
+      const latestLocked =
+        typeof periodicCore.collectPlanLockedOptions === 'function'
+          ? periodicCore.collectPlanLockedOptions(latestFp)
+          : [];
+      const latestGrouped = periodicCore.groupModelOptions(
+        latestFp?.modelOptions || [],
+        latestFp?.selectedModel || null,
+        latestLocked
+      );
       const latestEff = periodicCore.parseOptionEffort(latestFp?.selectedModel?.label).effortId || 'high';
       renderPeriodicContentArea(contentArea, latestGrouped, latestFp, latestEff, uiText(getLang()));
     };

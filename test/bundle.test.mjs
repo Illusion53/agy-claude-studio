@@ -4843,6 +4843,27 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     memoizedProps: {
       selectedModel: options[0],
       modelOptions: options,
+      modelSorts: [
+        {
+          name: 'Recommended',
+          groups: [
+            {
+              groupName: '',
+              options: [
+                ...options,
+                {
+                  label: 'Gemini 4 Carbon (High)',
+                  value: 1427,
+                  disabled: true,
+                  tagTitle: 'AI Ultra',
+                  tagDescription: 'Available on AI Ultra',
+                  modelId: 'gemini-4-carbon-high',
+                },
+              ],
+            },
+          ],
+        },
+      ],
       setSelectedModel(opt) { selectedCalls.push(opt); },
     },
     return: null,
@@ -4908,6 +4929,19 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     const lockedBadge = drawer.querySelector('.ag-cs-ps-badge.is-locked');
     assert.ok(lockedBadge, 'subscription-locked badge rendered for Carbon');
     assert.ok(lockedBadge.textContent.includes('当前订阅暂不可用'));
+    assert.ok(lockedBadge.textContent.includes('AI Ultra'), 'v2.37.0 plan-locked tagTitle from modelSorts surfaced in preview badge');
+
+    // Switch to All list tab: v2.37.0 plan-locked Carbon appears under locked section and is strictly non-selectable
+    const allTab = drawer.querySelector('[data-ps-tab="all"]');
+    assert.ok(allTab, 'All models tab present');
+    allTab.dispatch('click');
+    const lockedCard = drawer.querySelector('[data-ps-locked="1"]');
+    assert.ok(lockedCard, 'Plan-locked model rendered with data-ps-locked="1" in list view');
+    assert.equal(lockedCard.getAttribute('aria-disabled'), 'true');
+    lockedCard.dispatch('click');
+    assert.equal(selectedCalls.length, 0, 'Clicking a plan-locked model card must never call setSelectedModel');
+    const periodicTab = drawer.querySelector('[data-ps-tab="periodic"]');
+    if (periodicTab) periodicTab.dispatch('click');
 
     const syncBtn = drawer.querySelector('.ag-cs-ps-sync-btn');
     assert.ok(syncBtn, 'AI Studio sync button present in header');

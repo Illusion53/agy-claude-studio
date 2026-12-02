@@ -1317,6 +1317,12 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card {
   overflow: visible !important;
 }
 
+/* Align v2.37.0 drag-over highlight (sidebar conversation mention & media drop) with Tier-1 rounded input box */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-testid="input-card-drag-highlight"] {
+  border-radius: 14px !important;
+  bottom: 34px !important;
+}
+
 /* Tier 1: Rounded input box (+ on left, voice/mic + send/cancel on right inside pill) */
 html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > div.relative.w-full {
   position: relative !important;
@@ -4298,6 +4304,22 @@ html[data-ag-cs-style] [contenteditable="true"][data-ag-cs-smooth-caret="1"] {
 .ag-cs-ps-list-card.is-selected {
   border-color: var(--ps-accent);
   background: color-mix(in srgb, var(--ps-accent) 6%, var(--ps-surface-container));
+}
+.ag-cs-ps-list-section-hdr {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ps-text-var);
+  padding: 6px 2px 0;
+  margin-top: 2px;
+  border-top: 1px solid var(--ps-outline-var);
+}
+.ag-cs-ps-list-card.is-locked {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+.ag-cs-ps-list-card.is-locked:hover {
+  border-color: var(--ps-outline-var);
+  background: var(--ps-surface-container);
 }
 .ag-cs-ps-list-top {
   display: flex;

@@ -801,8 +801,8 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     const cloudPack = {
       schemaVersion: 1,
       lang: 'zh-CN',
-      agyVersion: '2.36.0',
-      updatedAt: '2026-12-01',
+      agyVersion: '2.37.0',
+      updatedAt: '2026-12-03',
       cjkLatinSpacing: true,
       units: { s: '秒', m: '分钟', h: '小时', d: '天', day: '天', hour: '小时', joiner: '' },
       dict: {
@@ -817,8 +817,8 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     const packSha = crypto.createHash('sha256').update(packText, 'utf8').digest('hex');
     const mockManifest = {
       schemaVersion: 1,
-      agyVersion: '2.36.0',
-      updatedAt: '2026-12-01',
+      agyVersion: '2.37.0',
+      updatedAt: '2026-12-03',
       locales: { 'zh-CN': { file: 'zh-CN.json', sha256: packSha } },
     };
     const mockFetch = async (url) => {
@@ -838,7 +838,7 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     });
     assert.equal(syncRes.ok, true);
     assert.equal(syncRes.source, 'cloud');
-    assert.equal(syncRes.agyVersion, '2.36.0');
+    assert.equal(syncRes.agyVersion, '2.37.0');
     assert.equal(syncRes.dictCount, 2);
 
     const statusCloud = i18nSync.getLocalePackStatus('zh-CN', dataDir);
@@ -922,8 +922,8 @@ test('i18n-sync distinguishes active cloud override from remote manifest updates
       lang: 'zh-CN',
       label: '简体中文',
       bundled: true,
-      agyVersion: '2.36.0',
-      updatedAt: '2026-12-01',
+      agyVersion: '2.37.0',
+      updatedAt: '2026-12-03',
       cjkLatinSpacing: true,
       units: { sec: '秒' },
       dict: { Settings: '设置', Preview: '预览' },
@@ -935,8 +935,8 @@ test('i18n-sync distinguishes active cloud override from remote manifest updates
     const newPackSha = crypto.createHash('sha256').update(newPackText, 'utf8').digest('hex');
     const newerManifest = {
       schemaVersion: 1,
-      agyVersion: '2.36.0',
-      updatedAt: '2026-12-01',
+      agyVersion: '2.37.0',
+      updatedAt: '2026-12-03',
       locales: {
         ...bundledManifest.locales,
         'zh-CN': {
@@ -1195,5 +1195,50 @@ test('OPT_OUT short-circuits MutationObserver before enumerating addedNodes for 
     globalThis.MutationObserver = prevMO;
     if (prevLocales === undefined) delete globalThis.__agCsLocales;
     else globalThis.__agCsLocales = prevLocales;
+  }
+});
+
+test('AGY v2.37.0 sweep translates model upgrade prompt group, View Usage low-quota notices, and sidebar drag hints across locales', () => {
+  const { doc, body, makeEl, makeText, NodeFilter, MutationObserver } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+  try {
+    const lockedHeader = makeEl('div', { text: 'Not available on your plan' });
+    const upgradeCta = makeEl('span', { text: 'Upgrade for access' });
+    const planSubtitle = makeEl('span', { text: 'Higher limits on AI Ultra' });
+    const quotaLeft = makeEl('span');
+    quotaLeft.append(makeText('15'), makeText('% left'));
+    const limitLabel = makeEl('span', { text: '5h limit' });
+    const lowQuotaTip = makeEl('div', { text: 'Your quota for this model is running low.' });
+    const dropGroup = makeEl('span', { text: 'Drop to add to group' });
+    const holdSpan = makeEl('span');
+    holdSpan.append(makeText('Hold '), makeEl('kbd', { text: 'Shift' }), makeText(' to add to Agent'));
+
+    body.append(lockedHeader, upgradeCta, planSubtitle, quotaLeft, limitLabel, lowQuotaTip, dropGroup, holdSpan);
+
+    const tr = i18nCore.createDomTranslator((lang) => i18nLocales.resolveLocaleBundle(lang));
+    tr.setLanguage('zh-CN', doc);
+
+    assert.equal(lockedHeader.textContent, '当前套餐不可用');
+    assert.equal(upgradeCta.textContent, '升级以解锁使用');
+    assert.equal(planSubtitle.textContent, '升级 AI Ultra 享更高额度');
+    assert.equal(quotaLeft.textContent, '剩余 15%');
+    assert.equal(limitLabel.textContent, '5小时额度');
+    assert.equal(lowQuotaTip.textContent, '该模型的剩余配额即将耗尽。');
+    assert.equal(dropGroup.textContent, '拖放至此以加入分组');
+    assert.equal(holdSpan.textContent, '按住 Shift 添加到智能体');
+
+    // Revert back to English cleanly
+    tr.setLanguage('en', doc);
+    assert.equal(lockedHeader.textContent, 'Not available on your plan');
+    assert.equal(quotaLeft.textContent, '15% left');
+    assert.equal(holdSpan.textContent, 'Hold Shift to add to Agent');
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
   }
 });

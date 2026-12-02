@@ -227,8 +227,87 @@
     return ELEMENT_BY_NAME.get(m[1].toLowerCase()) || null;
   }
 
+  function isNonSelectableModelOption(opt) {
+    if (!opt || typeof opt !== 'object') return true;
+    if (opt.disabled === true) return true;
+    if (opt.isUpgrade === true || opt.upgradeOnly === true) return true;
+    if (opt.kind === 'upgrade' || opt.kind === 'upsell' || opt.kind === 'plan_locked') return true;
+    return false;
+  }
+
+  function isOrchestratorLikeOption(opt) {
+    if (!opt || typeof opt !== 'object') return false;
+    const label = String(opt.label || opt.modelId || '').trim();
+    const modelId = String(opt.modelId || '').trim();
+    return /\borchestrator\b/.test(`${label} ${modelId}`.toLowerCase());
+  }
+
+  function isPlanLockedOption(opt) {
+    if (!opt || typeof opt !== 'object') return false;
+    if (opt.disabled !== true) return false;
+    if (opt.isCustom) return false;
+    if (isOrchestratorLikeOption(opt)) return false;
+    return Boolean(String(opt.label || opt.modelId || '').trim());
+  }
+
+  function collectPlanLockedOptions(fiberProps) {
+    if (!fiberProps || typeof fiberProps !== 'object') return [];
+    const availableBases = new Set();
+    const availableOpts = Array.isArray(fiberProps.modelOptions) ? fiberProps.modelOptions : [];
+    for (const opt of availableOpts) {
+      if (!opt || isNonSelectableModelOption(opt)) continue;
+      const lbl = String(opt.label || opt.modelId || '').trim();
+      if (!lbl) continue;
+      const base = (parseOptionEffort(lbl).base || lbl).toLowerCase();
+      if (base) availableBases.add(base);
+    }
+
+    const candidates = [];
+    const pushList = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const item of arr) {
+        if (item && typeof item === 'object') candidates.push(item);
+      }
+    };
+
+    if (Array.isArray(fiberProps.groups)) {
+      for (const g of fiberProps.groups) pushList(g?.options);
+    }
+    if (Array.isArray(fiberProps.modelSorts)) {
+      for (const s of fiberProps.modelSorts) {
+        if (!Array.isArray(s?.groups)) continue;
+        for (const g of s.groups) pushList(g?.options);
+      }
+    }
+    pushList(fiberProps.userStatus?.cascadeModelConfigData?.clientModelConfigs);
+    pushList(fiberProps.modelOptions);
+
+    const seen = new Set();
+    const locked = [];
+    for (const opt of candidates) {
+      if (!isPlanLockedOption(opt)) continue;
+      const label = String(opt.label || opt.modelId || '').trim();
+      const modelId = String(opt.modelId || '').trim();
+      const parsed = parseOptionEffort(label);
+      const baseName = (parsed.base || label).trim();
+      if (!baseName || availableBases.has(baseName.toLowerCase())) continue;
+      const dedupeKey = `${modelId.toLowerCase()}|${label.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      locked.push({
+        label,
+        modelId,
+        value: opt.value,
+        disabled: true,
+        tagTitle: String(opt.tagTitle || '').trim(),
+        tagDescription: String(opt.tagDescription || '').trim(),
+      });
+    }
+    return locked;
+  }
+
   function parseOrchestratorOption(opt) {
-    if (!opt || opt.disabled) return null;
+    if (isNonSelectableModelOption(opt)) return null;
     const label = String(opt.label || opt.modelId || '').trim();
     const modelId = String(opt.modelId || '').trim();
     const combined = `${label} ${modelId}`.toLowerCase();
@@ -428,27 +507,38 @@
     return false;
   }
 
-  function groupModelOptions(modelOptions, selectedModel) {
+  function groupModelOptions(modelOptions, selectedModel, extraLockedOptions) {
     const opts = Array.isArray(modelOptions) ? modelOptions : [];
+    const extraLocked = Array.isArray(extraLockedOptions) ? extraLockedOptions : [];
     const familyMap = new Map();
     const families = [];
     const disabledBySymbol = Object.create(null);
+    const rawLockedCandidates = [];
+
+    const recordDisabled = (opt, baseName) => {
+      const disabledEl = matchGemini4Element(baseName);
+      if (disabledEl && !disabledBySymbol[disabledEl.symbol]) {
+        disabledBySymbol[disabledEl.symbol] = {
+          baseName,
+          tagTitle: String(opt.tagTitle || '').trim(),
+          tagDescription: String(opt.tagDescription || '').trim(),
+          modelId: String(opt.modelId || ''),
+        };
+      }
+      if (isPlanLockedOption(opt)) {
+        rawLockedCandidates.push({ opt, baseName });
+      }
+    };
 
     for (const opt of opts) {
-      if (!opt) continue;
+      if (!opt || typeof opt !== 'object') continue;
       const label = String(opt.label || opt.modelId || '').trim();
       if (!label) continue;
       const parsed = parseOptionEffort(label);
       const baseName = parsed.base || label;
-      if (opt.disabled) {
-        const disabledEl = matchGemini4Element(baseName);
-        if (disabledEl && !disabledBySymbol[disabledEl.symbol]) {
-          disabledBySymbol[disabledEl.symbol] = {
-            baseName,
-            tagTitle: String(opt.tagTitle || '').trim(),
-            tagDescription: String(opt.tagDescription || '').trim(),
-            modelId: String(opt.modelId || ''),
-          };
+      if (isNonSelectableModelOption(opt)) {
+        if (opt.disabled === true) {
+          recordDisabled(opt, baseName);
         }
         continue;
       }
@@ -493,6 +583,53 @@
         fam.isSelected = true;
         fam.selectedEffortId = variant.effortId;
         fam.selectedOption = opt;
+      }
+    }
+
+    for (const opt of extraLocked) {
+      if (!opt || typeof opt !== 'object') continue;
+      const label = String(opt.label || opt.modelId || '').trim();
+      if (!label) continue;
+      const parsed = parseOptionEffort(label);
+      const baseName = parsed.base || label;
+      if (familyMap.has(baseName.toLowerCase())) continue;
+      if (opt.disabled === true) {
+        recordDisabled(opt, baseName);
+      }
+    }
+
+    const lockedFamilyMap = new Map();
+    const lockedFamilies = [];
+    for (const { opt, baseName } of rawLockedCandidates) {
+      const key = baseName.toLowerCase();
+      if (familyMap.has(key)) continue;
+      let fam = lockedFamilyMap.get(key);
+      if (!fam) {
+        const elementEl = matchGemini4Element(baseName);
+        const elementSymbol = elementEl ? elementEl.symbol : '';
+        const spec = elementSymbol ? getSpec(elementSymbol) : null;
+        fam = {
+          id: slugFromBaseName(baseName) || key,
+          baseName,
+          category: classifyCategory(baseName, elementEl),
+          elementSymbol,
+          variants: [],
+          isSelected: false,
+          selectedEffortId: '',
+          selectedOption: null,
+          tagTitle: String(opt.tagTitle || '').trim(),
+          tagDescription: String(opt.tagDescription || '').trim(),
+          modelIdBase: spec?.slug || slugFromBaseName(baseName),
+          spec,
+          inAntigravity: true,
+          disabled: true,
+          isPlanLocked: true,
+        };
+        lockedFamilyMap.set(key, fam);
+        lockedFamilies.push(fam);
+      } else {
+        if (!fam.tagTitle && opt.tagTitle) fam.tagTitle = String(opt.tagTitle).trim();
+        if (!fam.tagDescription && opt.tagDescription) fam.tagDescription = String(opt.tagDescription).trim();
       }
     }
 
@@ -564,6 +701,7 @@
 
     return {
       families,
+      lockedFamilies,
       bySymbol,
       tiles,
       releasedCount,
@@ -572,21 +710,25 @@
   }
 
   function pickPreferredVariant(family, currentEffortId) {
-    if (!family || !Array.isArray(family.variants) || family.variants.length === 0) return null;
+    if (!family || family.disabled || family.isPlanLocked || !Array.isArray(family.variants) || family.variants.length === 0) {
+      return null;
+    }
+    const selectable = family.variants.filter((v) => v && !isNonSelectableModelOption(v.option));
+    if (selectable.length === 0) return null;
     if (family.selectedOption) {
-      const exact = family.variants.find((v) => isSameOption(v.option, family.selectedOption));
+      const exact = selectable.find((v) => isSameOption(v.option, family.selectedOption));
       if (exact) return exact;
     }
     const cur = String(currentEffortId || '').toLowerCase();
     if (cur) {
-      const hit = family.variants.find((v) => v.effortId === cur);
+      const hit = selectable.find((v) => v.effortId === cur);
       if (hit) return hit;
     }
-    const highHit = family.variants.find((v) => v.effortId === 'high');
+    const highHit = selectable.find((v) => v.effortId === 'high');
     if (highHit) return highHit;
-    const medHit = family.variants.find((v) => v.effortId === 'medium');
+    const medHit = selectable.find((v) => v.effortId === 'medium');
     if (medHit) return medHit;
-    return family.variants[0];
+    return selectable[0];
   }
 
   function filterModelFamilies(families, tabId, query) {
@@ -606,14 +748,16 @@
       }
 
       if (!q) return true;
+      const variants = Array.isArray(fam.variants) ? fam.variants : [];
       const haystack = [
         fam.baseName,
         fam.modelIdBase,
+        fam.tagTitle,
         fam.tagDescription,
         fam.spec?.title,
         fam.spec?.slug,
         fam.spec?.desc,
-        ...fam.variants.map((v) => `${v.label} ${v.modelId}`),
+        ...variants.map((v) => `${v.label} ${v.modelId}`),
       ]
         .filter(Boolean)
         .join(' ')
@@ -651,6 +795,9 @@
     getSpec,
     parseOptionEffort,
     matchGemini4Element,
+    isNonSelectableModelOption,
+    isPlanLockedOption,
+    collectPlanLockedOptions,
     parseOrchestratorOption,
     resolveOrchestratorState,
     resolveOrchestratorPlanner,

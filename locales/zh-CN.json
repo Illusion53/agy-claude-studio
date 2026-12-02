@@ -3,8 +3,8 @@
   "lang": "zh-CN",
   "label": "简体中文",
   "bundled": true,
-  "agyVersion": "2.36.0",
-  "updatedAt": "2026-12-01",
+  "agyVersion": "2.37.0",
+  "updatedAt": "2026-12-02",
   "cjkLatinSpacing": true,
   "units": {
     "singleMin": "分钟",
@@ -2120,7 +2120,34 @@
     "Plugin:": "插件：",
     "Unlock the power of agent swarms.": "释放智能体蜂群协作的强大能力。",
     "Error ID:": "错误 ID：",
-    "Individual quota reached. Please upgrade your subscription to increase your limits.": "个人配额已用尽，请升级订阅以提升额度上限。"
+    "Individual quota reached. Please upgrade your subscription to increase your limits.": "个人配额已用尽，请升级订阅以提升额度上限。",
+    "Not available on your plan": "当前套餐不可用",
+    "Upgrade for access": "升级以解锁使用",
+    "Upgrade to AI Ultra": "升级至 AI Ultra",
+    "Upgrade to AI Pro": "升级至 AI Pro",
+    "Higher limits on AI Pro": "升级 AI Pro 享更高额度",
+    "Higher limits on AI Ultra": "升级 AI Ultra 享更高额度",
+    "Start paid Pro for Argon & Neon": "开通付费 Pro 解锁 Argon 与 Neon",
+    "Upgrade for highest rate limits": "升级以获得最高速率上限",
+    "Starter Quota": "入门配额",
+    "Antigravity Starter Quota": "Antigravity 入门配额",
+    "View plans": "查看套餐",
+    "Your quota for this model is running low.": "该模型的剩余配额即将耗尽。",
+    "Daily limit": "每日额度",
+    "Weekly limit": "每周额度",
+    "Daily conversation limit reached": "已达到每日对话数量上限",
+    "Conversation limit reached": "已达到对话数量上限",
+    "Thinking effort": "思考强度",
+    "Controls how much time and quota the model spends reasoning before responding. Higher effort improves accuracy on hard problems, at the cost of slower responses and higher quota use.": "控制模型在回复前投入的推理时间与配额。更高强度可提升难题准确率，但会降低响应速度并消耗更多配额。",
+    "Applies to messages sent after this turn": "适用于本轮之后发送的消息",
+    "Default (Gemini Pro)": "默认（Gemini Pro）",
+    "Offloads routine steps to a faster executor. Same quality, fewer tokens used.": "将常规步骤分流给更快的执行模型，保持同等质量且消耗更少 Token。",
+    "Drop to add to group": "拖放至此以加入分组",
+    "Upload to Agent": "上传到智能体",
+    "No pinned conversations": "暂无置顶对话",
+    "Moved conversation up": "已上移对话",
+    "Moved conversation down": "已下移对话",
+    "Resolving link…": "正在解析链接…"
   },
   "rules": [
     [
@@ -2197,6 +2224,11 @@
       "^Select model, current: (.+?)\\. Applies to /btw and messages sent after this turn\\.?$",
       "",
       "选择模型，当前：$1（将应用于 /btw 及本轮之后发送的消息）"
+    ],
+    [
+      "^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$",
+      "",
+      "选择模型，当前：$1（将应用于本轮之后发送的消息）"
     ],
     [
       "^Select model, current: (.+)$",
@@ -2817,6 +2849,16 @@
       "^Individual quota reached\\. Please upgrade your subscription to increase your limits\\. Resets in (.+)\\.$",
       "",
       "个人配额已用尽，请升级订阅以提升额度上限。将于 $D1后重置。"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+left$",
+      "",
+      "剩余 $1%"
+    ],
+    [
+      "^(\\d+[smhd])\\s+limit$",
+      "",
+      "$D1额度"
     ]
   ],
   "timeRules": [
@@ -2892,6 +2934,20 @@
       "Open this pane from a conversation to see its swarm. Swarms started there appear here automatically; start one with /swarm.",
       {
         "Open this pane from a conversation to see its swarm. Swarms started there appear here automatically; start one with": "从对话中打开此面板即可查看对应的蜂群。对话中启动的蜂群会自动显示在这里；输入命令启动："
+      }
+    ],
+    [
+      "Hold Shift to add to Agent",
+      {
+        "Hold": "按住",
+        "to add to Agent": "添加到智能体"
+      }
+    ],
+    [
+      "Hold Shift to upload",
+      {
+        "Hold": "按住",
+        "to upload": "上传"
       }
     ]
   ]
