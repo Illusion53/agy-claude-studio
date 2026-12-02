@@ -3,8 +3,8 @@
   "lang": "ja",
   "label": "日本語",
   "bundled": false,
-  "agyVersion": "2.36.0",
-  "updatedAt": "2026-12-01",
+  "agyVersion": "2.37.0",
+  "updatedAt": "2026-12-02",
   "cjkLatinSpacing": false,
   "units": {
     "singleMin": "分",
@@ -2120,7 +2120,34 @@
     "Plugin:": "プラグイン：",
     "Unlock the power of agent swarms.": "エージェントスウォームの力を解き放ちます。",
     "Error ID:": "エラー ID：",
-    "Individual quota reached. Please upgrade your subscription to increase your limits.": "個人クォータの上限に達しました。上限を引き上げるにはサブスクリプションをアップグレードしてください。"
+    "Individual quota reached. Please upgrade your subscription to increase your limits.": "個人クォータの上限に達しました。上限を引き上げるにはサブスクリプションをアップグレードしてください。",
+    "Not available on your plan": "現在のプランでは利用できません",
+    "Upgrade for access": "アップグレードして利用",
+    "Upgrade to AI Ultra": "AI Ultra にアップグレード",
+    "Upgrade to AI Pro": "AI Pro にアップグレード",
+    "Higher limits on AI Pro": "AI Pro でより高い上限を利用",
+    "Higher limits on AI Ultra": "AI Ultra でより高い上限を利用",
+    "Start paid Pro for Argon & Neon": "有料 Pro を開始して Argon & Neon を利用",
+    "Upgrade for highest rate limits": "アップグレードして最高レート上限を利用",
+    "Starter Quota": "スタータークォータ",
+    "Antigravity Starter Quota": "Antigravity スタータークォータ",
+    "View plans": "プランを見る",
+    "Your quota for this model is running low.": "このモデルの残りのクォータが少なくなっています。",
+    "Daily limit": "日次上限",
+    "Weekly limit": "週間上限",
+    "Daily conversation limit reached": "1日の会話数上限に達しました",
+    "Conversation limit reached": "会話数の上限に達しました",
+    "Thinking effort": "思考の深さ",
+    "Controls how much time and quota the model spends reasoning before responding. Higher effort improves accuracy on hard problems, at the cost of slower responses and higher quota use.": "モデルが応答前に推論へ割く時間とクォータを調整します。強度を上げると難問の精度が向上しますが、応答が遅くなりクォータ消費も増えます。",
+    "Applies to messages sent after this turn": "このターン以降に送信されるメッセージに適用",
+    "Default (Gemini Pro)": "デフォルト（Gemini Pro）",
+    "Offloads routine steps to a faster executor. Same quality, fewer tokens used.": "定型ステップを高速な実行モデルへ振り分け、品質を保ちつつトークン消費を抑えます。",
+    "Drop to add to group": "ドロップしてグループに追加",
+    "Upload to Agent": "エージェントへアップロード",
+    "No pinned conversations": "ピン留めされた会話はありません",
+    "Moved conversation up": "会話を上に移動しました",
+    "Moved conversation down": "会話を下に移動しました",
+    "Resolving link…": "リンクを解決中…"
   },
   "rules": [
     [
@@ -2197,6 +2224,11 @@
       "^Select model, current: (.+?)\\. Applies to /btw and messages sent after this turn\\.?$",
       "",
       "モデルを選択（現在: $1 · /btw およびこのターン以降のメッセージに適用）"
+    ],
+    [
+      "^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$",
+      "",
+      "モデルを選択（現在: $1 · このターン以降のメッセージに適用）"
     ],
     [
       "^Select model, current: (.+)$",
@@ -2817,6 +2849,16 @@
       "^Individual quota reached\\. Please upgrade your subscription to increase your limits\\. Resets in (.+)\\.$",
       "",
       "個人クォータの上限に達しました。上限を引き上げるにはサブスクリプションをアップグレードしてください。$D1後にリセットされます。"
+    ],
+    [
+      "^(\\d+(?:\\.\\d+)?)%\\s+left$",
+      "",
+      "残り $1%"
+    ],
+    [
+      "^(\\d+[smhd])\\s+limit$",
+      "",
+      "$D1上限"
     ]
   ],
   "timeRules": [
@@ -2892,6 +2934,20 @@
       "Open this pane from a conversation to see its swarm. Swarms started there appear here automatically; start one with /swarm.",
       {
         "Open this pane from a conversation to see its swarm. Swarms started there appear here automatically; start one with": "会話からこのペインを開くとスウォームを確認できます。開始されたスウォームは自動的に表示されます。開始するには："
+      }
+    ],
+    [
+      "Hold Shift to add to Agent",
+      {
+        "Hold": "",
+        "to add to Agent": "を押しながらエージェントに追加"
+      }
+    ],
+    [
+      "Hold Shift to upload",
+      {
+        "Hold": "",
+        "to upload": "を押しながらアップロード"
       }
     ]
   ]

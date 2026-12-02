@@ -2818,6 +2818,64 @@
       '個人配額用晒，請升級訂閱提高額度上限。',
       '個人クォータの上限に達しました。上限を引き上げるにはサブスクリプションをアップグレードしてください。',
     ],
+    // ── AGY 2.37.0 Sweep (Model Upgrade Prompts, Low-Quota Usage & Drag Mention) ──
+    ['Not available on your plan', '当前套餐不可用', '目前方案無法使用', '而家個方案用唔到', '現在のプランでは利用できません'],
+    ['Upgrade for access', '升级以解锁使用', '升級以解鎖使用', '升級解鎖使用', 'アップグレードして利用'],
+    ['Upgrade to AI Ultra', '升级至 AI Ultra', '升級至 AI Ultra', '升級做 AI Ultra', 'AI Ultra にアップグレード'],
+    ['Upgrade to AI Pro', '升级至 AI Pro', '升級至 AI Pro', '升級做 AI Pro', 'AI Pro にアップグレード'],
+    ['Higher limits on AI Pro', '升级 AI Pro 享更高额度', '升級 AI Pro 享更高額度', '升級 AI Pro 有更高額度', 'AI Pro でより高い上限を利用'],
+    ['Higher limits on AI Ultra', '升级 AI Ultra 享更高额度', '升級 AI Ultra 享更高額度', '升級 AI Ultra 有更高額度', 'AI Ultra でより高い上限を利用'],
+    [
+      'Start paid Pro for Argon & Neon',
+      '开通付费 Pro 解锁 Argon 与 Neon',
+      '開通付費 Pro 解鎖 Argon 與 Neon',
+      '開通付費 Pro 解鎖 Argon 同 Neon',
+      '有料 Pro を開始して Argon & Neon を利用',
+    ],
+    ['Upgrade for highest rate limits', '升级以获得最高速率上限', '升級以獲得最高速率上限', '升級攞最高速率上限', 'アップグレードして最高レート上限を利用'],
+    ['Starter Quota', '入门配额', '入門配額', '入門配額', 'スタータークォータ'],
+    ['Antigravity Starter Quota', 'Antigravity 入门配额', 'Antigravity 入門配額', 'Antigravity 入門配額', 'Antigravity スタータークォータ'],
+    ['View plans', '查看套餐', '檢視方案', '睇下方案', 'プランを見る'],
+    [
+      'Your quota for this model is running low.',
+      '该模型的剩余配额即将耗尽。',
+      '此模型的剩餘配額即將耗盡。',
+      '呢個模型嘅剩餘配額就快用晒。',
+      'このモデルの残りのクォータが少なくなっています。',
+    ],
+    ['Daily limit', '每日额度', '每日額度', '每日額度', '日次上限'],
+    ['Weekly limit', '每周额度', '每週額度', '每週額度', '週間上限'],
+    ['Daily conversation limit reached', '已达到每日对话数量上限', '已達到每日對話數量上限', '已經到咗每日對話上限', '1日の会話数上限に達しました'],
+    ['Conversation limit reached', '已达到对话数量上限', '已達到對話數量上限', '已經到咗對話上限', '会話数の上限に達しました'],
+    ['Thinking effort', '思考强度', '思考強度', '思考強度', '思考の深さ'],
+    [
+      'Controls how much time and quota the model spends reasoning before responding. Higher effort improves accuracy on hard problems, at the cost of slower responses and higher quota use.',
+      '控制模型在回复前投入的推理时间与配额。更高强度可提升难题准确率，但会降低响应速度并消耗更多配额。',
+      '控制模型在回覆前投入的推理時間與配額。較高強度可提升難題準確率，但會降低回應速度並消耗更多配額。',
+      '控制模型回覆前用幾多時間同配額嚟推理。強度越高解難題越準，但回覆會慢啲同用多啲配額。',
+      'モデルが応答前に推論へ割く時間とクォータを調整します。強度を上げると難問の精度が向上しますが、応答が遅くなりクォータ消費も増えます。',
+    ],
+    [
+      'Applies to messages sent after this turn',
+      '适用于本轮之后发送的消息',
+      '適用於本輪之後傳送的訊息',
+      '適用於呢輪之後發送嘅訊息',
+      'このターン以降に送信されるメッセージに適用',
+    ],
+    ['Default (Gemini Pro)', '默认（Gemini Pro）', '預設（Gemini Pro）', '預設（Gemini Pro）', 'デフォルト（Gemini Pro）'],
+    [
+      'Offloads routine steps to a faster executor. Same quality, fewer tokens used.',
+      '将常规步骤分流给更快的执行模型，保持同等质量且消耗更少 Token。',
+      '將常規步驟分流給更快的執行模型，保持同等品質且消耗更少 Token。',
+      '將常規步驟分派俾更快嘅執行模型，質素一樣但用少啲 Token。',
+      '定型ステップを高速な実行モデルへ振り分け、品質を保ちつつトークン消費を抑えます。',
+    ],
+    ['Drop to add to group', '拖放至此以加入分组', '拖放至此以加入群組', '拖落嚟加入群組', 'ドロップしてグループに追加'],
+    ['Upload to Agent', '上传到智能体', '上傳至代理', '上載到代理', 'エージェントへアップロード'],
+    ['No pinned conversations', '暂无置顶对话', '尚無釘選對話', '暫時冇置頂對話', 'ピン留めされた会話はありません'],
+    ['Moved conversation up', '已上移对话', '已上移對話', '已將對話搬上一格', '会話を上に移動しました'],
+    ['Moved conversation down', '已下移对话', '已下移對話', '已將對話搬下一格', '会話を下に移動しました'],
+    ['Resolving link…', '正在解析链接…', '正在解析連結…', '解析緊連結…', 'リンクを解決中…'],
   );
 
   // ── Part 4: Sentences, Duration Units, Dynamic Rules & Bundle Resolver ─
@@ -2886,6 +2944,26 @@
         },
       ],
     ],
+    [
+      'Hold Shift to add to Agent',
+      [
+        { Hold: '按住', 'to add to Agent': '添加到智能体' },
+        { Hold: '按住', 'to add to Agent': '加入至代理' },
+        { Hold: '撳住', 'to add to Agent': '加到代理' },
+        null,
+        { Hold: '', 'to add to Agent': 'を押しながらエージェントに追加' },
+      ],
+    ],
+    [
+      'Hold Shift to upload',
+      [
+        { Hold: '按住', 'to upload': '上传' },
+        { Hold: '按住', 'to upload': '上傳' },
+        { Hold: '撳住', 'to upload': '上載' },
+        null,
+        { Hold: '', 'to upload': 'を押しながらアップロード' },
+      ],
+    ],
   ];
 
   const UNITS_TABLE = {
@@ -2952,6 +3030,7 @@
     ['^Load older messages, showing (\\d+) of (\\d+)$', '', '加载更早消息（当前 $1 / $2）', '載入較早訊息（目前 $1 / $2）', '載入舊啲訊息（顯示 $1 / $2）', '以前のメッセージを読み込む（$1 / $2 件）'],
     ['^No more older messages, showing (\\d+) of (\\d+)$', '', '没有更早的消息了（当前 $1 / $2）', '沒有更早的訊息了（目前 $1 / $2）', '冇再舊啲嘅訊息喇（顯示 $1 / $2）', 'これ以上古いメッセージはありません（$1 / $2 件）'],
     ['^Select model, current: (.+?)\\. Applies to /btw and messages sent after this turn\\.?$', '', '选择模型，当前：$1（将应用于 /btw 及本轮之后发送的消息）', '選取模型，目前：$1（將套用於 /btw 及本輪之後傳送的訊息）', '揀模型，而家：$1（會套用到 /btw 同呢輪之後嘅訊息）', 'モデルを選択（現在: $1 · /btw およびこのターン以降のメッセージに適用）'],
+    ['^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$', '', '选择模型，当前：$1（将应用于本轮之后发送的消息）', '選取模型，目前：$1（將套用於本輪之後傳送的訊息）', '揀模型，而家：$1（會套用到呢輪之後嘅訊息）', 'モデルを選択（現在: $1 · このターン以降のメッセージに適用）'],
     ['^Select model, current: (.+)$', '', '选择模型，当前：$1', '選取模型，目前：$1', '揀模型，而家：$1', 'モデルを選択（現在: $1）'],
     ['^Model: (.+), Model cannot be changed while the agent is running$', '', '模型：$1，智能体运行中无法更改模型', '模型：$1，代理執行中無法變更模型', '模型：$1，代理行緊嗰陣唔可以改模型', 'モデル: $1（エージェント実行中はモデルを変更できません）'],
     ['^Agent permissions preset selector, current: (.+)$', '', '智能体权限预设，当前：$1', '代理權限預設集，目前：$1', '代理權限預設，而家：$1', 'エージェント権限プリセット（現在: $1）'],
@@ -3085,6 +3164,9 @@
       '個人配額用晒，請升級訂閱提高額度上限。$D1後會重設。',
       '個人クォータの上限に達しました。上限を引き上げるにはサブスクリプションをアップグレードしてください。$D1後にリセットされます。',
     ],
+    // ── AGY 2.37.0 Dynamic Rules (Model Usage & Quota Limits) ──
+    ['^(\\d+(?:\\.\\d+)?)%\\s+left$', '', '剩余 $1%', '剩餘 $1%', '剩餘 $1%', '残り $1%'],
+    ['^(\\d+[smhd])\\s+limit$', '', '$D1额度', '$D1額度', '$D1額度', '$D1上限'],
   ];
 
   // Relative timestamp rows in sidebar conversation lists: [pattern, flags, zh-CN, zh-TW, yue, ja]
@@ -3100,8 +3182,8 @@
     ['^just now$', 'i', '刚刚', '剛剛', '啱啱', 'たった今'],
   ];
 
-  const LOCALE_PACK_VERSION = '2.36.0';
-  const LOCALE_PACK_UPDATED_AT = '2026-11-28';
+  const LOCALE_PACK_VERSION = '2.37.0';
+  const LOCALE_PACK_UPDATED_AT = '2026-12-02';
   const BUNDLE_CACHE = {};
   const BUNDLE_COLS = {
     'zh-CN': { dict: 1, rule: 2, sent: 0 },

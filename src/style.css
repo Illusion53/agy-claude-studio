@@ -1307,14 +1307,22 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] #antigravity\.agentSidePanelInp
 
 /* Surface composer card becomes transparent wrapper separating input box & bottom row */
 html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card {
+  --ag-cs-composer-gap: 6px;
+  --ag-cs-composer-footer-h: 28px;
   position: relative !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
-  gap: 6px !important;
+  gap: var(--ag-cs-composer-gap) !important;
   border-radius: 0 !important;
   overflow: visible !important;
+}
+
+/* Align v2.37.0 drag-over highlight (sidebar conversation mention & media drop) with Tier-1 rounded input box */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-testid="input-card-drag-highlight"] {
+  border-radius: 14px !important;
+  bottom: calc(var(--ag-cs-composer-footer-h, 28px) + var(--ag-cs-composer-gap, 6px)) !important;
 }
 
 /* Tier 1: Rounded input box (+ on left, voice/mic + send/cancel on right inside pill) */
@@ -1427,8 +1435,8 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card [data-te
    precisely to the top edge of the footer (6px below Tier 1), immune to top/bottom HUD bars. */
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer {
   position: relative !important;
-  height: 28px !important;
-  min-height: 28px !important;
+  height: var(--ag-cs-composer-footer-h, 28px) !important;
+  min-height: var(--ag-cs-composer-footer-h, 28px) !important;
   padding: 0 2px !important;
   gap: 4px !important;
   background: transparent !important;
@@ -4333,6 +4341,22 @@ html[data-ag-cs-style] [contenteditable="true"][data-ag-cs-smooth-caret="1"] {
 .ag-cs-ps-list-card.is-selected {
   border-color: var(--ps-accent);
   background: color-mix(in srgb, var(--ps-accent) 6%, var(--ps-surface-container));
+}
+.ag-cs-ps-list-section-hdr {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ps-text-var);
+  padding: 6px 2px 0;
+  margin-top: 2px;
+  border-top: 1px solid var(--ps-outline-var);
+}
+.ag-cs-ps-list-card.is-locked {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+.ag-cs-ps-list-card.is-locked:hover {
+  border-color: var(--ps-outline-var);
+  background: var(--ps-surface-container);
 }
 .ag-cs-ps-list-top {
   display: flex;

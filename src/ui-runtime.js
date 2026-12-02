@@ -7154,10 +7154,58 @@
     return el;
   }
 
+  function resolvePeriodicLiveState(modelBtn = openPsModelBtn) {
+    const fiberProps = getModelFiberProps(modelBtn);
+    const lockedOpts =
+      typeof periodicCore?.collectPlanLockedOptions === 'function'
+        ? periodicCore.collectPlanLockedOptions(fiberProps)
+        : [];
+    const grouped = periodicCore.groupModelOptions(
+      fiberProps?.modelOptions || [],
+      fiberProps?.selectedModel || null,
+      lockedOpts
+    );
+    const curEffortId = periodicCore.parseOptionEffort(fiberProps?.selectedModel?.label).effortId || 'high';
+    return {
+      fiberProps,
+      grouped,
+      curEffortId,
+      ui: uiText(getLang()),
+    };
+  }
+
   function commitPeriodicModelOption(fiberProps, option) {
-    if (!option || !fiberProps || typeof fiberProps.setSelectedModel !== 'function') return;
+    const liveFp = (openPsModelBtn ? getModelFiberProps(openPsModelBtn) : null) || fiberProps;
+    const isNonSel = (opt) =>
+      typeof periodicCore?.isNonSelectableModelOption === 'function'
+        ? periodicCore.isNonSelectableModelOption(opt)
+        : !opt || opt.disabled === true;
+    if (!option || !liveFp || typeof liveFp.setSelectedModel !== 'function') return;
+    if (isNonSel(option)) {
+      openPsDrawer?._agCsRefreshContent?.();
+      return;
+    }
+    let commitOpt = option;
+    if (Array.isArray(liveFp.modelOptions)) {
+      const liveMatch =
+        typeof periodicCore?.findLiveSelectableOption === 'function'
+          ? periodicCore.findLiveSelectableOption(liveFp.modelOptions, option)
+          : liveFp.modelOptions.find(
+              (o) =>
+                o &&
+                !isNonSel(o) &&
+                ((o.modelId && option.modelId && o.modelId === option.modelId) ||
+                  (o.value !== undefined && o.value !== 0 && o.value === option.value) ||
+                  (o.label && option.label && o.label === option.label))
+            ) || null;
+      if (!liveMatch) {
+        openPsDrawer?._agCsRefreshContent?.();
+        return;
+      }
+      commitOpt = liveMatch;
+    }
     try {
-      fiberProps.setSelectedModel(option);
+      liveFp.setSelectedModel(commitOpt);
     } catch {}
     closePeriodicSelector();
     if (typeof requestAnimationFrame === 'function') {
@@ -7304,7 +7352,9 @@
       head.appendChild(createEl('span', 'ag-cs-ps-badge is-new', 'New'));
     }
     if (tile.isSubscriptionLocked) {
-      head.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', ui.psSubscriptionLocked || 'Unavailable on current plan'));
+      const lockBase = ui.psSubscriptionLocked || 'Unavailable on current plan';
+      const lockTag = tile.disabledInfo?.tagTitle ? `${lockBase} · ${tile.disabledInfo.tagTitle}` : lockBase;
+      head.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', lockTag));
     } else if (tile.isPreviewOnly) {
       head.appendChild(createEl('span', 'ag-cs-ps-badge is-preview', ui.psPreviewOnly || 'Not available on current account'));
     }
@@ -7572,7 +7622,8 @@
 
     const effectiveTab = psTab === 'periodic' ? 'all' : psTab;
     const list = periodicCore.filterModelFamilies(grouped.families, effectiveTab, psQuery);
-    if (list.length === 0) {
+    const lockedList = periodicCore.filterModelFamilies(grouped.lockedFamilies || [], effectiveTab, psQuery);
+    if (list.length === 0 && lockedList.length === 0) {
       contentEl.appendChild(createEl('div', 'ag-cs-ps-empty', ui.psNoResults || 'No matching models'));
       return;
     }
@@ -7631,6 +7682,38 @@
       });
       listEl.appendChild(card);
     }
+
+    if (lockedList.length > 0) {
+      const commonDesc = lockedList[0]?.tagDescription && lockedList.every((f) => f.tagDescription === lockedList[0].tagDescription)
+        ? lockedList[0].tagDescription
+        : '';
+      listEl.appendChild(
+        createEl('div', 'ag-cs-ps-list-section-hdr', commonDesc || ui.psSubscriptionLocked || 'Unavailable on current plan')
+      );
+      for (const fam of lockedList) {
+        const card = createEl('div', 'ag-cs-ps-list-card is-locked');
+        card.setAttribute('data-ps-family', fam.id);
+        card.setAttribute('data-ps-locked', '1');
+        card.setAttribute('aria-disabled', 'true');
+
+        const top = createEl('div', 'ag-cs-ps-list-top');
+        const titleWrap = createEl('div', 'ag-cs-ps-list-title-wrap');
+        titleWrap.appendChild(createEl('span', 'ag-cs-ps-preview-title', fam.baseName));
+        if (fam.modelIdBase) {
+          titleWrap.appendChild(createEl('span', 'ag-cs-ps-preview-slug', fam.modelIdBase));
+        }
+        const lockLabel = fam.tagTitle || ui.psSubscriptionLocked || 'Unavailable on current plan';
+        titleWrap.appendChild(createEl('span', 'ag-cs-ps-badge is-locked', lockLabel));
+        top.appendChild(titleWrap);
+        card.appendChild(top);
+
+        const desc = (!commonDesc && fam.tagDescription) || fam.spec?.desc || '';
+        if (desc) {
+          card.appendChild(createEl('p', 'ag-cs-ps-preview-desc', desc));
+        }
+        listEl.appendChild(card);
+      }
+    }
     contentEl.appendChild(listEl);
   }
 
@@ -7638,11 +7721,8 @@
     if (!drawer || !periodicCore) return;
     drawer.textContent = '';
 
-    const lang = getLang();
-    const ui = uiText(lang);
-    const fiberProps = getModelFiberProps(openPsModelBtn);
-    const grouped = periodicCore.groupModelOptions(fiberProps?.modelOptions || [], fiberProps?.selectedModel || null);
-    const curEffortId = periodicCore.parseOptionEffort(fiberProps?.selectedModel?.label).effortId || 'high';
+    const initialLive = resolvePeriodicLiveState(openPsModelBtn);
+    const { grouped, ui } = initialLive;
 
     const header = createEl('div', 'ag-cs-ps-header');
     header.appendChild(createEl('span', 'ag-cs-ps-title', ui.psTitle || 'Model selection'));
@@ -7744,7 +7824,9 @@
     const tabsRow = createEl('div', 'ag-cs-ps-tabs');
     const contentArea = createEl('div', 'ag-cs-ps-content');
 
-    const hasCat = (cat) => grouped.families.some((f) => f.category === cat);
+    const hasCat = (cat) =>
+      grouped.families.some((f) => f.category === cat) ||
+      (grouped.lockedFamilies || []).some((f) => f.category === cat);
     const tabSpecs = [
       { id: 'periodic', label: '4', isFour: true },
       { id: 'all', label: ui.psTabAll || 'All' },
@@ -7763,6 +7845,10 @@
         else el.classList.remove('is-active');
         el.setAttribute('aria-selected', active ? 'true' : 'false');
       }
+    };
+    const renderLiveContent = (liveOverride = null) => {
+      const live = liveOverride || resolvePeriodicLiveState(openPsModelBtn);
+      renderPeriodicContentArea(contentArea, live.grouped, live.fiberProps, live.curEffortId, live.ui);
     };
 
     for (const spec of tabSpecs) {
@@ -7783,7 +7869,7 @@
           clearBtn.style.display = 'none';
         }
         syncTabsActive();
-        renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+        renderLiveContent();
       });
       tabButtons.push({ id: spec.id, el: tb });
       tabsRow.appendChild(tb);
@@ -7793,27 +7879,24 @@
       psQuery = searchInput.value || '';
       clearBtn.style.display = psQuery ? '' : 'none';
       syncTabsActive();
-      renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+      renderLiveContent();
     });
     clearBtn.addEventListener('click', () => {
       psQuery = '';
       searchInput.value = '';
       clearBtn.style.display = 'none';
       syncTabsActive();
-      renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+      renderLiveContent();
       if (typeof searchInput.focus === 'function') searchInput.focus();
     });
 
     syncTabsActive();
     body.appendChild(tabsRow);
-    renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+    renderLiveContent(initialLive);
     body.appendChild(contentArea);
     drawer.appendChild(body);
     drawer._agCsRefreshContent = () => {
-      const latestFp = getModelFiberProps(openPsModelBtn);
-      const latestGrouped = periodicCore.groupModelOptions(latestFp?.modelOptions || [], latestFp?.selectedModel || null);
-      const latestEff = periodicCore.parseOptionEffort(latestFp?.selectedModel?.label).effortId || 'high';
-      renderPeriodicContentArea(contentArea, latestGrouped, latestFp, latestEff, uiText(getLang()));
+      renderLiveContent();
     };
   }
 

@@ -4875,6 +4875,27 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     memoizedProps: {
       selectedModel: options[0],
       modelOptions: options,
+      modelSorts: [
+        {
+          name: 'Recommended',
+          groups: [
+            {
+              groupName: '',
+              options: [
+                ...options,
+                {
+                  label: 'Gemini 4 Carbon (High)',
+                  value: 1427,
+                  disabled: true,
+                  tagTitle: 'AI Ultra',
+                  tagDescription: 'Available on AI Ultra',
+                  modelId: 'gemini-4-carbon-high',
+                },
+              ],
+            },
+          ],
+        },
+      ],
       setSelectedModel(opt) { selectedCalls.push(opt); },
     },
     return: null,
@@ -4940,6 +4961,19 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     const lockedBadge = drawer.querySelector('.ag-cs-ps-badge.is-locked');
     assert.ok(lockedBadge, 'subscription-locked badge rendered for Carbon');
     assert.ok(lockedBadge.textContent.includes('当前订阅暂不可用'));
+    assert.ok(lockedBadge.textContent.includes('AI Ultra'), 'v2.37.0 plan-locked tagTitle from modelSorts surfaced in preview badge');
+
+    // Switch to All list tab: v2.37.0 plan-locked Carbon appears under locked section and is strictly non-selectable
+    const allTab = drawer.querySelector('[data-ps-tab="all"]');
+    assert.ok(allTab, 'All models tab present');
+    allTab.dispatch('click');
+    const lockedCard = drawer.querySelector('[data-ps-locked="1"]');
+    assert.ok(lockedCard, 'Plan-locked model rendered with data-ps-locked="1" in list view');
+    assert.equal(lockedCard.getAttribute('aria-disabled'), 'true');
+    lockedCard.dispatch('click');
+    assert.equal(selectedCalls.length, 0, 'Clicking a plan-locked model card must never call setSelectedModel');
+    const periodicTab = drawer.querySelector('[data-ps-tab="periodic"]');
+    if (periodicTab) periodicTab.dispatch('click');
 
     const syncBtn = drawer.querySelector('.ag-cs-ps-sync-btn');
     assert.ok(syncBtn, 'AI Studio sync button present in header');
@@ -4978,6 +5012,84 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     neonTile2.dispatch('click');
     assert.equal(selectedCalls.length, 2);
     assert.equal(selectedCalls[1].modelId, 'gemini-4-neon-high');
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
+
+    // P1 regression: mid-session model lock/removal must not resurrect stale card on tab switch/search or commit stale option
+    const findSelectableFamilyCard = (rootEl, familyId) =>
+      rootEl.querySelectorAll(`[data-ps-family="${familyId}"]`).find((el) => el.getAttribute('data-ps-locked') !== '1') || null;
+    const findLockedFamilyCard = (rootEl, familyId) =>
+      rootEl.querySelectorAll(`[data-ps-family="${familyId}"]`).find((el) => el.getAttribute('data-ps-locked') === '1') || null;
+
+    trigger.dispatch('click');
+    const drawer4 = body.querySelector('.ag-cs-ps-drawer');
+    const allTab4 = drawer4.querySelector('[data-ps-tab="all"]');
+    allTab4.dispatch('click');
+    const staleOpusCard = findSelectableFamilyCard(drawer4, 'claude-opus-5-5');
+    assert.ok(staleOpusCard, 'Claude Opus 5.5 starts selectable before host locks it');
+
+    // Host updates Fiber props mid-session: removes Claude Opus 5.5 from modelOptions & marks it locked in modelSorts,
+    // and replaces Gemini 4 Argon with a fresh live object instance.
+    const liveArgonFresh = { label: 'Gemini 4 Argon (High)', value: 1417, disabled: false, modelId: 'gemini-4-argon-high', _liveMarker: 'fresh' };
+    const updatedEnabled = [options[0], options[1], options[2], liveArgonFresh];
+    const newlyLockedOpus = {
+      label: 'Claude Opus 5.5 (High)',
+      value: 1402,
+      disabled: true,
+      tagTitle: 'AI Ultra',
+      tagDescription: 'Available on AI Ultra',
+      modelId: 'claude-opus-5-5-high',
+    };
+    modelBtn.__reactFiber$test.memoizedProps = {
+      ...modelBtn.__reactFiber$test.memoizedProps,
+      modelOptions: updatedEnabled,
+      modelSorts: [
+        {
+          name: 'Recommended',
+          groups: [{ groupName: '', options: [...updatedEnabled, newlyLockedOpus] }],
+        },
+      ],
+    };
+
+    // Clicking the already-rendered stale Opus card must refuse to commit and refresh drawer content immediately
+    staleOpusCard.dispatch('click');
+    assert.equal(selectedCalls.length, 2, 'Clicking stale option after mid-session lock must not call setSelectedModel');
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true, 'Drawer stays open after rejecting stale option');
+    assert.ok(
+      findLockedFamilyCard(drawer4, 'claude-opus-5-5'),
+      'Drawer refreshed to show Claude Opus 5.5 as plan-locked'
+    );
+
+    // Switching tabs & typing search must read live Fiber props and never resurrect stale selectable Opus card
+    const claudeTab4 = drawer4.querySelector('[data-ps-tab="claude"]');
+    if (claudeTab4) claudeTab4.dispatch('click');
+    assert.equal(
+      findSelectableFamilyCard(drawer4, 'claude-opus-5-5'),
+      null,
+      'Tab switch must never resurrect stale selectable Claude Opus 5.5 card'
+    );
+    const searchInput4 = drawer4.querySelector('.ag-cs-ps-search');
+    assert.ok(searchInput4, 'Search input present');
+    searchInput4.value = 'opus';
+    searchInput4.dispatch('input');
+    assert.equal(
+      findSelectableFamilyCard(drawer4, 'claude-opus-5-5'),
+      null,
+      'Search input must never resurrect stale selectable Claude Opus 5.5 card'
+    );
+    assert.ok(
+      findLockedFamilyCard(drawer4, 'claude-opus-5-5'),
+      'Search shows live locked Claude Opus 5.5 card'
+    );
+
+    // Selecting live Argon passes the fresh live option object instance to setSelectedModel
+    allTab4.dispatch('click');
+    searchInput4.value = 'argon';
+    searchInput4.dispatch('input');
+    const argonCard = findSelectableFamilyCard(drawer4, 'gemini-4-argon');
+    assert.ok(argonCard, 'Live Gemini 4 Argon card rendered');
+    argonCard.dispatch('click');
+    assert.equal(selectedCalls.length, 3);
+    assert.equal(selectedCalls[2], liveArgonFresh, 'commitPeriodicModelOption must pass live option object to setSelectedModel');
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
 
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
