@@ -2429,6 +2429,11 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
   background: rgba(220, 60, 61, 0.14);
   color: #f87171;
 }
+.ag-cs-ctx-act-btn[data-action-state="cooldown"],
+.ag-cs-ctx-quota-refresh-btn.is-cooldown {
+  color: var(--muted-foreground);
+  opacity: 0.78;
+}
 
 .ag-cs-ctx-hero {
   display: flex;
@@ -2709,6 +2714,36 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.ag-cs-ctx-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ag-cs-ctx-sec-head .ag-cs-ctx-sec-title {
+  margin-bottom: 0;
+}
+.ag-cs-ctx-sec-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ag-cs-ctx-quota-source {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.ag-cs-ctx-quota-hint {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.ag-cs-ctx-quota-hint[data-kind="cooldown"] {
+  color: var(--ag-cs-warn-fg, #b45309);
 }
 .ag-cs-ctx-turn-item,
 .ag-cs-ctx-sub-item,

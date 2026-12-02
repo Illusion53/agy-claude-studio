@@ -115,6 +115,31 @@
     noToolOutputs: ['暂无工具执行输出数据', '尚無工具執行輸出資料', '暫時冇工具輸出資料', 'No tool output data yet.', 'ツール出力データはまだありません。'],
     quotaPoolsTitle: ['模型配额池剩余 (Model Quotas)', '模型配額池剩餘 (Model Quotas)', '模型配額剩餘 (Model Quotas)', 'Model Quota Pools Remaining', 'モデルクォータ残量'],
     quotaLoading: ['正在读取模型配额状态…', '正在讀取模型配額狀態…', '讀取緊模型配額狀態…', 'Loading model quota status…', 'モデルクォータを読み込み中…'],
+    quotaPassiveEmpty: [
+      '暂无本地配额缓存，可点击刷新按钮手动获取',
+      '尚無本機配額快取，可點擊重新整理按鈕手動取得',
+      '暫時未有本機配額快取，可以撳刷新掣手動獲取',
+      'No local quota cache yet — click refresh to fetch manually',
+      'ローカルのクォータキャッシュがありません。更新ボタンから手動取得できます',
+    ],
+    quotaManualRefreshBtn: ['手动刷新', '手動重整', '手動刷新', 'Refresh', '手動更新'],
+    quotaManualRefreshTitle: [
+      '手动刷新模型配额（每 3 分钟可刷新一次）',
+      '手動重新整理模型配額（每 3 分鐘可重新整理一次）',
+      '手動刷新模型配額（每 3 分鐘可刷新一次）',
+      'Manually refresh model quotas (once every 3 minutes)',
+      'モデルクォータを手動更新（3分に1回まで）',
+    ],
+    quotaSourceHost: ['本地缓存', '本機快取', '本機快取', 'Local cache', 'ローカルキャッシュ'],
+    quotaSourceManual: ['已手动刷新', '已手動重整', '已手動刷新', 'Refreshed', '手動更新済み'],
+    quotaRefreshingLabel: ['正在刷新…', '重新整理中…', '刷新緊…', 'Refreshing…', '更新中…'],
+    quotaRefreshUnavailable: [
+      '当前暂无法手动刷新，继续显示本地缓存',
+      '目前暫時無法手動重新整理，繼續顯示本機快取',
+      '而家暫時未能夠手動刷新，繼續顯示本機快取',
+      'Manual refresh is temporarily unavailable; showing local cache',
+      '現在手動更新できません。ローカルキャッシュを表示しています',
+    ],
     activeTag: ['当前', '目前', '而家', 'Active', '使用中'],
     remShort: ['剩余', '剩餘', '剩餘', 'Rem', '残り'],
     weeklyLabel: ['周配额', '週配額', '週配額', 'Weekly', '週間'],
@@ -521,6 +546,26 @@
       if (lang === 'ja') return `残り ${remStr} / ${maxStr} (${remPctStr}%) · 使用済 ${usedStr} (${usedPctStr}%)${qTip}`;
       return `Remaining ${remStr} / ${maxStr} (${remPctStr}%) · Used ${usedStr} (${usedPctStr}%)${qTip}`;
     };
+    out.quotaCooldownMsg = (waitStr) =>
+      lang === 'zh-CN'
+        ? `配额刚刚已刷新，约 ${waitStr} 后可再次手动刷新`
+        : lang === 'zh-TW'
+        ? `配額剛剛已重新整理，約 ${waitStr} 後可再次手動重新整理`
+        : lang === 'yue'
+        ? `配額啱啱先刷新過，約 ${waitStr} 後可再手動刷新`
+        : lang === 'ja'
+        ? `クォータは直前に更新済みです（約 ${waitStr} 後に再更新できます）`
+        : `Quotas were just refreshed — available again in ${waitStr}`;
+    out.quotaCooldownShort = (waitStr) =>
+      lang === 'zh-CN'
+        ? `冷却 ${waitStr}`
+        : lang === 'zh-TW'
+        ? `冷卻 ${waitStr}`
+        : lang === 'yue'
+        ? `冷卻 ${waitStr}`
+        : lang === 'ja'
+        ? `待機 ${waitStr}`
+        : `Wait ${waitStr}`;
     return out;
   }
 

@@ -502,9 +502,9 @@ test('ui-runtime renders ringMode (context/context-used/quota/quota-used), hudTo
     // Rim progress MUST remain 7.1% (used), NOT inverted to 92.9%!
     assert.equal(rimFill.style.width, '7.1%');
 
-    // Clicking context-used ring still opens 'breakdown' tab (verify after quota-used fetch test so cache starts cold)
-    // 3. Switch to ringMode='quota-used' -> triggers quota poll on cold cache, displays 20% used, opens 'quotas' tab on click
-    assert.equal(quotaCalls, 0, 'context/context-used without hudBottomBar should not have polled quota yet');
+    // Clicking context-used ring still opens 'breakdown' tab
+    // 3. Switch to ringMode='quota-used' -> passively reads host quota cache (0 RPCs), displays 20% used, opens 'quotas' tab on click
+    assert.equal(quotaCalls, 0, 'context/context-used without hudBottomBar should not have called quota RPC');
     sandbox.window.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       language: 'zh-CN',
@@ -518,7 +518,7 @@ test('ui-runtime renders ringMode (context/context-used/quota/quota-used), hudTo
     });
     await new Promise((r) => setTimeout(r, 100));
 
-    assert.ok(quotaCalls >= 1, 'quota-used ringMode must trigger quota fetch');
+    assert.equal(quotaCalls, 0, 'quota-used ringMode must read host quota cache passively without auto RPC');
     assert.equal(ringBtn.getAttribute('data-ring-mode'), 'quota');
     assert.equal(ringBtn.getAttribute('data-ring-display'), 'used');
     assert.equal(ringBtn.querySelector('span')?.textContent, '20%');

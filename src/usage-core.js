@@ -171,6 +171,10 @@
 
   function tsToMs(ts) {
     if (!ts) return 0;
+    if (typeof ts === 'bigint') {
+      const n = Number(ts);
+      return Number.isFinite(n) && n > 0 ? (n > 1e11 ? n : n * 1000) : 0;
+    }
     if (typeof ts === 'number') return Number.isFinite(ts) && ts > 0 ? (ts > 1e11 ? ts : ts * 1000) : 0;
     if (ts instanceof Date) return Number.isFinite(ts.getTime()) && ts.getTime() > 0 ? ts.getTime() : 0;
     if (typeof ts === 'string') {
@@ -654,6 +658,10 @@
 
   function tsSec(ts) {
     if (!ts) return 0;
+    if (typeof ts === 'bigint') {
+      const n = Number(ts);
+      return Number.isFinite(n) && n > 0 ? (n > 1e11 ? n / 1000 : n) : 0;
+    }
     if (typeof ts === 'number') return Number.isFinite(ts) && ts > 0 ? (ts > 1e11 ? ts / 1000 : ts) : 0;
     if (ts instanceof Date) return Number.isFinite(ts.getTime()) && ts.getTime() > 0 ? ts.getTime() / 1000 : 0;
     if (typeof ts === 'string') {
@@ -1987,9 +1995,132 @@
     return convoData;
   }
 
+  const QUOTA_MANUAL_REFRESH_COOLDOWN_MS = 180000;
+
+  function unwrapUserStatus(userStatusOrState) {
+    let cur = userStatusOrState;
+    for (
+      let depth = 0;
+      depth < 3 && cur && typeof cur === 'object' && cur.userStatus && typeof cur.userStatus === 'object';
+      depth += 1
+    ) {
+      cur = cur.userStatus;
+    }
+    return cur && typeof cur === 'object' ? cur : null;
+  }
+
+  function normalizeQuotaFamilyName(label) {
+    return String(label || '')
+      .replace(/\s*\((?:Low|Medium|Med|High|XHigh|Extra|Max|Thinking|Minimal|Light|None|Off|Ultra)\)\s*$/i, '')
+      .replace(/\s+(?:Low|Medium|Med|High|XHigh|Extra|Max|Thinking|Minimal|Light|None|Off|Ultra)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Passively read host Redux quota cache without triggering network requests.
+  // Matches Antigravity v2.37+ RTK Query slice `modelQuotaApi.queries` (endpoint `getModelQuota`, key `all`)
+  // and falls back to `userStatus.cascadeModelConfigData.clientModelConfigs` when `queries` is cold.
+  function extractHostQuotaCache(storeState) {
+    if (!storeState || typeof storeState !== 'object') {
+      return { raw: null, source: 'none', updatedAt: 0, readFailed: false, cacheKey: '' };
+    }
+    const queries = storeState.modelQuotaApi?.queries;
+    if (queries && typeof queries === 'object') {
+      let best = null;
+      let bestKey = '';
+      let bestHasGroups = false;
+      let bestTs = -1;
+      let bestFailed = true;
+      for (const [key, entry] of Object.entries(queries)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const isKnownQuotaQuery =
+          entry.endpointName === 'getModelQuota' ||
+          key === 'all' ||
+          key.startsWith('getModelQuota(');
+        if (!isKnownQuotaQuery) continue;
+        const data = entry.data;
+        if (!data || typeof data !== 'object') continue;
+        const groups = Array.isArray(data.response?.groups)
+          ? data.response.groups
+          : Array.isArray(data.groups)
+          ? data.groups
+          : null;
+        if (!groups) continue;
+        const hasGroups = groups.length > 0;
+        const ts = Number(entry.fulfilledTimeStamp || entry.startedTimeStamp || 0);
+        const failed = Boolean(data.readFailed);
+        const better =
+          !best ||
+          (hasGroups && !bestHasGroups) ||
+          (hasGroups === bestHasGroups && !failed && bestFailed) ||
+          (hasGroups === bestHasGroups && failed === bestFailed && ts >= bestTs);
+        if (better) {
+          best = entry;
+          bestKey = key;
+          bestHasGroups = hasGroups;
+          bestTs = ts;
+          bestFailed = failed;
+        }
+      }
+      if (best && bestHasGroups) {
+        return {
+          raw: best.data,
+          source: 'modelQuotaApi',
+          updatedAt: Number(best.fulfilledTimeStamp || best.startedTimeStamp || 0),
+          readFailed: Boolean(best.data?.readFailed),
+          cacheKey: bestKey,
+        };
+      }
+    }
+
+    const userStatus = unwrapUserStatus(storeState);
+    const modelConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs;
+    const hasModelQuota =
+      Array.isArray(modelConfigs) &&
+      modelConfigs.some((m) => m && !m.disabled && typeof m.quotaInfo?.remainingFraction === 'number');
+    if (hasModelQuota) {
+      return {
+        raw: null,
+        source: 'userStatus',
+        updatedAt: 0,
+        readFailed: false,
+        cacheKey: '',
+      };
+    }
+
+    return { raw: null, source: 'none', updatedAt: 0, readFailed: false, cacheKey: '' };
+  }
+
+  function getQuotaCooldownStatus(lastManualRefreshAt, nowMs = Date.now(), cooldownMs = QUOTA_MANUAL_REFRESH_COOLDOWN_MS) {
+    const last = Number(lastManualRefreshAt || 0);
+    const limit = Math.max(0, Number(cooldownMs) || 0);
+    if (!(last > 0) || !(limit > 0)) {
+      return { inCooldown: false, remainingMs: 0, remainingSec: 0 };
+    }
+    const elapsed = Math.max(0, Number(nowMs) - last);
+    const remainingMs = Math.max(0, limit - elapsed);
+    return {
+      inCooldown: remainingMs > 0,
+      remainingMs,
+      remainingSec: remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0,
+    };
+  }
+
+  function fmtCooldownWait(remainingSec, langOrZh) {
+    const sec = Math.max(1, Math.ceil(Number(remainingSec) || 0));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    const l = resolveLang(langOrZh);
+    if (l === 'zh-CN') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分钟`) : `${s}秒`;
+    if (l === 'zh-TW') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分鐘`) : `${s}秒`;
+    if (l === 'yue') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分鐘`) : `${s}秒`;
+    if (l === 'ja') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分`) : `${s}秒`;
+    return m > 0 ? (s > 0 ? `${m}m ${s}s` : `${m}m`) : `${s}s`;
+  }
+
   function normalizeQuotaData(quotaRes, userStatusOrState, storeCredits, langOrZh) {
     const lang = langOrZh === undefined ? 'zh-CN' : resolveLang(langOrZh);
-    const userStatus = userStatusOrState?.userStatus ? userStatusOrState.userStatus : userStatusOrState;
+    const userStatus = unwrapUserStatus(userStatusOrState);
     const rawGroups = quotaRes?.response?.groups || quotaRes?.groups || [];
     const groups = rawGroups.map((g) => {
       const name = String(g.displayName || g.name || '');
@@ -2047,8 +2178,9 @@
       const seenFamilies = new Map();
       for (const mc of modelConfigs) {
         if (mc.disabled || typeof mc.remainingPct !== 'number') continue;
-        const family = mc.label.replace(/\s*\((?:Low|Medium|High|XHigh|Max)\)\s*$/i, '').trim() || mc.label;
-        if (!seenFamilies.has(family)) {
+        const family = normalizeQuotaFamilyName(mc.label) || mc.label;
+        const existing = seenFamilies.get(family);
+        if (!existing) {
           const bWeek = {
             id: mc.modelIdStr || 'model',
             name: family,
@@ -2067,7 +2199,15 @@
             b5h: null,
             bWeek,
             effectiveRemainingPct: mc.remainingPct,
+            isPerModelFallback: true,
+            modelIds: mc.modelIdStr ? [mc.modelIdStr] : [],
+            modelNums: mc.modelNum ? [mc.modelNum] : [],
+            modelLabels: mc.label ? [mc.label] : [],
           });
+        } else {
+          if (mc.modelIdStr && !existing.modelIds.includes(mc.modelIdStr)) existing.modelIds.push(mc.modelIdStr);
+          if (mc.modelNum && !existing.modelNums.includes(mc.modelNum)) existing.modelNums.push(mc.modelNum);
+          if (mc.label && !existing.modelLabels.includes(mc.label)) existing.modelLabels.push(mc.label);
         }
       }
       groups.push(...seenFamilies.values());
@@ -2105,38 +2245,92 @@
   function getActiveQuotaInfo(quotaData, modelName, modelId) {
     const groups = quotaData?.groups || [];
     const modelConfigs = quotaData?.modelConfigs || [];
-    const lower = String(modelName || '').toLowerCase();
+    const lower = String(modelName || '').trim().toLowerCase();
+    const normTarget = normalizeQuotaFamilyName(modelName).toLowerCase();
+    const modelIdStrLower = typeof modelId === 'string' ? modelId.trim().toLowerCase() : '';
+    const modelIdNum = modelId != null && modelId !== '' && Number.isFinite(Number(modelId)) ? Number(modelId) : 0;
 
     let matchedModel = null;
-    if (modelId) {
-      matchedModel = modelConfigs.find((m) => m.modelNum && m.modelNum === Number(modelId)) || null;
+    if (modelIdNum > 0 || modelIdStrLower) {
+      matchedModel =
+        modelConfigs.find(
+          (m) =>
+            (modelIdNum > 0 && m.modelNum && m.modelNum === modelIdNum) ||
+            (modelIdStrLower && m.modelIdStr && m.modelIdStr.toLowerCase() === modelIdStrLower)
+        ) || null;
     }
     if (!matchedModel && lower) {
       matchedModel =
         modelConfigs.find((m) => m.label.toLowerCase() === lower) ||
-        modelConfigs.find((m) => lower.includes(m.label.toLowerCase().replace(/[()]/g, '').trim())) ||
+        (normTarget &&
+          modelConfigs.find((m) => normalizeQuotaFamilyName(m.label).toLowerCase() === normTarget)) ||
+        modelConfigs.find((m) => {
+          const clean = m.label.toLowerCase().replace(/[()]/g, '').trim();
+          return Boolean(clean && lower.includes(clean));
+        }) ||
         null;
     }
 
     let preferred = null;
     if (groups.length > 0) {
-      if (lower.includes('argon')) {
-        preferred = groups.find((g) => /argon/i.test(g.name));
-      } else if (/claude|gpt|sonnet|opus/i.test(lower)) {
-        preferred = groups.find((g) => /claude|gpt|sonnet|opus/i.test(g.name));
+      // 1. Exact model identity or normalized family match first (critical for per-model fallback pools)
+      if (modelIdNum > 0 || modelIdStrLower) {
+        preferred =
+          groups.find(
+            (g) =>
+              (modelIdNum > 0 && Array.isArray(g.modelNums) && g.modelNums.includes(modelIdNum)) ||
+              (modelIdStrLower &&
+                Array.isArray(g.modelIds) &&
+                g.modelIds.some((id) => String(id || '').toLowerCase() === modelIdStrLower))
+          ) || null;
       }
-      if (!preferred && lower) {
+      if (!preferred && matchedModel) {
+        preferred =
+          groups.find(
+            (g) =>
+              (matchedModel.modelIdStr && Array.isArray(g.modelIds) && g.modelIds.includes(matchedModel.modelIdStr)) ||
+              (matchedModel.modelNum > 0 && Array.isArray(g.modelNums) && g.modelNums.includes(matchedModel.modelNum)) ||
+              (Array.isArray(g.modelLabels) &&
+                g.modelLabels.some((lbl) => String(lbl || '').toLowerCase() === matchedModel.label.toLowerCase()))
+          ) || null;
+      }
+      if (!preferred && (lower || normTarget)) {
+        preferred =
+          groups.find((g) => {
+            const gn = String(g.name || '').trim().toLowerCase();
+            if (!gn) return false;
+            return gn === lower || (normTarget && normalizeQuotaFamilyName(g.name).toLowerCase() === normTarget);
+          }) || null;
+      }
+
+      // 2. Most specific group-name substring match
+      if (!preferred && (lower || normTarget)) {
         let bestLen = 0;
         for (const g of groups) {
           const gn = String(g.name || '').trim().toLowerCase();
-          if (gn && lower.includes(gn) && gn.length > bestLen) {
+          if (gn && (lower.includes(gn) || (normTarget && normTarget.includes(gn))) && gn.length > bestLen) {
             bestLen = gn.length;
             preferred = g;
           }
         }
       }
-      if (!preferred) {
-        preferred = groups.find((g) => /gemini/i.test(g.name) && !/argon/i.test(g.name)) || groups[0];
+
+      // 3. Broad provider heuristics apply ONLY to real shared pools (never mismatch per-model fallback pools)
+      const sharedGroups = groups.filter((g) => !g.isPerModelFallback);
+      if (!preferred && sharedGroups.length > 0) {
+        if (lower.includes('argon')) {
+          preferred = sharedGroups.find((g) => /argon/i.test(g.name));
+        } else if (/claude|gpt|sonnet|opus/i.test(lower)) {
+          preferred = sharedGroups.find((g) => /claude|gpt|sonnet|opus/i.test(g.name));
+        }
+        if (!preferred) {
+          preferred = sharedGroups.find((g) => /gemini/i.test(g.name) && !/argon/i.test(g.name)) || sharedGroups[0];
+        }
+      }
+
+      // 4. Only fall back to first per-model pool when no model name/id was provided at all
+      if (!preferred && !lower && !modelIdNum && !modelIdStrLower && !matchedModel) {
+        preferred = groups[0];
       }
     }
 
@@ -2352,6 +2546,11 @@
     extractUserPromptText,
     analyzeActiveConversation,
     attachSubagentSummaries,
+    QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+    unwrapUserStatus,
+    extractHostQuotaCache,
+    getQuotaCooldownStatus,
+    fmtCooldownWait,
     normalizeQuotaData,
     getActiveQuotaInfo,
     computeRingTelemetry,
