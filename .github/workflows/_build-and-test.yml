@@ -13,6 +13,11 @@ on:
         required: false
         type: number
         default: 7
+      build_windows:
+        description: 'Build and test Windows x64 installer (.exe)'
+        required: false
+        type: boolean
+        default: true
     outputs:
       version:
         description: 'Resolved build version (without leading v)'
@@ -98,6 +103,7 @@ jobs:
   build-windows:
     name: Test & Build Windows x64 Installer
     needs: test-linux
+    if: ${{ inputs.build_windows }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
