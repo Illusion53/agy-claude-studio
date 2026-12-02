@@ -372,6 +372,9 @@ test('unified artifact naming, native plugin payload, and version parity stay co
   assert.equal(names.has('locales/yue.json'), false, 'On-demand yue pack must not be bundled into plugin release');
   assert.equal(names.has('locales/ja.json'), false, 'On-demand ja pack must not be bundled into plugin release');
   assert.ok(names.has('assets/agy-gemini-clawd.ico'));
+  assert.equal(names.has('assets/agy-gemini-clawd.png'), false, 'Large source PNG must not be bundled into plugin release');
+  assert.equal(payload.icon.source, path.join(ROOT_DIR, 'assets', 'agy-gemini-clawd.ico'));
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'companion')), false, 'Obsolete companion/ directory must not exist');
   assert.ok(names.has('manifest.json'));
   assert.equal(names.has('agy-claude-studio-watcher.exe'), false, 'Native plugin payload must not bundle standalone watcher exe');
 });
@@ -524,7 +527,12 @@ test(
       const buildRes = buildInstaller({ outputPath: installerExe });
       assert.ok(fs.existsSync(installerExe));
       assert.ok(buildRes.sizeBytes > 150 * 1024);
-      assert.ok(buildRes.iconSource.endsWith('agy-gemini-clawd.ico'), 'Installer uses Gemini x Clawd icon');
+      assert.equal(
+        buildRes.iconSource,
+        path.join(ROOT_DIR, 'assets', 'agy-gemini-clawd.ico'),
+        'Installer uses Gemini x Clawd icon from assets/'
+      );
+      assert.equal(fs.existsSync(path.join(ROOT_DIR, 'companion')), false, 'Obsolete companion/ directory must not exist');
 
       // 1) --status reports legacy installs and not yet installed
       await runExe(
