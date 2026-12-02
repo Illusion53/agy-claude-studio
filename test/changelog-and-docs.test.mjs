@@ -366,16 +366,20 @@ test('formatChangelogReport outputs overview Markdown table and structured secti
   });
 });
 
-test('translateLinesBatched batches multiple bullets into 1 Google request and circuit-breaks immediately on 429', async () => {
-  let googleCalls = 0;
-  const mockBatchFetch = async (url) => {
+test('translateLinesBatched batches multiple bullets into 1 Google POST request, ignores blank lines, and circuit-breaks immediately on 429', async () => {
+  const calls = [];
+  const mockBatchFetch = async (url, opts) => {
     assert.ok(url.includes('translate.googleapis.com'));
-    googleCalls += 1;
+    assert.equal(url.includes('&q='), false, 'Google translate must send q in POST body rather than URL query');
+    assert.equal(opts?.method, 'POST');
+    assert.equal(opts?.credentials, 'omit');
+    assert.ok(typeof opts?.body === 'string' && opts.body.startsWith('q='));
+    calls.push({ url, body: new URLSearchParams(opts.body).get('q') });
     return {
       ok: true,
       status: 200,
       async json() {
-        return [[['浮动输入框标题\n', 'x'], ['添加浮动输入胶囊\n', 'y'], ['修复快捷键问题', 'z']]];
+        return [[['浮动输入框标题\n\n', 'x'], ['添加浮动输入胶囊\n', 'y'], ['修复快捷键问题\n', 'z']]];
       },
     };
   };
@@ -385,11 +389,34 @@ test('translateLinesBatched batches multiple bullets into 1 Google request and c
     'zh-CN',
     { fetchFn: mockBatchFetch, providerState: { googleTripped: false, myMemoryTripped: false } }
   );
-  assert.equal(googleCalls, 1);
+  assert.equal(calls.length, 1);
   assert.equal(batched[0].text, '浮动输入框标题');
   assert.equal(batched[1].text, '【改进 (1)】添加浮动输入胶囊');
   assert.equal(batched[2].text, '修复快捷键问题');
   assert.equal(batched.every((r) => !r.failed), true);
+
+  // 15 long bullets (~2200 chars) should still fit in a single POST batch under 3500-char limit
+  let bigBatchCalls = 0;
+  const fifteenLines = Array.from({ length: 15 }, (_, i) => `Fixed issue #${i + 1}: ` + 'detail '.repeat(18));
+  const bigRes = await translateLinesBatched(fifteenLines, 'zh-CN', {
+    fetchFn: async (url, opts) => {
+      assert.equal(opts?.method, 'POST');
+      bigBatchCalls += 1;
+      const q = new URLSearchParams(opts.body).get('q') || '';
+      const count = q.split('\n').filter(Boolean).length;
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return [[[Array.from({ length: count }, (_, i) => `已修复第 ${i + 1} 项`).join('\n'), q]]];
+        },
+      };
+    },
+    providerState: { googleTripped: false, myMemoryTripped: false },
+  });
+  assert.equal(bigBatchCalls, 1);
+  assert.equal(bigRes.length, 15);
+  assert.equal(bigRes.every((r) => !r.failed && r.text.startsWith('已修复第 ')), true);
 
   // When both Google and MyMemory return 429, circuit breaker trips after 1 call each (not N calls)
   let g429 = 0;
