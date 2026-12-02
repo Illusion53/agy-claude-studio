@@ -1070,11 +1070,10 @@ function buildConfigScriptExpression(customConfig, expectedCodeHash) {
   const periodicOverride = readPeriodicOverride();
   const cloudPack = readCloudLocalePackOverride(config.language);
   const pinnedPluginIcons = readPinnedPluginIcons(config.pinnedToolbarPlugins);
-  const payload = { ...config, binding: SETTING_BINDING, codeHash: expectedHash };
+  const payload = { ...config, codeHash: expectedHash };
   delete payload.configSchemaVersion;
   delete payload.autoRelaunchWithCdp;
   delete payload.exitOnHostClose;
-  delete payload.receivePrerelease;
   if (extraOptOut.length) payload.i18nOptOutSelectors = extraOptOut;
   if (periodicOverride) payload.periodicOverride = periodicOverride;
   if (Object.keys(pinnedPluginIcons).length) payload.pinnedPluginIcons = pinnedPluginIcons;
@@ -1085,7 +1084,7 @@ function buildConfigScriptExpression(customConfig, expectedCodeHash) {
     payload.i18nPackOverride = null;
     payload.i18nPackHash = '';
   }
-  return `(()=>{${FRAME_EARLY_SKIP_GUARD_JS}if(_agSkip)return null;const c=${JSON.stringify(payload)},h=${JSON.stringify(expectedHash)},a=window.__agClaudeStudio;globalThis.__agCsOverrideConfig=c;if(a?.refreshConfig&&(!h||a.codeHash===h)){a.refreshConfig(c);return{version:${JSON.stringify(PLUGIN_VERSION)},status: 'refreshed',state:a.getState?.()||null}}return null})()`;
+  return `(()=>{${FRAME_EARLY_SKIP_GUARD_JS}if(_agSkip)return null;const c=${JSON.stringify(payload)},h=c.codeHash,a=window.__agClaudeStudio;globalThis.__agCsOverrideConfig=c;if(a?.refreshConfig&&(!h||a.codeHash===h)){a.refreshConfig(c);return{version:${JSON.stringify(PLUGIN_VERSION)},status: 'refreshed',state:a.getState?.()||null}}return null})()`;
 }
 
 function buildRefreshExpression(customConfig, expectedCodeHash) {
