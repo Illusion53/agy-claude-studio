@@ -10689,10 +10689,15 @@
     if (typeof fetch !== 'function') {
       throw new Error('fetch_unavailable');
     }
-    const url = `${PAGE_TRANSLATE_URL}?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(
-      text
-    )}`;
-    const res = await fetch(url, { method: 'GET', signal });
+    const url = `${PAGE_TRANSLATE_URL}?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t`;
+    const body = `q=${encodeURIComponent(String(text || ''))}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body,
+      signal,
+    });
     if (!res.ok) {
       if (res.status === 429 || res.status === 403) {
         googleTranslateCooldownUntil = Date.now() + 10 * 60 * 1000;
@@ -10714,7 +10719,7 @@
     }
     const tl = targetLang === 'zh-TW' ? 'zh-TW' : targetLang === 'ja' ? 'ja' : 'zh-CN';
     const url = `${PAGE_TRANSLATE_FALLBACK_URL}?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent('en|' + tl)}`;
-    const res = await fetch(url, { method: 'GET', signal });
+    const res = await fetch(url, { method: 'GET', credentials: 'omit', signal });
     if (!res.ok) {
       const err = new Error(`HTTP ${res.status}`);
       err.status = res.status;
@@ -11106,7 +11111,10 @@
   const inFlightThoughtRequests = new Map(); // cacheKey -> Promise<res>
   let thoughtCacheHydrated = false;
   let thoughtPersistTimer = null;
-  const thoughtAutoTried = new Set();
+  const thoughtAutoQueued = new Set();
+  const thoughtAutoAttempts = new Map(); // cacheKey -> { count: number, lastAt: number }
+  const THOUGHT_AUTO_MAX_ATTEMPTS = 2;
+  const THOUGHT_AUTO_FAIL_COOLDOWN_MS = 15000;
   const thoughtAutoQueue = [];
   const thoughtStabilityMap = new WeakMap(); // parentEl -> { sig: string, changedAt: number }
   const thoughtSourceCache = new WeakMap(); // mdRoot -> { raw: string, childCount: number, codeCount: number, preCount: number, text: string, hash: string }
@@ -11118,9 +11126,11 @@
   const THOUGHT_AUTO_EXPAND_BATCH = 4;
   const THOUGHT_AUTO_EXPAND_COOLDOWN_MS = 250;
   let thoughtAutoExpandTimer = null;
+  let thoughtAutoExpandPostTimer = null;
   let thoughtAutoActive = false;
   let thoughtAutoTimer = null;
   let thoughtStabilityTimer = null;
+  let thoughtStabilityDueAt = 0;
   let thoughtTrSeq = 0;
 
   function clickThoughtTriggerProgrammatically(triggerBtn) {
@@ -11279,6 +11289,14 @@
     }
     if (expandedThisPass > 0 && !destroyed) {
       scheduleSync();
+      if (!thoughtAutoExpandPostTimer && cfg.thoughtTranslate !== false) {
+        thoughtAutoExpandPostTimer = setTimeout(() => {
+          thoughtAutoExpandPostTimer = null;
+          if (!destroyed && cfg.thoughtTranslate !== false) {
+            syncThoughtTranslateButtons();
+          }
+        }, 180);
+      }
     }
   }
 
@@ -11286,6 +11304,10 @@
     if (thoughtAutoExpandTimer) {
       clearTimeout(thoughtAutoExpandTimer);
       thoughtAutoExpandTimer = null;
+    }
+    if (thoughtAutoExpandPostTimer) {
+      clearTimeout(thoughtAutoExpandPostTimer);
+      thoughtAutoExpandPostTimer = null;
     }
     thoughtUserCollapsed = new WeakSet();
     thoughtExpandState = new WeakMap();
@@ -12073,18 +12095,74 @@
     }
   }
 
+  function scheduleThoughtStabilityTimer(delayMs) {
+    if (destroyed) return;
+    const wait = Math.max(200, Math.round(Number(delayMs) || 250));
+    const dueAt = Date.now() + wait;
+    if (thoughtStabilityTimer && thoughtStabilityDueAt > 0 && thoughtStabilityDueAt <= dueAt + 60) {
+      return;
+    }
+    if (thoughtStabilityTimer) {
+      clearTimeout(thoughtStabilityTimer);
+      thoughtStabilityTimer = null;
+    }
+    thoughtStabilityDueAt = dueAt;
+    thoughtStabilityTimer = setTimeout(() => {
+      thoughtStabilityTimer = null;
+      thoughtStabilityDueAt = 0;
+      if (!destroyed) syncThoughtTranslateButtons();
+    }, wait);
+  }
+
+  function canAutoAttemptThoughtKey(cacheKey) {
+    if (!cacheKey) return false;
+    const rec = thoughtAutoAttempts.get(cacheKey);
+    if (!rec) return true;
+    if (rec.count >= THOUGHT_AUTO_MAX_ATTEMPTS) return false;
+    if (Date.now() - rec.lastAt < THOUGHT_AUTO_FAIL_COOLDOWN_MS) return false;
+    return true;
+  }
+
+  function recordAutoAttemptThoughtKey(cacheKey) {
+    if (!cacheKey) return;
+    if (thoughtAutoAttempts.size >= 400 && !thoughtAutoAttempts.has(cacheKey)) {
+      const oldest = thoughtAutoAttempts.keys().next().value;
+      if (oldest !== undefined) thoughtAutoAttempts.delete(oldest);
+    }
+    const prev = thoughtAutoAttempts.get(cacheKey);
+    thoughtAutoAttempts.set(cacheKey, {
+      count: (prev ? prev.count : 0) + 1,
+      lastAt: Date.now(),
+    });
+  }
+
   function drainThoughtAutoQueue() {
     if (destroyed || thoughtAutoActive || cfg.thoughtTranslate === false || cfg.thoughtAutoTranslate !== true) {
       return;
     }
     while (thoughtAutoQueue.length > 0) {
       const item = thoughtAutoQueue.shift();
-      if (!item || !item.parentEl?.isConnected || !item.btn?.isConnected) continue;
+      if (!item) continue;
+      if (item.cacheKey) thoughtAutoQueued.delete(item.cacheKey);
+      if (!item.parentEl?.isConnected || !item.btn?.isConnected) {
+        // Parent unmounted (e.g. outer collapse/remount); let next sync re-enqueue without blacklisting.
+        continue;
+      }
       if (item.btn.classList.contains('is-loading')) continue;
       const trig = item.parentEl.querySelector(':scope > ' + THOUGHT_TR_TRIGGER_SEL);
-      if (!trig || trig.getAttribute('aria-expanded') !== 'true' || isThinkingInProgress(trig)) continue;
+      if (!trig || isThinkingInProgress(trig)) continue;
+      if (trig.getAttribute('aria-expanded') !== 'true') {
+        // Host may have just auto-collapsed right before auto-expand re-opens it; re-sync instead of dropping permanently.
+        if (cfg.thoughtAutoExpand === true && !thoughtUserCollapsed.has(trig)) {
+          scheduleSync();
+        }
+        continue;
+      }
       const mdRoot = findThoughtMarkdownRoot(item.parentEl);
-      if (!mdRoot) continue;
+      if (!mdRoot) {
+        scheduleThoughtStabilityTimer(260);
+        continue;
+      }
       const { text: liveSrc, hash: liveHash } = getThoughtSourceSnapshot(mdRoot);
       if (!liveSrc) continue;
       const liveKey = `${getLang()}::${liveHash}`;
@@ -12092,24 +12170,24 @@
       if (existingBox && existingBox.getAttribute('data-ag-cs-cache-key') === liveKey) continue;
       const stableFor = trackThoughtStability(item.parentEl, trig, liveKey);
       if (stableFor < THOUGHT_AUTO_STABLE_MS) {
-        if (!thoughtStabilityTimer && !destroyed) {
-          thoughtStabilityTimer = setTimeout(() => {
-            thoughtStabilityTimer = null;
-            if (!destroyed) syncThoughtTranslateButtons();
-          }, Math.max(250, THOUGHT_AUTO_STABLE_MS - stableFor + 80));
-        }
+        scheduleThoughtStabilityTimer(THOUGHT_AUTO_STABLE_MS - stableFor + 80);
         continue;
       }
       const st = thoughtTranslateUiState.get(liveKey);
       if (st && st.userHidden) continue;
+      if (!canAutoAttemptThoughtKey(liveKey)) continue;
+      recordAutoAttemptThoughtKey(liveKey);
       thoughtAutoActive = true;
       void executeThoughtTranslate(item.parentEl, item.btn, { force: Boolean(existingBox) }).finally(() => {
         thoughtAutoActive = false;
-        if (!destroyed && thoughtAutoQueue.length > 0) {
+        if (destroyed) return;
+        if (thoughtAutoQueue.length > 0) {
           thoughtAutoTimer = setTimeout(() => {
             thoughtAutoTimer = null;
             drainThoughtAutoQueue();
-          }, 280);
+          }, 260);
+        } else if (cfg.thoughtAutoTranslate === true) {
+          scheduleThoughtStabilityTimer(320);
         }
       });
       return;
@@ -12117,15 +12195,15 @@
   }
 
   function scheduleThoughtAutoTranslate(parentEl, btn, cacheKey) {
-    if (thoughtAutoTried.has(cacheKey)) return;
-    if (thoughtAutoTried.size > 400) thoughtAutoTried.clear();
-    thoughtAutoTried.add(cacheKey);
+    if (!cacheKey || thoughtAutoQueued.has(cacheKey) || inFlightThoughtRequests.has(cacheKey)) return;
+    if (!canAutoAttemptThoughtKey(cacheKey)) return;
+    thoughtAutoQueued.add(cacheKey);
     thoughtAutoQueue.push({ parentEl, btn, cacheKey });
     if (thoughtAutoTimer || thoughtAutoActive) return;
     thoughtAutoTimer = setTimeout(() => {
       thoughtAutoTimer = null;
       drainThoughtAutoQueue();
-    }, 450);
+    }, 280);
   }
 
   function syncThoughtTranslateButtons() {
@@ -12139,6 +12217,13 @@
     hydrateThoughtTranslateCache();
     const lang = getLang();
     const autoEnabled = cfg.thoughtAutoTranslate === true;
+    let minStabilityWaitMs = 0;
+    const noteStabilityWait = (waitMs) => {
+      const w = Math.max(200, Math.round(waitMs));
+      if (!minStabilityWaitMs || w < minStabilityWaitMs) {
+        minStabilityWaitMs = w;
+      }
+    };
     for (const triggerBtn of triggers) {
       const parentEl = triggerBtn.parentElement;
       if (!parentEl || isOwnPluginNode(parentEl)) continue;
@@ -12202,11 +12287,8 @@
             const stableFor = trackThoughtStability(parentEl, triggerBtn, cacheKey);
             if (stableFor >= THOUGHT_AUTO_STABLE_MS) {
               scheduleThoughtAutoTranslate(parentEl, btn, cacheKey);
-            } else if (!thoughtStabilityTimer && !destroyed) {
-              thoughtStabilityTimer = setTimeout(() => {
-                thoughtStabilityTimer = null;
-                if (!destroyed) syncThoughtTranslateButtons();
-              }, Math.max(250, THOUGHT_AUTO_STABLE_MS - stableFor + 80));
+            } else {
+              noteStabilityWait(THOUGHT_AUTO_STABLE_MS - stableFor + 80);
             }
           }
         } else if (!existingBox && !thinking && src) {
@@ -12225,11 +12307,8 @@
             const stableFor = trackThoughtStability(parentEl, triggerBtn, cacheKey);
             if (stableFor >= THOUGHT_AUTO_STABLE_MS) {
               scheduleThoughtAutoTranslate(parentEl, btn, cacheKey);
-            } else if (!thoughtStabilityTimer && !destroyed) {
-              thoughtStabilityTimer = setTimeout(() => {
-                thoughtStabilityTimer = null;
-                if (!destroyed) syncThoughtTranslateButtons();
-              }, Math.max(250, THOUGHT_AUTO_STABLE_MS - stableFor + 80));
+            } else {
+              noteStabilityWait(THOUGHT_AUTO_STABLE_MS - stableFor + 80);
             }
           }
         } else if (existingBox) {
@@ -12250,6 +12329,9 @@
         setThoughtBtnVisual(btn, 'idle');
       }
     }
+    if (minStabilityWaitMs > 0) {
+      scheduleThoughtStabilityTimer(minStabilityWaitMs);
+    }
   }
 
   function teardownThoughtTranslate() {
@@ -12264,9 +12346,11 @@
       clearTimeout(thoughtStabilityTimer);
       thoughtStabilityTimer = null;
     }
+    thoughtStabilityDueAt = 0;
     thoughtAutoQueue.length = 0;
     thoughtAutoActive = false;
-    thoughtAutoTried.clear();
+    thoughtAutoQueued.clear();
+    thoughtAutoAttempts.clear();
     inFlightThoughtRequests.clear();
     for (const pending of pendingThoughtTranslates.values()) {
       if (pending.ackTimer) clearTimeout(pending.ackTimer);

@@ -423,34 +423,83 @@ async function callGeminiModel({ modelId, apiKey, prompt, fetchImpl, timeoutMs }
   return translated;
 }
 
+const GTX_MAX_CHUNK_CHARS = 4200;
+
+function splitTextForGoogleGtx(text, maxChars = GTX_MAX_CHUNK_CHARS) {
+  const src = String(text || '').trim();
+  if (!src || src.length <= maxChars) return src ? [src] : [];
+  const paragraphs = src.split(/\n{2,}/);
+  const chunks = [];
+  let cur = '';
+  const pushPiece = (piece) => {
+    const p = String(piece || '').trim();
+    if (!p) return;
+    if (p.length > maxChars) {
+      if (cur) {
+        chunks.push(cur);
+        cur = '';
+      }
+      for (let i = 0; i < p.length; i += maxChars) {
+        chunks.push(p.slice(i, i + maxChars));
+      }
+      return;
+    }
+    if (cur && cur.length + p.length + 2 > maxChars) {
+      chunks.push(cur);
+      cur = p;
+    } else {
+      cur = cur ? `${cur}\n\n${p}` : p;
+    }
+  };
+  for (const para of paragraphs) {
+    pushPiece(para);
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
 async function callGoogleGtx({ text, targetLang, fetchImpl, timeoutMs }) {
   const tl = resolveGoogleGtxTargetLang(targetLang);
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
-  const res = await fetchWithTimeout(
-    fetchImpl,
-    url,
-    {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    },
-    timeoutMs
-  );
-
-  if (!res || !res.ok) {
-    const status = res?.status || 0;
-    throw new Error(`gtx_http_${status}`);
-  }
-
-  const data = await res.json();
-  const segments = Array.isArray(data?.[0]) ? data[0] : [];
-  const translated = segments
-    .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-    .join('')
-    .trim();
-  if (!translated) {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t`;
+  const chunks = splitTextForGoogleGtx(text, GTX_MAX_CHUNK_CHARS);
+  if (!chunks.length) {
     throw new Error('gtx_empty_response');
   }
-  return translated;
+  const translatedChunks = [];
+  for (const chunk of chunks) {
+    const body = new URLSearchParams({ q: chunk }).toString();
+    const res = await fetchWithTimeout(
+      fetchImpl,
+      url,
+      {
+        method: 'POST',
+        credentials: 'omit',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        },
+        body,
+      },
+      timeoutMs
+    );
+
+    if (!res || !res.ok) {
+      const status = res?.status || 0;
+      throw new Error(`gtx_http_${status}`);
+    }
+
+    const data = await res.json();
+    const segments = Array.isArray(data?.[0]) ? data[0] : [];
+    const translated = segments
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    if (!translated) {
+      throw new Error('gtx_empty_response');
+    }
+    translatedChunks.push(translated);
+  }
+  return translatedChunks.join('\n\n');
 }
 
 function classifyErrorReason(err) {

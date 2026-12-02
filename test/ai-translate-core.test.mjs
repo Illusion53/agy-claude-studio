@@ -646,3 +646,57 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   ]);
   assert.equal(api.extractThoughtSourceText(fallbackRoot), 'Alpha `beta`\n\nGamma');
 });
+
+test('google-gtx uses POST form body with omit credentials and chunks long text safely', async () => {
+  const dir = makeTempDir();
+  try {
+    const calls = [];
+    const p1 = 'Paragraph one. ' + 'alpha '.repeat(550);
+    const p2 = 'Paragraph two. ' + 'beta '.repeat(550);
+    const longText = `${p1}\n\n${p2}`;
+    assert.ok(longText.length > 4200, 'test fixture must exceed single-chunk limit');
+
+    const res = await aiTranslateCore.translateText({
+      text: longText,
+      targetLang: 'zh-CN',
+      pluginDataDir: dir,
+      env: {},
+      fetchImpl: async (url, opts) => {
+        assert.ok(url.startsWith('https://translate.googleapis.com/translate_a/single'));
+        assert.equal(url.includes('&q='), false, 'must not place q in GET query string');
+        assert.equal(opts?.method, 'POST');
+        assert.equal(opts?.credentials, 'omit');
+        assert.match(String(opts?.headers?.['Content-Type'] || ''), /application\/x-www-form-urlencoded/);
+        const q = new URLSearchParams(opts.body).get('q') || '';
+        calls.push(q);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [[[`译块${calls.length}`, q, null, null, 1]]],
+        };
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.provider, 'google-gtx');
+    assert.equal(calls.length, 2, 'long text > 4200 chars must split into 2 POST chunks');
+    assert.equal(res.translatedText, '译块1\n\n译块2');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('thought auto-translate queue does not permanently blacklist temporarily collapsed blocks and enforces attempt cap', () => {
+  const runtimeSrc = fs.readFileSync(new URL('../src/ui-runtime.js', import.meta.url), 'utf8');
+  assert.equal(runtimeSrc.includes('thoughtAutoTried'), false, 'permanent thoughtAutoTried blacklist must be removed');
+  assert.ok(runtimeSrc.includes('const thoughtAutoQueued = new Set();'));
+  assert.ok(runtimeSrc.includes('const thoughtAutoAttempts = new Map();'));
+  assert.ok(runtimeSrc.includes('THOUGHT_AUTO_MAX_ATTEMPTS = 2'));
+  assert.ok(runtimeSrc.includes('function scheduleThoughtStabilityTimer('));
+  assert.ok(runtimeSrc.includes('thoughtAutoQueued.delete(item.cacheKey)'));
+  assert.ok(runtimeSrc.includes('thoughtAutoExpandPostTimer'));
+  assert.match(
+    runtimeSrc,
+    /async function fetchGoogleTranslateText[\s\S]*?method:\s*'POST'[\s\S]*?credentials:\s*'omit'/,
+    'frontend Google translate helper must use POST with credentials: omit'
+  );
+});

@@ -21,8 +21,8 @@ const CHANGELOG_URL = 'https://antigravity.google/docs/changelog';
 const GOOGLE_TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
 const MYMEMORY_TRANSLATE_URL = 'https://api.mymemory.translated.net/get';
 const TRANSLATED_CACHE_VERSION = 3;
-const BATCH_MAX_CHARS = 1200;
-const BATCH_MAX_LINES = 12;
+const BATCH_MAX_CHARS = 3500;
+const BATCH_MAX_LINES = 24;
 
 const CATEGORY_LABELS = {
   features: { zh: '新功能', en: 'Features', shortZh: '新功能', shortEn: 'features' },
@@ -340,9 +340,16 @@ function isRateLimitError(err) {
 }
 
 async function translateViaGoogle(text, targetLang, fetchFn = fetch) {
-  const url = `${GOOGLE_TRANSLATE_URL}?client=gtx&sl=en&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
+  const url = `${GOOGLE_TRANSLATE_URL}?client=gtx&sl=en&tl=${encodeURIComponent(targetLang)}&dt=t`;
+  const body = new URLSearchParams({ q: String(text || '') }).toString();
   const res = await fetchFn(url, {
-    headers: { 'User-Agent': 'Mozilla/5.0' },
+    method: 'POST',
+    credentials: 'omit',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      'User-Agent': 'Mozilla/5.0',
+    },
+    body,
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`google_http_${res.status}`);
@@ -358,6 +365,7 @@ async function translateViaMyMemory(text, targetLang, fetchFn = fetch) {
   const trimmed = text.length > 460 ? text.slice(0, 460) : text;
   const url = `${MYMEMORY_TRANSLATE_URL}?q=${encodeURIComponent(trimmed)}&langpair=en|${encodeURIComponent(mmLang)}`;
   const res = await fetchFn(url, {
+    credentials: 'omit',
     headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(8000),
   });
@@ -420,7 +428,7 @@ async function translateLinesBatched(lines, targetLang, { fetchFn = fetch, provi
   }
   if (!pending.length) return results;
 
-  // Group into safe ~1200-char chunks so a 40-item release takes 3-4 HTTP calls instead of 40 bursts
+  // Group into safe ~3500-char POST chunks so a typical release translates in 1 HTTP call
   const chunks = [];
   let curChunk = [];
   let curLen = 0;
@@ -438,25 +446,38 @@ async function translateLinesBatched(lines, targetLang, { fetchFn = fetch, provi
 
   for (const chunk of chunks) {
     if (!providerState?.googleTripped) {
-      try {
-        const joined = chunk.map((it) => it.body).join('\n');
-        const translatedBlock = await translateViaGoogle(joined, targetLang, fetchFn);
-        const parts = translatedBlock.split(/\r?\n/).map((s) => s.trim());
-        if (parts.length === chunk.length && parts.every(Boolean)) {
-          for (let k = 0; k < chunk.length; k += 1) {
-            const it = chunk[k];
-            results[it.index] = {
-              text: it.prefix + postprocessTranslationText(parts[k], it.rawBody, targetLang),
-              failed: false,
-            };
+      let chunkDone = false;
+      for (let attempt = 0; attempt < 2 && !chunkDone && !providerState?.googleTripped; attempt += 1) {
+        try {
+          const joined = chunk.map((it) => it.body).join('\n');
+          const translatedBlock = await translateViaGoogle(joined, targetLang, fetchFn);
+          const parts = translatedBlock
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (parts.length === chunk.length) {
+            for (let k = 0; k < chunk.length; k += 1) {
+              const it = chunk[k];
+              results[it.index] = {
+                text: it.prefix + postprocessTranslationText(parts[k], it.rawBody, targetLang),
+                failed: false,
+              };
+            }
+            chunkDone = true;
+            break;
           }
-          continue;
-        }
-      } catch (err) {
-        if (providerState && isRateLimitError(err)) {
-          providerState.googleTripped = true;
+          break;
+        } catch (err) {
+          if (providerState && isRateLimitError(err)) {
+            providerState.googleTripped = true;
+            break;
+          }
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 350));
+          }
         }
       }
+      if (chunkDone) continue;
     }
 
     // Fallback per-line (respects circuit breakers immediately when both providers are rate-limited)
