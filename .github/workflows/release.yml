@@ -221,13 +221,21 @@ jobs:
             \`\`\`bash
             curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash
             \`\`\`
-          - **离线 / 手动通用插件包**：下载 \`${PLUGIN_ZIP}\` 解压至 \`~/.gemini/config/plugins/\`（形成 \`~/.gemini/config/plugins/agy-claude-studio\`），重启开启本地调试端口的 Antigravity 并在插件列表中启用即可；**也可以直接把仓库链接发给 Antigravity 里的 Gemini，说一句「帮我安装这个插件」，即可全自动完成部署**。
+          - **告诉 Gemini 帮你装**：
+            \`\`\`text
+            帮我装一下这个插件 https://github.com/eosglyph/agy-claude-studio/releases/latest
+            \`\`\`
+          - **离线 / 手动通用插件包**：下载 \`${PLUGIN_ZIP}\` 解压至 \`~/.gemini/config/plugins/\`（形成 \`~/.gemini/config/plugins/agy-claude-studio\`），重启开启本地调试端口的 Antigravity 并在插件列表中启用即可。
 
           ### English Quick Install
           - **Existing Native Plugin Users**: Click **Upgrade** in the Claude Studio sidecar header to update cleanly in place while preserving all personal settings, credentials, and custom scripts.
           - **Windows 1-Click Installer (Recommended)**: Download and run \`${WIN_FILE}\` (standalone, no Node.js required).
           - **macOS / Linux One-Line Installer (Recommended)**: Run \`curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash\` (verifies \`SHA256SUMS.txt\`, preserves personal data, supports \`--status\` / \`--uninstall\`).
-          - **Offline / Manual Universal Plugin ZIP**: Extract \`${PLUGIN_ZIP}\` into \`~/.gemini/config/plugins/\` and enable in Plugins Manager — **or simply send this repository URL to Gemini inside Antigravity and ask it to install the plugin for you automatically**.
+          - **Just ask Gemini**:
+            \`\`\`text
+            Install this plugin for me: https://github.com/eosglyph/agy-claude-studio/releases/latest
+            \`\`\`
+          - **Offline / Manual Universal Plugin ZIP**: Extract \`${PLUGIN_ZIP}\` into \`~/.gemini/config/plugins/\` and enable in Plugins Manager.
 
           ### SHA256 Checksums
           \`\`\`text
