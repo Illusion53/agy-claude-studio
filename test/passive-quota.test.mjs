@@ -466,7 +466,7 @@ test('passive quota reads live v2.37.0 modelQuotaApi.queries and userStatus with
     let pop = env.body.querySelector('.ag-cs-ctx-popover');
     assert.ok(pop, 'Expected context popover to open');
     assert.equal(pop.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'quotas');
-    assert.ok(pop.innerHTML.includes('主机缓存'), 'Expected Host cache indicator in quotas tab');
+    assert.ok(pop.innerHTML.includes('本地缓存'), 'Expected Local cache indicator in quotas tab');
 
     env.sandbox.window.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,

@@ -4067,7 +4067,7 @@
         : ui.quotaManualRefreshTitle || 'Manually refresh model quotas (once every 3 minutes)';
       const sourceLabel =
         quotaCacheSource === 'modelQuotaApi' || quotaCacheSource === 'userStatus'
-          ? ui.quotaSourceHost || 'Host cache'
+          ? ui.quotaSourceHost || 'Local cache'
           : quotaCacheSource === 'manual'
           ? ui.quotaSourceManual || 'Refreshed'
           : '';
@@ -4245,7 +4245,7 @@
               }
             } else if (qRes.status === 'unavailable') {
               setQuotaFeedback(
-                curUi.quotaRefreshUnavailable || 'Manual refresh is temporarily unavailable; showing host cache',
+                curUi.quotaRefreshUnavailable || 'Manual refresh is temporarily unavailable; showing local cache',
                 'info'
               );
             } else if (qRes.status === 'error') {
