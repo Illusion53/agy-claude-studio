@@ -6785,19 +6785,58 @@
     return el;
   }
 
+  function resolvePeriodicLiveState(modelBtn = openPsModelBtn) {
+    const fiberProps = getModelFiberProps(modelBtn);
+    const lockedOpts =
+      typeof periodicCore?.collectPlanLockedOptions === 'function'
+        ? periodicCore.collectPlanLockedOptions(fiberProps)
+        : [];
+    const grouped = periodicCore.groupModelOptions(
+      fiberProps?.modelOptions || [],
+      fiberProps?.selectedModel || null,
+      lockedOpts
+    );
+    const curEffortId = periodicCore.parseOptionEffort(fiberProps?.selectedModel?.label).effortId || 'high';
+    return {
+      fiberProps,
+      grouped,
+      curEffortId,
+      ui: uiText(getLang()),
+    };
+  }
+
   function commitPeriodicModelOption(fiberProps, option) {
-    if (
-      !option ||
-      (typeof periodicCore?.isNonSelectableModelOption === 'function'
-        ? periodicCore.isNonSelectableModelOption(option)
-        : option.disabled) ||
-      !fiberProps ||
-      typeof fiberProps.setSelectedModel !== 'function'
-    ) {
+    const liveFp = (openPsModelBtn ? getModelFiberProps(openPsModelBtn) : null) || fiberProps;
+    const isNonSel = (opt) =>
+      typeof periodicCore?.isNonSelectableModelOption === 'function'
+        ? periodicCore.isNonSelectableModelOption(opt)
+        : !opt || opt.disabled === true;
+    if (!option || !liveFp || typeof liveFp.setSelectedModel !== 'function') return;
+    if (isNonSel(option)) {
+      openPsDrawer?._agCsRefreshContent?.();
       return;
     }
+    let commitOpt = option;
+    if (Array.isArray(liveFp.modelOptions)) {
+      const liveMatch =
+        typeof periodicCore?.findLiveSelectableOption === 'function'
+          ? periodicCore.findLiveSelectableOption(liveFp.modelOptions, option)
+          : liveFp.modelOptions.find(
+              (o) =>
+                o &&
+                !isNonSel(o) &&
+                ((o.modelId && option.modelId && o.modelId === option.modelId) ||
+                  (o.value !== undefined && o.value !== 0 && o.value === option.value) ||
+                  (o.label && option.label && o.label === option.label))
+            ) || null;
+      if (!liveMatch) {
+        openPsDrawer?._agCsRefreshContent?.();
+        return;
+      }
+      commitOpt = liveMatch;
+    }
     try {
-      fiberProps.setSelectedModel(option);
+      liveFp.setSelectedModel(commitOpt);
     } catch {}
     closePeriodicSelector();
     if (typeof requestAnimationFrame === 'function') {
@@ -7311,19 +7350,8 @@
     if (!drawer || !periodicCore) return;
     drawer.textContent = '';
 
-    const lang = getLang();
-    const ui = uiText(lang);
-    const fiberProps = getModelFiberProps(openPsModelBtn);
-    const lockedOpts =
-      typeof periodicCore.collectPlanLockedOptions === 'function'
-        ? periodicCore.collectPlanLockedOptions(fiberProps)
-        : [];
-    const grouped = periodicCore.groupModelOptions(
-      fiberProps?.modelOptions || [],
-      fiberProps?.selectedModel || null,
-      lockedOpts
-    );
-    const curEffortId = periodicCore.parseOptionEffort(fiberProps?.selectedModel?.label).effortId || 'high';
+    const initialLive = resolvePeriodicLiveState(openPsModelBtn);
+    const { grouped, ui } = initialLive;
 
     const header = createEl('div', 'ag-cs-ps-header');
     header.appendChild(createEl('span', 'ag-cs-ps-title', ui.psTitle || 'Model selection'));
@@ -7425,7 +7453,9 @@
     const tabsRow = createEl('div', 'ag-cs-ps-tabs');
     const contentArea = createEl('div', 'ag-cs-ps-content');
 
-    const hasCat = (cat) => grouped.families.some((f) => f.category === cat);
+    const hasCat = (cat) =>
+      grouped.families.some((f) => f.category === cat) ||
+      (grouped.lockedFamilies || []).some((f) => f.category === cat);
     const tabSpecs = [
       { id: 'periodic', label: '4', isFour: true },
       { id: 'all', label: ui.psTabAll || 'All' },
@@ -7444,6 +7474,10 @@
         else el.classList.remove('is-active');
         el.setAttribute('aria-selected', active ? 'true' : 'false');
       }
+    };
+    const renderLiveContent = (liveOverride = null) => {
+      const live = liveOverride || resolvePeriodicLiveState(openPsModelBtn);
+      renderPeriodicContentArea(contentArea, live.grouped, live.fiberProps, live.curEffortId, live.ui);
     };
 
     for (const spec of tabSpecs) {
@@ -7464,7 +7498,7 @@
           clearBtn.style.display = 'none';
         }
         syncTabsActive();
-        renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+        renderLiveContent();
       });
       tabButtons.push({ id: spec.id, el: tb });
       tabsRow.appendChild(tb);
@@ -7474,35 +7508,24 @@
       psQuery = searchInput.value || '';
       clearBtn.style.display = psQuery ? '' : 'none';
       syncTabsActive();
-      renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+      renderLiveContent();
     });
     clearBtn.addEventListener('click', () => {
       psQuery = '';
       searchInput.value = '';
       clearBtn.style.display = 'none';
       syncTabsActive();
-      renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+      renderLiveContent();
       if (typeof searchInput.focus === 'function') searchInput.focus();
     });
 
     syncTabsActive();
     body.appendChild(tabsRow);
-    renderPeriodicContentArea(contentArea, grouped, fiberProps, curEffortId, ui);
+    renderLiveContent(initialLive);
     body.appendChild(contentArea);
     drawer.appendChild(body);
     drawer._agCsRefreshContent = () => {
-      const latestFp = getModelFiberProps(openPsModelBtn);
-      const latestLocked =
-        typeof periodicCore.collectPlanLockedOptions === 'function'
-          ? periodicCore.collectPlanLockedOptions(latestFp)
-          : [];
-      const latestGrouped = periodicCore.groupModelOptions(
-        latestFp?.modelOptions || [],
-        latestFp?.selectedModel || null,
-        latestLocked
-      );
-      const latestEff = periodicCore.parseOptionEffort(latestFp?.selectedModel?.label).effortId || 'high';
-      renderPeriodicContentArea(contentArea, latestGrouped, latestFp, latestEff, uiText(getLang()));
+      renderLiveContent();
     };
   }
 
