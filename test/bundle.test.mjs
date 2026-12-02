@@ -3348,6 +3348,7 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
   };
 
   let getCascadeCalls = 0;
+  let quotaCalls = 0;
   const rootStore = {
     getState: () => ({
       conversation: { convoState: { type: 'active', cascadeId } },
@@ -3358,6 +3359,19 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
             stepCount: 0,
             status: 1,
             lastModifiedTime: { seconds: '1795181631' },
+          },
+        },
+      },
+      modelQuotaApi: {
+        queries: {
+          all: {
+            status: 'fulfilled',
+            endpointName: 'getModelQuota',
+            fulfilledTimeStamp: 1795181631000,
+            data: {
+              groups: [{ name: 'Gemini', buckets: [{ window: '5h', disabled: false, remainingPct: 72 }] }],
+              isInitialized: true,
+            },
           },
         },
       },
@@ -3381,6 +3395,7 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
             throw new Error('ConnectError: [unimplemented] unimplemented: cloudproxy: GetConversation: unimplemented');
           },
           async retrieveUserQuotaSummary() {
+            quotaCalls++;
             return {
               groups: [{ name: 'Gemini', buckets: [{ window: '5h', disabled: false, remainingPct: 72 }] }],
             };
@@ -3457,6 +3472,7 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
 
     // Must not call unimplemented getCascadeTrajectory for cloud: true summary
     assert.equal(getCascadeCalls, 0);
+    assert.equal(quotaCalls, 0, 'Passive host modelQuotaApi cache must render 72% with zero auto quota RPCs');
     assert.equal(providerListeners.size, 1, 'Expected live subscription to cloud agentStateProvider.onDidChange');
 
     // Now cloud stream delivers steps with step-level modelUsage & empty generatorMetadata stubs
@@ -3549,6 +3565,7 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
     assert.ok(pop.innerHTML.includes('Gemini 4 Hydrogen (High)'));
 
     assert.equal(getCascadeCalls, 0);
+    assert.equal(quotaCalls, 0, 'Passive host modelQuotaApi cache must render 72% with zero auto quota RPCs');
 
     // Teardown must dispose agentStateProvider listener cleanly
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
@@ -3800,7 +3817,7 @@ test('fallback to createAgentStateProviderForConvo when getCascadeTrajectory thr
   }
 });
 
-test('hudBottomBar triggers quota fetch in context mode, low-context triggers /compact warning on target composer, copy reports telemetry, and 3-way loadSettings preserves local edits', async () => {
+test('hudBottomBar reads passive host quota cache in context mode without auto RPC, low-context triggers /compact warning on target composer, copy reports telemetry, and 3-way loadSettings preserves local edits', async () => {
   const timers = new Set();
   const makeEl = (tag, opts = {}) => {
     const attrs = new Map(Object.entries(opts.attrs || {}));
@@ -3983,14 +4000,29 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
   const fakeRootStore = {
     getState: () => ({
       trajectorySummaries: { [cascadeId]: { summary: { stepCount: 2, status: 1 } } },
-      userStatus: {
-        cascadeModelConfigData: {
-          clientModelGroups: [
-            {
-              groupName: 'Claude Sonnet',
-              buckets: [{ id: 'b5h', window: '5h', remainingFraction: 0.65, resetTime: new Date(Date.now() + 3600000).toISOString() }],
+      modelQuotaApi: {
+        queries: {
+          all: {
+            status: 'fulfilled',
+            endpointName: 'getModelQuota',
+            fulfilledTimeStamp: Date.now() - 2000,
+            data: {
+              groups: [
+                {
+                  displayName: 'Claude Sonnet',
+                  buckets: [
+                    {
+                      bucketId: 'b5h',
+                      window: '5h',
+                      remaining: { case: 'remainingFraction', value: 0.65 },
+                      resetTime: new Date(Date.now() + 3600000).toISOString(),
+                    },
+                  ],
+                },
+              ],
+              isInitialized: true,
             },
-          ],
+          },
         },
       },
     }),
@@ -4069,8 +4101,8 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
     assert.equal(res.status, 'ok');
     await new Promise((r) => setTimeout(r, 120));
 
-    // 1. hudBottomBar must trigger quota fetch even when ringMode is 'context'
-    assert.ok(quotaCalls >= 1, 'Expected hudBottomBar to trigger quota fetch in context mode');
+    // 1. hudBottomBar must read passive host modelQuotaApi cache without auto quota RPC
+    assert.equal(quotaCalls, 0, 'Expected hudBottomBar to read passive host cache with zero auto quota RPCs');
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
     assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
 

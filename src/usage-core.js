@@ -171,6 +171,10 @@
 
   function tsToMs(ts) {
     if (!ts) return 0;
+    if (typeof ts === 'bigint') {
+      const n = Number(ts);
+      return Number.isFinite(n) && n > 0 ? (n > 1e11 ? n : n * 1000) : 0;
+    }
     if (typeof ts === 'number') return Number.isFinite(ts) && ts > 0 ? (ts > 1e11 ? ts : ts * 1000) : 0;
     if (ts instanceof Date) return Number.isFinite(ts.getTime()) && ts.getTime() > 0 ? ts.getTime() : 0;
     if (typeof ts === 'string') {
@@ -654,6 +658,10 @@
 
   function tsSec(ts) {
     if (!ts) return 0;
+    if (typeof ts === 'bigint') {
+      const n = Number(ts);
+      return Number.isFinite(n) && n > 0 ? (n > 1e11 ? n / 1000 : n) : 0;
+    }
     if (typeof ts === 'number') return Number.isFinite(ts) && ts > 0 ? (ts > 1e11 ? ts / 1000 : ts) : 0;
     if (ts instanceof Date) return Number.isFinite(ts.getTime()) && ts.getTime() > 0 ? ts.getTime() / 1000 : 0;
     if (typeof ts === 'string') {
@@ -1987,6 +1995,104 @@
     return convoData;
   }
 
+  const QUOTA_MANUAL_REFRESH_COOLDOWN_MS = 180000;
+
+  // Passively read host Redux quota cache without triggering network requests.
+  // Matches Antigravity v2.37+ RTK Query slice `modelQuotaApi.queries` (endpoint `getModelQuota`, key `all`)
+  // and falls back to `userStatus.cascadeModelConfigData.clientModelConfigs` when `queries` is cold.
+  function extractHostQuotaCache(storeState) {
+    if (!storeState || typeof storeState !== 'object') {
+      return { raw: null, source: 'none', updatedAt: 0, readFailed: false, cacheKey: '' };
+    }
+    const queries = storeState.modelQuotaApi?.queries;
+    if (queries && typeof queries === 'object') {
+      let best = null;
+      let bestKey = '';
+      let bestHasGroups = false;
+      let bestTs = -1;
+      let bestFailed = true;
+      for (const [key, entry] of Object.entries(queries)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const data = entry.data;
+        if (!data || typeof data !== 'object') continue;
+        const groups = Array.isArray(data.response?.groups)
+          ? data.response.groups
+          : Array.isArray(data.groups)
+          ? data.groups
+          : null;
+        if (!groups && entry.endpointName !== 'getModelQuota') continue;
+        const hasGroups = Boolean(groups && groups.length > 0);
+        const ts = Number(entry.fulfilledTimeStamp || entry.startedTimeStamp || 0);
+        const failed = Boolean(data.readFailed);
+        const better =
+          !best ||
+          (hasGroups && !bestHasGroups) ||
+          (hasGroups === bestHasGroups && !failed && bestFailed) ||
+          (hasGroups === bestHasGroups && failed === bestFailed && ts >= bestTs);
+        if (better) {
+          best = entry;
+          bestKey = key;
+          bestHasGroups = hasGroups;
+          bestTs = ts;
+          bestFailed = failed;
+        }
+      }
+      if (best && bestHasGroups) {
+        return {
+          raw: best.data,
+          source: 'modelQuotaApi',
+          updatedAt: Number(best.fulfilledTimeStamp || best.startedTimeStamp || 0),
+          readFailed: Boolean(best.data?.readFailed),
+          cacheKey: bestKey,
+        };
+      }
+    }
+
+    const userStatus = storeState.userStatus?.userStatus || storeState.userStatus || null;
+    const modelConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs;
+    const hasModelQuota =
+      Array.isArray(modelConfigs) &&
+      modelConfigs.some((m) => m && !m.disabled && typeof m.quotaInfo?.remainingFraction === 'number');
+    if (hasModelQuota) {
+      return {
+        raw: null,
+        source: 'userStatus',
+        updatedAt: 0,
+        readFailed: false,
+        cacheKey: '',
+      };
+    }
+
+    return { raw: null, source: 'none', updatedAt: 0, readFailed: false, cacheKey: '' };
+  }
+
+  function getQuotaCooldownStatus(lastManualRefreshAt, nowMs = Date.now(), cooldownMs = QUOTA_MANUAL_REFRESH_COOLDOWN_MS) {
+    const last = Number(lastManualRefreshAt || 0);
+    const limit = Math.max(0, Number(cooldownMs) || 0);
+    if (!(last > 0) || !(limit > 0)) {
+      return { inCooldown: false, remainingMs: 0, remainingSec: 0 };
+    }
+    const elapsed = Math.max(0, Number(nowMs) - last);
+    const remainingMs = Math.max(0, limit - elapsed);
+    return {
+      inCooldown: remainingMs > 0,
+      remainingMs,
+      remainingSec: remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0,
+    };
+  }
+
+  function fmtCooldownWait(remainingSec, langOrZh) {
+    const sec = Math.max(1, Math.ceil(Number(remainingSec) || 0));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    const l = resolveLang(langOrZh);
+    if (l === 'zh-CN') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分钟`) : `${s}秒`;
+    if (l === 'zh-TW') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分鐘`) : `${s}秒`;
+    if (l === 'yue') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分鐘`) : `${s}秒`;
+    if (l === 'ja') return m > 0 ? (s > 0 ? `${m}分${s}秒` : `${m}分`) : `${s}秒`;
+    return m > 0 ? (s > 0 ? `${m}m ${s}s` : `${m}m`) : `${s}s`;
+  }
+
   function normalizeQuotaData(quotaRes, userStatusOrState, storeCredits, langOrZh) {
     const lang = langOrZh === undefined ? 'zh-CN' : resolveLang(langOrZh);
     const userStatus = userStatusOrState?.userStatus ? userStatusOrState.userStatus : userStatusOrState;
@@ -2352,6 +2458,10 @@
     extractUserPromptText,
     analyzeActiveConversation,
     attachSubagentSummaries,
+    QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+    extractHostQuotaCache,
+    getQuotaCooldownStatus,
+    fmtCooldownWait,
     normalizeQuotaData,
     getActiveQuotaInfo,
     computeRingTelemetry,

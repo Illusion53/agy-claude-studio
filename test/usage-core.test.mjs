@@ -1028,3 +1028,102 @@ test('analyzeActiveConversation skips 0-token generatorMetadata startup stubs fr
   assert.equal(info.turnDetails[1].turn, 2);
   assert.equal(info.turnDetails[1].inProgress, true, 'Turn 2 with active thinking step (status=1) must have inProgress=true');
 });
+
+test('extractHostQuotaCache, getQuotaCooldownStatus, fmtCooldownWait, and BigInt timestamps handle live v2.37.0 host state', () => {
+  assert.equal(usageCore.QUOTA_MANUAL_REFRESH_COOLDOWN_MS, 180000);
+
+  // BigInt timestamp support (direct BigInt & protobuf { seconds: BigInt })
+  const futureSec = BigInt(Math.floor(Date.now() / 1000) + 5400);
+  assert.equal(usageCore.tsSec(futureSec), Number(futureSec));
+  assert.equal(usageCore.tsSec({ seconds: futureSec, nanos: 0 }), Number(futureSec));
+
+  // 1. Live v2.37.0 modelQuotaApi.queries shape (`all` key, `getModelQuota`, fulfilledTimeStamp)
+  const newerData = {
+    groups: [
+      {
+        displayName: 'Gemini',
+        buckets: [
+          {
+            bucketId: 'b5h',
+            window: '5h',
+            disabled: false,
+            remaining: { case: 'remainingFraction', value: 0.88 },
+            resetTime: { seconds: futureSec, nanos: 0 },
+          },
+        ],
+      },
+    ],
+    isInitialized: true,
+  };
+  const hostHit = usageCore.extractHostQuotaCache({
+    modelQuotaApi: {
+      queries: {
+        oldKey: {
+          status: 'fulfilled',
+          endpointName: 'getModelQuota',
+          fulfilledTimeStamp: 1000,
+          data: { groups: [{ displayName: 'Old', buckets: [] }], readFailed: true },
+        },
+        all: {
+          status: 'fulfilled',
+          endpointName: 'getModelQuota',
+          fulfilledTimeStamp: 2000,
+          data: newerData,
+        },
+      },
+    },
+  });
+  assert.equal(hostHit.source, 'modelQuotaApi');
+  assert.equal(hostHit.raw, newerData);
+  assert.equal(hostHit.updatedAt, 2000);
+  assert.equal(hostHit.cacheKey, 'all');
+  assert.equal(hostHit.readFailed, false);
+
+  // Normalized with BigInt resetTime produces valid resetSeconds and remainingPct
+  const norm = usageCore.normalizeQuotaData(hostHit.raw, null, null, 'zh-CN');
+  assert.equal(norm.groups.length, 1);
+  assert.equal(Math.round(norm.groups[0].effectiveRemainingPct), 88);
+  assert.equal(norm.groups[0].b5h.resetSeconds, Number(futureSec));
+
+  // 2. Cold modelQuotaApi.queries ({}) falls back passively to userStatus.cascadeModelConfigData.clientModelConfigs
+  const userFallback = usageCore.extractHostQuotaCache({
+    modelQuotaApi: { queries: {} },
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          {
+            label: 'Gemini 4 Neon (High)',
+            disabled: false,
+            quotaInfo: { remainingFraction: 0.8808, resetTime: { seconds: futureSec, nanos: 0 } },
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(userFallback.source, 'userStatus');
+  assert.equal(userFallback.raw, null);
+
+  // 3. Completely empty store returns source='none'
+  assert.equal(usageCore.extractHostQuotaCache({ modelQuotaApi: { queries: {} } }).source, 'none');
+  assert.equal(usageCore.extractHostQuotaCache(null).source, 'none');
+
+  // 4. Cooldown helper enforces exact 180s window
+  const base = 1_700_000_000_000;
+  assert.deepEqual(usageCore.getQuotaCooldownStatus(0, base), { inCooldown: false, remainingMs: 0, remainingSec: 0 });
+  const cd1 = usageCore.getQuotaCooldownStatus(base, base + 5500);
+  assert.equal(cd1.inCooldown, true);
+  assert.equal(cd1.remainingMs, 174500);
+  assert.equal(cd1.remainingSec, 175);
+  const cdDone = usageCore.getQuotaCooldownStatus(base, base + 180000);
+  assert.equal(cdDone.inCooldown, false);
+  assert.equal(cdDone.remainingMs, 0);
+
+  // 5. Cooldown wait formatter across all 5 languages
+  assert.equal(usageCore.fmtCooldownWait(180, 'zh-CN'), '3分钟');
+  assert.equal(usageCore.fmtCooldownWait(125, 'zh-CN'), '2分5秒');
+  assert.equal(usageCore.fmtCooldownWait(180, 'zh-TW'), '3分鐘');
+  assert.equal(usageCore.fmtCooldownWait(180, 'yue'), '3分鐘');
+  assert.equal(usageCore.fmtCooldownWait(125, 'en'), '2m 5s');
+  assert.equal(usageCore.fmtCooldownWait(45, 'en'), '45s');
+  assert.equal(usageCore.fmtCooldownWait(180, 'ja'), '3分');
+});

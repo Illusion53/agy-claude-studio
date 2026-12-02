@@ -670,6 +670,7 @@
           ('trajectorySummaries' in st ||
             'cascadeTrajectorySummaries' in st ||
             'userStatus' in st ||
+            'modelQuotaApi' in st ||
             'conversation' in st)
       );
     } catch {
@@ -1814,9 +1815,17 @@
   }
   const knownModelMaxCtx = new Map(); // normalized model base -> maxContextTokens
   const expandedHudGroups = new Set();
+  const QUOTA_MANUAL_REFRESH_COOLDOWN_MS =
+    Number(usageCore?.QUOTA_MANUAL_REFRESH_COOLDOWN_MS) || 180000;
   let cachedQuotaData = null;
   let quotaFetchPromise = null;
-  let lastQuotaFetchAt = 0;
+  let lastManualQuotaRefreshAt = 0;
+  let manualQuotaSnapshot = null; // { raw, fetchedAt }
+  let quotaCacheSource = 'none'; // 'modelQuotaApi' | 'userStatus' | 'manual' | 'none'
+  let quotaCacheUpdatedAt = 0;
+  let quotaPassiveSig = null;
+  let quotaFeedback = null; // { text, kind, until }
+  let quotaFeedbackTimer = null;
   let openPopover = null;
   let openPopoverAnchor = null;
   let openPopoverCascadeId = '';
@@ -2029,33 +2038,208 @@
     return usageCore.estimateTextTokens(raw);
   }
 
-  async function fetchQuotaData(force = false) {
+  function clearQuotaFeedback() {
+    if (quotaFeedbackTimer) {
+      clearTimeout(quotaFeedbackTimer);
+      quotaFeedbackTimer = null;
+    }
+    quotaFeedback = null;
+  }
+
+  function setQuotaFeedback(text, kind = 'info', durationMs = 3600) {
+    clearQuotaFeedback();
+    if (!text) return;
+    quotaFeedback = { text: String(text), kind, until: Date.now() + durationMs };
+    quotaFeedbackTimer = setTimeout(() => {
+      quotaFeedbackTimer = null;
+      quotaFeedback = null;
+      if (!destroyed && openPopover && openPopover.isConnected && activeHudTab === 'quotas') {
+        const card = openPopoverAnchor?.closest?.('.surface-composer-card');
+        const latest = openPopover._agCsRenderedData || resolveCardConvoData(card, null);
+        renderContextPopoverContent(openPopover, latest, openPopoverCascadeId);
+        if (openPopoverAnchor && openPopoverAnchor.isConnected) {
+          positionPopoverAboveAnchor(openPopover, openPopoverAnchor);
+        }
+      }
+    }, durationMs);
+  }
+
+  function getQuotaManualCooldown(nowMs = Date.now()) {
+    if (typeof usageCore?.getQuotaCooldownStatus === 'function') {
+      return usageCore.getQuotaCooldownStatus(lastManualQuotaRefreshAt, nowMs, QUOTA_MANUAL_REFRESH_COOLDOWN_MS);
+    }
+    if (!(lastManualQuotaRefreshAt > 0)) return { inCooldown: false, remainingMs: 0, remainingSec: 0 };
+    const remainingMs = Math.max(0, QUOTA_MANUAL_REFRESH_COOLDOWN_MS - Math.max(0, nowMs - lastManualQuotaRefreshAt));
+    return { inCooldown: remainingMs > 0, remainingMs, remainingSec: remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0 };
+  }
+
+  function formatQuotaCooldownWait(remainingSec, lang) {
+    if (typeof usageCore?.fmtCooldownWait === 'function') {
+      return usageCore.fmtCooldownWait(remainingSec, lang);
+    }
+    const sec = Math.max(1, Math.ceil(Number(remainingSec) || 0));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? (s > 0 ? `${m}m ${s}s` : `${m}m`) : `${s}s`;
+  }
+
+  // Strictly passive quota reader: reads Antigravity host Redux cache (`modelQuotaApi.queries`
+  // or `userStatus.cascadeModelConfigData.clientModelConfigs`) with zero RPC calls or timers.
+  function syncPassiveQuotaCache(forceRecompute = false) {
+    if (typeof usageCore?.normalizeQuotaData !== 'function') {
+      return { data: cachedQuotaData, changed: false };
+    }
     const h = ensureHooks(true);
-    if (!h) return cachedQuotaData;
-    const now = Date.now();
-    if (!force && cachedQuotaData && now - lastQuotaFetchAt < 25000) return cachedQuotaData;
+    const store = h?.store || findHostReduxStore();
+    let st = null;
+    try {
+      st = store?.getState?.() || null;
+    } catch {
+      st = null;
+    }
+    const lang = getLang();
+    const hostCache =
+      typeof usageCore.extractHostQuotaCache === 'function'
+        ? usageCore.extractHostQuotaCache(st)
+        : { raw: null, source: 'none', updatedAt: 0, readFailed: false, cacheKey: '' };
+
+    const manualGroups = manualQuotaSnapshot?.raw?.response?.groups || manualQuotaSnapshot?.raw?.groups || [];
+    const hasManualGroups = Array.isArray(manualGroups) && manualGroups.length > 0;
+    const hostHasNewerApi =
+      hostCache.source === 'modelQuotaApi' &&
+      (!manualQuotaSnapshot || hostCache.updatedAt >= manualQuotaSnapshot.fetchedAt);
+
+    let chosenRaw = null;
+    let chosenSource = 'none';
+    let chosenUpdatedAt = 0;
+
+    if (hostHasNewerApi) {
+      chosenRaw = hostCache.raw;
+      chosenSource = 'modelQuotaApi';
+      chosenUpdatedAt = hostCache.updatedAt || 0;
+    } else if (hasManualGroups) {
+      chosenRaw = manualQuotaSnapshot.raw;
+      chosenSource = 'manual';
+      chosenUpdatedAt = manualQuotaSnapshot.fetchedAt || 0;
+    } else if (hostCache.source === 'modelQuotaApi') {
+      chosenRaw = hostCache.raw;
+      chosenSource = 'modelQuotaApi';
+      chosenUpdatedAt = hostCache.updatedAt || 0;
+    } else if (hostCache.source === 'userStatus') {
+      chosenRaw = null;
+      chosenSource = 'userStatus';
+      chosenUpdatedAt = 0;
+    } else if (manualQuotaSnapshot) {
+      chosenRaw = manualQuotaSnapshot.raw;
+      chosenSource = 'manual';
+      chosenUpdatedAt = manualQuotaSnapshot.fetchedAt || 0;
+    }
+
+    const modelConfigsRef = st?.userStatus?.cascadeModelConfigData?.clientModelConfigs || null;
+    const creditsRef = st?.credits || null;
+    const userTierRef = st?.userStatus?.userTier || null;
+    const planStatusRef = st?.userStatus?.planStatus || null;
+
+    if (
+      !forceRecompute &&
+      quotaPassiveSig &&
+      quotaPassiveSig.raw === chosenRaw &&
+      quotaPassiveSig.source === chosenSource &&
+      quotaPassiveSig.updatedAt === chosenUpdatedAt &&
+      quotaPassiveSig.modelConfigs === modelConfigsRef &&
+      quotaPassiveSig.credits === creditsRef &&
+      quotaPassiveSig.userTier === userTierRef &&
+      quotaPassiveSig.planStatus === planStatusRef &&
+      quotaPassiveSig.lang === lang
+    ) {
+      return { data: cachedQuotaData, changed: false };
+    }
+
+    const nextData =
+      chosenSource === 'none' && !creditsRef && !userTierRef && !planStatusRef
+        ? null
+        : usageCore.normalizeQuotaData(chosenRaw, st, creditsRef, lang);
+
+    const changed =
+      quotaCacheSource !== chosenSource ||
+      quotaCacheUpdatedAt !== chosenUpdatedAt ||
+      Boolean(cachedQuotaData) !== Boolean(nextData) ||
+      (cachedQuotaData?.groups?.length || 0) !== (nextData?.groups?.length || 0) ||
+      quotaPassiveSig?.raw !== chosenRaw ||
+      quotaPassiveSig?.modelConfigs !== modelConfigsRef ||
+      quotaPassiveSig?.credits !== creditsRef ||
+      quotaPassiveSig?.lang !== lang;
+
+    cachedQuotaData = nextData;
+    quotaCacheSource = chosenSource;
+    quotaCacheUpdatedAt = chosenUpdatedAt;
+    quotaPassiveSig = {
+      raw: chosenRaw,
+      source: chosenSource,
+      updatedAt: chosenUpdatedAt,
+      modelConfigs: modelConfigsRef,
+      credits: creditsRef,
+      userTier: userTierRef,
+      planStatus: planStatusRef,
+      lang,
+    };
+    return { data: cachedQuotaData, changed };
+  }
+
+  // Explicit user-triggered single quota refresh, strictly guarded by a 180s cooldown.
+  async function refreshQuotaManually() {
+    syncPassiveQuotaCache();
     if (quotaFetchPromise) return quotaFetchPromise;
+    const now = Date.now();
+    const cd = getQuotaManualCooldown(now);
+    if (cd.inCooldown) {
+      return {
+        ok: false,
+        status: 'cooldown',
+        remainingMs: cd.remainingMs,
+        remainingSec: cd.remainingSec,
+        data: cachedQuotaData,
+      };
+    }
+    const h = ensureHooks(true);
+    if (!h || typeof h.svc?.retrieveUserQuotaSummary !== 'function') {
+      return {
+        ok: false,
+        status: 'unavailable',
+        remainingMs: 0,
+        remainingSec: 0,
+        data: cachedQuotaData,
+      };
+    }
+    lastManualQuotaRefreshAt = now;
     quotaFetchPromise = (async () => {
+      let fetched = false;
       try {
-        let raw = null;
-        if (typeof h.svc?.retrieveUserQuotaSummary === 'function') {
-          raw = await h.svc.retrieveUserQuotaSummary({});
-        }
-        if (typeof usageCore.normalizeQuotaData === 'function') {
-          const st = h.store?.getState?.() || null;
-          cachedQuotaData = usageCore.normalizeQuotaData(raw, st, st?.credits || null, getLang());
-        }
-        lastQuotaFetchAt = Date.now();
-      } catch {} finally {
+        const raw = await h.svc.retrieveUserQuotaSummary({});
+        const doneAt = Date.now();
+        lastManualQuotaRefreshAt = doneAt;
+        manualQuotaSnapshot = { raw, fetchedAt: doneAt };
+        syncPassiveQuotaCache(true);
+        fetched = true;
+      } catch {
+        lastManualQuotaRefreshAt = Date.now();
+      } finally {
         quotaFetchPromise = null;
       }
-      return cachedQuotaData;
+      return {
+        ok: fetched,
+        status: fetched ? 'refreshed' : 'error',
+        remainingMs: QUOTA_MANUAL_REFRESH_COOLDOWN_MS,
+        remainingSec: Math.ceil(QUOTA_MANUAL_REFRESH_COOLDOWN_MS / 1000),
+        data: cachedQuotaData,
+      };
     })();
     return quotaFetchPromise;
   }
 
   function getActiveQuotaForInfo(data, card) {
     if (typeof usageCore.getActiveQuotaInfo !== 'function') return null;
+    syncPassiveQuotaCache();
     const modelLabel = getCurrentModelLabel(card) || data?.lastModel || '';
     return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
   }
@@ -3866,12 +4050,40 @@
         }
       `;
     } else if (activeHudTab === 'quotas') {
+      syncPassiveQuotaCache();
       const groups = Array.isArray(cachedQuotaData?.groups) ? cachedQuotaData.groups : [];
+      const cd = getQuotaManualCooldown();
+      const waitStr = cd.inCooldown ? formatQuotaCooldownWait(cd.remainingSec, lang) : '';
+      const isQuotaRefreshing = Boolean(quotaFetchPromise);
+      const refreshQuotaLabel = isQuotaRefreshing
+        ? ui.quotaRefreshingLabel || 'Refreshing…'
+        : cd.inCooldown
+        ? `↻ ${typeof ui.quotaCooldownShort === 'function' ? ui.quotaCooldownShort(waitStr) : `Wait ${waitStr}`}`
+        : `↻ ${ui.quotaManualRefreshBtn || 'Refresh'}`;
+      const refreshQuotaTitle = cd.inCooldown
+        ? typeof ui.quotaCooldownMsg === 'function'
+          ? ui.quotaCooldownMsg(waitStr)
+          : `Quotas were just refreshed — available again in ${waitStr}`
+        : ui.quotaManualRefreshTitle || 'Manually refresh model quotas (once every 3 minutes)';
+      const sourceLabel =
+        quotaCacheSource === 'modelQuotaApi' || quotaCacheSource === 'userStatus'
+          ? ui.quotaSourceHost || 'Host cache'
+          : quotaCacheSource === 'manual'
+          ? ui.quotaSourceManual || 'Refreshed'
+          : '';
+      const activeFeedback = quotaFeedback && Date.now() < quotaFeedback.until ? quotaFeedback : null;
       tabBodyHtml = `
-        <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.quotaPoolsTitle || 'Model Quota Pools Remaining')}</div>
+        <div class="ag-cs-ctx-sec-head">
+          <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.quotaPoolsTitle || 'Model Quota Pools Remaining')}</div>
+          <div class="ag-cs-ctx-sec-meta">
+            ${sourceLabel ? `<span class="ag-cs-ctx-quota-source">${escapeHtml(sourceLabel)}</span>` : ''}
+            <button type="button" class="ag-cs-ctx-act-btn ag-cs-ctx-quota-refresh-btn${cd.inCooldown ? ' is-cooldown' : ''}" data-ctx-act="refresh-quota" title="${escapeHtml(refreshQuotaTitle)}">${escapeHtml(refreshQuotaLabel)}</button>
+          </div>
+        </div>
+        ${activeFeedback ? `<div class="ag-cs-ctx-quota-hint" data-kind="${escapeHtml(activeFeedback.kind || 'info')}">${escapeHtml(activeFeedback.text)}</div>` : ''}
         ${
           groups.length === 0
-            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaLoading || 'Loading model quota status…')}</div>`
+            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(isQuotaRefreshing ? ui.quotaLoading || 'Loading model quota status…' : ui.quotaPassiveEmpty || 'No local quota cache yet — click refresh to fetch manually')}</div>`
             : `<div class="ag-cs-ctx-quota-list">
                 ${groups
                   .map((g) => {
@@ -4008,13 +4220,83 @@
               clipOk ? 'ok' : 'error'
             );
           });
-        } else if (act === 'refresh') {
-          Promise.all([fetchActiveConvo(cascadeId, true), fetchQuotaData(true)]).then(([fresh]) => {
-            if (openPopover === pop && pop.isConnected) {
-              renderContextPopoverContent(pop, fresh || data, cascadeId);
+        } else if (act === 'refresh' || act === 'refresh-quota') {
+          const curLang = getLang();
+          const curUi = uiText(curLang);
+          const applyQuotaManualOutcome = (qRes) => {
+            if (!qRes) return;
+            if (qRes.status === 'cooldown') {
+              const waitStr = formatQuotaCooldownWait(qRes.remainingSec, curLang);
+              const msg =
+                typeof curUi.quotaCooldownMsg === 'function'
+                  ? curUi.quotaCooldownMsg(waitStr)
+                  : `Quotas were just refreshed — available again in ${waitStr}`;
+              setQuotaFeedback(msg, 'cooldown');
+              if (act === 'refresh' && btn.isConnected) {
+                clearTimeout(btn._agCsFeedbackTimer);
+                btn.setAttribute('data-action-state', 'cooldown');
+                btn.setAttribute('title', msg);
+                btn._agCsFeedbackTimer = setTimeout(() => {
+                  if (!btn.isConnected) return;
+                  const resetUi = uiText(getLang());
+                  btn.removeAttribute('data-action-state');
+                  btn.setAttribute('title', resetUi.refreshBtnTitle || 'Refresh telemetry');
+                }, 2200);
+              }
+            } else if (qRes.status === 'unavailable') {
+              setQuotaFeedback(
+                curUi.quotaRefreshUnavailable || 'Manual refresh is temporarily unavailable; showing host cache',
+                'info'
+              );
+            } else if (qRes.status === 'error') {
+              setQuotaFeedback(curUi.actionFailedLabel || '✕ Failed', 'info');
+            } else if (qRes.status === 'refreshed') {
+              clearQuotaFeedback();
+              scheduleSync();
+              if (openPsDrawer && openPsDrawer.isConnected && typeof openPsDrawer._agCsRefreshContent === 'function') {
+                openPsDrawer._agCsRefreshContent();
+              }
+            }
+          };
+
+          if (act === 'refresh-quota') {
+            const qProm = refreshQuotaManually();
+            if (quotaFetchPromise && openPopover === pop && pop.isConnected) {
+              renderContextPopoverContent(pop, data, cascadeId);
               if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
             }
-          });
+            qProm.then((qRes) => {
+              applyQuotaManualOutcome(qRes);
+              if (openPopover === pop && pop.isConnected) {
+                const latest = activeTrajCache.get(cascadeId)?.data || data;
+                renderContextPopoverContent(pop, latest, cascadeId);
+                if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
+              }
+            });
+          } else {
+            const convoProm = cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null);
+            const quotaProm = refreshQuotaManually();
+            Promise.all([convoProm, quotaProm]).then(([fresh, qRes]) => {
+              applyQuotaManualOutcome(qRes);
+              if (openPopover === pop && pop.isConnected) {
+                renderContextPopoverContent(pop, fresh || data, cascadeId);
+                if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
+                if (qRes?.status === 'cooldown') {
+                  const freshBtn = pop.querySelector('button[data-ctx-act="refresh"]');
+                  if (freshBtn) {
+                    const waitStr = formatQuotaCooldownWait(qRes.remainingSec, getLang());
+                    const latestUi = uiText(getLang());
+                    const msg =
+                      typeof latestUi.quotaCooldownMsg === 'function'
+                        ? latestUi.quotaCooldownMsg(waitStr)
+                        : `Quotas were just refreshed — available again in ${waitStr}`;
+                    freshBtn.setAttribute('data-action-state', 'cooldown');
+                    freshBtn.setAttribute('title', msg);
+                  }
+                }
+              }
+            });
+          }
         }
       });
     });
@@ -4077,20 +4359,20 @@
     pop.setAttribute('data-ag-no-i18n', '');
     openPopover = pop;
     openPopoverAnchor = anchor;
+    syncPassiveQuotaCache();
     renderContextPopoverContent(pop, data, cascadeId);
     document.body.appendChild(pop);
     positionPopoverAboveAnchor(pop, anchor);
 
-    Promise.all([
-      cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null),
-      fetchQuotaData(false),
-    ]).then(([fresh]) => {
-      if (openPopover === pop && pop.isConnected) {
-        const latest = fresh || activeTrajCache.get(cascadeId)?.data || data;
-        renderContextPopoverContent(pop, latest, cascadeId);
-        positionPopoverAboveAnchor(pop, anchor);
-      }
-    });
+    if (cascadeId) {
+      fetchActiveConvo(cascadeId, true).then((fresh) => {
+        if (openPopover === pop && pop.isConnected) {
+          const latest = fresh || activeTrajCache.get(cascadeId)?.data || data;
+          renderContextPopoverContent(pop, latest, cascadeId);
+          positionPopoverAboveAnchor(pop, anchor);
+        }
+      });
+    }
   }
 
   let lastUserSubmitAt = 0;
@@ -6882,7 +7164,9 @@
   }
 
   function resolveQuotaBadgeText(baseName, ui) {
-    if (typeof usageCore?.getActiveQuotaInfo !== 'function' || !cachedQuotaData) return '';
+    if (typeof usageCore?.getActiveQuotaInfo !== 'function') return '';
+    syncPassiveQuotaCache();
+    if (!cachedQuotaData) return '';
     const q = usageCore.getActiveQuotaInfo(cachedQuotaData, baseName);
     if (!q || typeof q.effectiveRemainingPct !== 'number') return '';
     const label = ui.psQuotaLabel || 'Quota';
@@ -7493,6 +7777,7 @@
 
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
+    syncPassiveQuotaCache();
     renderPeriodicDrawerShell(drawer);
     positionPeriodicPopover(drawer, openPsTrigger || openPsModelBtn);
 
@@ -7503,17 +7788,6 @@
         }
       };
       window.addEventListener('resize', openPsResizeFn);
-    }
-
-    if (!cachedQuotaData || Date.now() - lastQuotaFetchAt >= 25000) {
-      const qp = fetchQuotaData(false);
-      if (qp && typeof qp.then === 'function') {
-        qp.then((q) => {
-          if (!destroyed && q && openPsDrawer === drawer && drawer.isConnected && typeof drawer._agCsRefreshContent === 'function') {
-            drawer._agCsRefreshContent();
-          }
-        });
-      }
     }
   }
 
@@ -10033,6 +10307,7 @@
       const baseData = cached || createEmptyConvoData(cascadeId, getKnownMaxContextForCard(card, null));
       if (isPrimary) activeInfoForCrab = cached;
 
+      syncPassiveQuotaCache();
       commitComposerHud(card, footer, baseData, { isPrimary, turnBadgeData: cached });
 
       if (inConvo && cascadeId) {
@@ -10056,22 +10331,6 @@
             }
           }
         });
-      }
-      const needQuotaPoll =
-        isQuotaRingMode(cfg.ringMode) ||
-        cfg.hudBottomBar === true ||
-        Boolean(openPopover && openPopover.isConnected && activeHudTab === 'quotas');
-      if (needQuotaPoll) {
-        const needQuotaRefresh = !cachedQuotaData || Date.now() - lastQuotaFetchAt >= 25000;
-        const qProm = fetchQuotaData(false);
-        if (needQuotaRefresh && qProm && typeof qProm.then === 'function') {
-          qProm.then((q) => {
-            if (!destroyed && q && isCardStillInCascade(card, cascadeId)) {
-              const latest = resolveCardConvoData(card, baseData);
-              commitComposerHud(card, footer, latest);
-            }
-          });
-        }
       }
     }
 
@@ -12956,6 +13215,20 @@
         cancelSideQuestionRestore();
       }
     }
+    const { changed: quotaChanged } = syncPassiveQuotaCache();
+    if (quotaChanged) {
+      if (openPopover && openPopover.isConnected) {
+        const card = openPopoverAnchor?.closest?.('.surface-composer-card');
+        const latest = openPopover._agCsRenderedData || resolveCardConvoData(card, null);
+        renderContextPopoverContent(openPopover, latest, openPopoverCascadeId);
+        if (openPopoverAnchor && openPopoverAnchor.isConnected) {
+          positionPopoverAboveAnchor(openPopover, openPopoverAnchor);
+        }
+      }
+      if (openPsDrawer && openPsDrawer.isConnected && typeof openPsDrawer._agCsRefreshContent === 'function') {
+        openPsDrawer._agCsRefreshContent();
+      }
+    }
     const inHero = Boolean(document.querySelector('.agy-home'));
     if (inHero && cfg.homeLayout === 'studio') {
       refreshUsageRollup(false);
@@ -13601,6 +13874,14 @@
       }
     }
     cancelSideQuestionRestore();
+    clearQuotaFeedback();
+    cachedQuotaData = null;
+    quotaFetchPromise = null;
+    lastManualQuotaRefreshAt = 0;
+    manualQuotaSnapshot = null;
+    quotaCacheSource = 'none';
+    quotaCacheUpdatedAt = 0;
+    quotaPassiveSig = null;
     if (caretRaf) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(caretRaf);
       caretRaf = 0;
@@ -14225,6 +14506,8 @@
         hasEffortPopover: Boolean(openEffortPop && openEffortPop.isConnected),
         hasContextPopover: Boolean(openPopover && openPopover.isConnected),
         hasPeriodicSelector: Boolean(openPsDrawer && openPsDrawer.isConnected),
+        quotaSource: quotaCacheSource,
+        quotaManualCooldownMs: getQuotaManualCooldown().remainingMs,
       };
     },
     destroy() {
