@@ -145,6 +145,8 @@ const DEFAULT_CONFIG = {
   homeLayout: 'studio',
   homeRipple: true,
   composerRestyle: true,
+  stepTimelineStyle: 'guide',
+  workedForSummary: true,
   mascot: 'crab',
   logoInk: 'accent',
   pinRightPane: 'studio',
@@ -191,6 +193,8 @@ const CONFIG_VALIDATORS = {
   homeLayout: ['studio', 'classic', 'off'],
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
+  stepTimelineStyle: ['guide', 'card', 'off'],
+  workedForSummary: 'boolean',
   mascot: ['crab', 'off'],
   logoInk: ['accent', 'foreground', 'host'],
   pinRightPane: ['off', 'studio'],
@@ -345,6 +349,10 @@ function sanitizeConfig(raw) {
   if (!CONFIG_VALIDATORS.compactPreset.includes(out.compactPreset)) {
     out.compactPreset = DEFAULT_CONFIG.compactPreset;
   }
+  if (!CONFIG_VALIDATORS.stepTimelineStyle.includes(out.stepTimelineStyle)) {
+    out.stepTimelineStyle = DEFAULT_CONFIG.stepTimelineStyle;
+  }
+  out.workedForSummary = out.workedForSummary !== false;
   out.compactCustomText =
     typeof out.compactCustomText === 'string' ? out.compactCustomText.replace(/\0/g, '').slice(0, 600) : '';
   out.configSchemaVersion =
@@ -875,7 +883,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'quota-retry-core.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'quota-retry-core.js', 'stream-steps-core.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
@@ -1193,6 +1201,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsCustomThemes;
   delete globalThis.__agCsPeriodicCore;
   delete globalThis.__agCsQuotaRetryCore;
+  delete globalThis.__agCsStreamStepsCore;
   delete globalThis.__agCsI18nCore;
   delete globalThis.__agCsSidecarCore;
   delete globalThis.__agCsLocales;
@@ -1201,6 +1210,8 @@ const REMOVE_EXPRESSION = `(() => {
     root.removeAttribute('data-ag-cs-effort-slider');
     root.removeAttribute('data-ag-cs-effort-accent');
     root.removeAttribute('data-ag-cs-periodic');
+    root.removeAttribute('data-ag-cs-step-timeline');
+    root.removeAttribute('data-ag-cs-wf-summary');
     root.removeAttribute('data-ag-cs-host-theme');
     root.removeAttribute('data-ag-cs-glass');
     root.removeAttribute('data-ag-cs-home-ripple');
@@ -1283,6 +1294,14 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
     el.removeAttribute('data-ag-cs-convo-crab');
   });
+  document
+    .querySelectorAll('[data-ag-cs-step-icon], [data-ag-cs-step-body], [data-ag-cs-wf-text], [data-ag-cs-wf-row-summary]')
+    .forEach((el) => {
+      el.removeAttribute('data-ag-cs-step-icon');
+      el.removeAttribute('data-ag-cs-step-body');
+      el.removeAttribute('data-ag-cs-wf-text');
+      el.removeAttribute('data-ag-cs-wf-row-summary');
+    });
   document.querySelectorAll('[data-ag-cs-dock-open], [data-ag-cs-dock-solo], [data-ag-cs-dock-aux-max], [data-ag-cs-dock-inset]').forEach((el) => {
     el.removeAttribute('data-ag-cs-dock-open');
     el.removeAttribute('data-ag-cs-dock-solo');

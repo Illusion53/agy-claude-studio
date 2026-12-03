@@ -22,6 +22,8 @@ const ALL_OFF_CONFIG = {
   homeLayout: 'off',
   homeRipple: false,
   composerRestyle: false,
+  stepTimelineStyle: 'off',
+  workedForSummary: false,
   mascot: 'off',
   logoInk: 'host',
   pinRightPane: 'off',
@@ -477,6 +479,12 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     const items = api.TEXTS[lang]?.items;
     assert.ok(items?.quotaAutoRetry?.[0] && items?.quotaAutoRetry?.[1], `${lang} must define quotaAutoRetry`);
     assert.ok(items?.compactEnhance?.[0] && items?.compactEnhance?.[1], `${lang} must define compactEnhance`);
+    assert.ok(items?.workedForSummary?.[0] && items?.workedForSummary?.[1], `${lang} must define workedForSummary`);
+    assert.deepEqual(
+      Array.from(items.stepTimelineStyle[2], ([v]) => v),
+      ['guide', 'card', 'off'],
+      `${lang} stepTimelineStyle must include guide, card, and off options`,
+    );
     assert.deepEqual(
       Array.from(items.logoInk[2], ([v]) => v),
       ['accent', 'foreground', 'host'],
@@ -488,6 +496,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.deepEqual(byId.appearance, [
     'glassEffect',
     'composerRestyle',
+    'stepTimelineStyle',
     'sidebarRestyle',
     'sidebarCompact',
     'placeholderStyle',
@@ -500,6 +509,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     'orchestratorSwitch',
     'toolbarPluginPin',
     'fileLinkContextMenu',
+    'workedForSummary',
     'quotaAutoRetry',
     'compactEnhance',
     'compactPreset',
@@ -509,9 +519,9 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
 
   const t = api.TEXTS.en;
-  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/8 on');
+  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
-  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/5 on');
+  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/6 on');
   assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0/2 on');
 });
 
@@ -624,7 +634,8 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/data-ag-cs-palette\$=["']?-dark/.test(sel)) return true;
     if (/:not\(\[data-ag-cs-palette=["']?host["']?\]\)/.test(sel)) return true;
     // Active only when a specific feature switch is ON
-    if (/data-ag-cs-(glass|composer|sidebar|sidebar-compact|effort-accent|smooth-caret|periodic|gemini-loader|home-ripple|rim|fx-glass|fx-glow|fx-media|fx-scrollbar|fx-terminal|fx-voice)=["']?on/.test(sel)) return true;
+    if (/data-ag-cs-(glass|composer|sidebar|sidebar-compact|effort-accent|smooth-caret|periodic|gemini-loader|home-ripple|rim|wf-summary|fx-glass|fx-glow|fx-media|fx-scrollbar|fx-terminal|fx-voice)=["']?on/.test(sel)) return true;
+    if (/data-ag-cs-step-timeline=["']?(guide|card)/.test(sel)) return true;
     if (/data-ag-cs-home=["']?(studio|classic)/.test(sel)) return true;
     if (/data-ag-cs-effort-slider=["']?(claude|chatgpt|on)/.test(sel)) return true;
     if (/data-ag-cs-logo-ink=["']?(accent|foreground)/.test(sel)) return true;
