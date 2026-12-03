@@ -630,7 +630,7 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/data-ag-cs-logo-ink=["']?(accent|foreground)/.test(sel)) return true;
     if (/data-ag-cs-pin-sidecar=["']?studio/.test(sel)) return true;
     // Active only on JS-tagged transient states or own plugin elements
-    if (/data-ag-cs-(dock-open|dock-solo|dock-inset|dock-dragging|dock-hidden|docked-slot|dock-aux-max|periodic-open|glass-search|caret-host|caret-typing|caret-visible|convo-crab|crab-anchor|crab-tucked|home-crab-tips|home-sheet|in-home|inline-model-wrap|has-effort|has-hud-widgets|has-periodic|has-pin|has-glyph|takeover|thought-scroll|queued|quota-retry|gemini-loader-host|hud-compact|cjk|placeholder|rim|smooth-caret)/.test(sel)) return true;
+    if (/data-ag-cs-(dock-open|dock-solo|dock-inset|dock-dragging|dock-hidden|docked-slot|dock-aux-max|periodic-open|glass-search|caret-host|caret-typing|caret-visible|convo-crab|crab-anchor|crab-tucked|crab-lifted|home-crab-tips|home-sheet|in-home|inline-model-wrap|has-effort|has-hud-widgets|has-periodic|has-pin|has-glyph|takeover|thought-scroll|queued|quota-retry|quota-banner|quota-slot|quota-head|quota-head-has-close|quota-unwrap|quota-title|quota-no-icon|quota-body|quota-actions|quota-close|gemini-loader-host|hud-compact|cjk|placeholder|rim|smooth-caret)/.test(sel)) return true;
     if (/\.ag-cs-|#ag-cs-/.test(sel)) return true;
     // Pure variable definitions on html[data-ag-cs-style] / palette="host" (no visual property mutations on host elements)
     if (/^html\[data-ag-cs-style\](?:\[data-ag-cs-palette="host"\])?(?:\[data-ag-cs-host-theme="(?:light|dark)"\])?(?:\s*>\s*body\.(?:theme-light|light-theme|light))?$/.test(sel)) return true;

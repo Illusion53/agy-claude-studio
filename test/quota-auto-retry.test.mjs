@@ -1349,18 +1349,25 @@ test('Type B runtime happy path: mounts bottom-left unchecked, inserts via execC
   const wraps = env.doc.querySelectorAll('.ag-cs-quota-retry-wrap');
   assert.equal(wraps.length, 1);
   const wrap = wraps[0];
+  const chatCard = env.doc.querySelector('.ag-cs-quota-chat-card');
+  assert.ok(chatCard, 'Type B must mount standalone Claude in-chat quota card');
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry-mode'), 'continue');
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
-  assert.equal(dom.actionRow.firstChild, wrap, 'Type B checkbox must mount on bottom-left before action buttons');
+  assert.equal(chatCard.contains(wrap), true, 'Type B checkbox must mount inside in-chat Claude card');
+  assert.equal(dom.actionRow.contains(wrap), false, 'Type B checkbox must NOT clutter bottom slim banner actionRow');
   assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动继续');
+  const statusEl = chatCard.querySelector('.ag-cs-quota-chat-status');
+  assert.equal(statusEl.hasAttribute('hidden'), true);
   assert.equal(env.countActiveIntervals(), 0);
 
-  // Arm checkbox -> 60s + 5s = 65s -> 01:05
+  // Arm checkbox -> 60s + 5s = 65s -> 01:05; checkbox text stays fixed while status line above shows clock + countdown
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:05 后自动继续');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动继续');
+  assert.equal(statusEl.hasAttribute('hidden'), false);
+  assert.equal(statusEl.textContent, '将于 17:01 自动继续 · 剩余 01:05');
   assert.equal(env.countActiveIntervals(), 1);
 
   // Advance to resetAt + 5s (65s) -> triggers Lexical execCommand('insertText')
@@ -1438,9 +1445,11 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
 
     // Verification window expires (12s) while card is still visible -> arms Attempt 2/4 at resetAt + 30s
+    const chatStatus = env.doc.querySelector('.ag-cs-quota-chat-status');
     env.advanceMs(12_500);
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/4 次尝试 · '));
+    assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动继续');
+    assert.ok(chatStatus.textContent.startsWith('第 2/4 次尝试 · '));
 
     // Attempt 2 fires at resetAt + 30s (remaining ~12.5s)
     await fireAndFlush(13_000);
@@ -1448,7 +1457,7 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
 
     // Verification window expires -> arms Attempt 3/4 at resetAt + 60s
     env.advanceMs(12_500);
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/4 次尝试 · '));
+    assert.ok(chatStatus.textContent.startsWith('第 3/4 次尝试 · '));
 
     // Attempt 3 fires at resetAt + 60s
     await fireAndFlush(18_000);
@@ -1456,7 +1465,7 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
 
     // Verification window expires -> arms Attempt 4/4 at resetAt + 300s
     env.advanceMs(12_500);
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 4/4 次尝试 · '));
+    assert.ok(chatStatus.textContent.startsWith('第 4/4 次尝试 · '));
 
     // Attempt 4 fires at resetAt + 300s
     await fireAndFlush(228_000);
@@ -1518,7 +1527,7 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
 
     // Must re-anchor to attempt 1/4 for 17:11:05 instead of firing at 17:01:30
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('将于 '));
+    assert.ok(env.doc.querySelector('.ag-cs-quota-chat-status').textContent.startsWith('将于 17:11 '));
     env.advanceMs(60_000);
     assert.equal(dom.sendBtn.clicks, 1, 'Must NOT hammer at +30s after re-anchoring to +10m');
     env.remove();

@@ -13,6 +13,7 @@
   const TICK_INTERVAL_MS = 1000;
   const TARGET_DRIFT_TOLERANCE_MS = 15000;
   const WRAP_CLASS = 'ag-cs-quota-retry-wrap';
+  const CHAT_CARD_CLASS = 'ag-cs-quota-chat-card';
   const MAX_BANNER_TEXT_LEN = 800;
   const MAX_BANNER_ANCESTOR_DEPTH = 8;
 
@@ -98,8 +99,14 @@
   const QUOTA_CLOSE_BUTTON_RE =
     /^(?:×|✕|✖|x|close|dismiss|关闭|關閉|閉じる)$/i;
 
+  const VIEW_PLANS_BUTTON_RE =
+    /^(?:view\s+plans?|查看套餐|檢視方案|睇下方案|プランを見る)$/i;
+
+  const QUOTA_TITLE_HINT_RE =
+    /\b(?:quota|limit)\b|配额|配額|额度|額度|上限|クォータ/i;
+
   const EXCLUDED_CONTEXT_SELECTOR =
-    '.surface-composer-card, [data-testid="agent-response"], [data-testid="user-message"], [data-testid="user-input-step"], [data-step-rows="true"], pre, code, textarea, [contenteditable="true"], [data-lexical-editor="true"], .planner-response-text, .markdown-body, .pdfViewer, .file-viewer-root, .code-line, [data-ag-i18n-opt-out], [data-ag-cs-opt-out], .ag-cs-opt-out';
+    '.ag-cs-quota-chat-card, [data-ag-cs-quota-chat-card], .surface-composer-card, [data-testid="agent-response"], [data-testid="user-message"], [data-testid="user-input-step"], [data-step-rows="true"], pre, code, textarea, [contenteditable="true"], [data-lexical-editor="true"], .planner-response-text, .markdown-body, .pdfViewer, .file-viewer-root, .code-line, [data-ag-i18n-opt-out], [data-ag-cs-opt-out], .ag-cs-opt-out';
 
   const EXCLUDED_DESCENDANT_SELECTOR =
     '[data-testid="agent-input-box"], .surface-composer-card, [contenteditable="true"], [data-lexical-editor="true"], [data-testid="agent-response"], [data-testid="user-message"], [data-testid="user-input-step"], [data-step-rows="true"]';
@@ -189,6 +196,65 @@
       verifying: 'タスクの再開を確認中…',
     },
   };
+
+  const CHAT_CARD_LABELS = {
+    'zh-CN': {
+      defaultTitle: '已达到模型配额上限',
+      checkboxLabel: '额度恢复后自动继续',
+      tryAgain: '立即重试',
+      openUsage: '查看套餐',
+      verifying: '正在确认任务恢复…',
+      armedStatus: (clock, countdown) => `将于 ${clock} 自动继续 · 剩余 ${countdown}`,
+      backoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次尝试 · 将于 ${clock} 自动继续（剩余 ${countdown}）`,
+    },
+    'zh-TW': {
+      defaultTitle: '已達到模型配額上限',
+      checkboxLabel: '額度恢復後自動繼續',
+      tryAgain: '立即重試',
+      openUsage: '檢視方案',
+      verifying: '正在確認任務恢復…',
+      armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
+      backoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+    },
+    yue: {
+      defaultTitle: '已達到模型配額上限',
+      checkboxLabel: '額度恢復後自動繼續',
+      tryAgain: '即刻再試',
+      openUsage: '睇下方案',
+      verifying: '確認緊任務有冇恢復…',
+      armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
+      backoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+    },
+    en: {
+      defaultTitle: 'Model quota limit reached',
+      checkboxLabel: 'Auto-continue when limits reset',
+      tryAgain: 'Try again',
+      openUsage: 'Open usage settings',
+      verifying: 'Checking if task resumed…',
+      armedStatus: (clock, countdown) => `Auto-resuming at ${clock} · ${countdown} left`,
+      backoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `Attempt ${attempt}/${maxAttempts} · Auto-resuming at ${clock} (${countdown} left)`,
+    },
+    ja: {
+      defaultTitle: 'モデルクォータ上限に達しました',
+      checkboxLabel: 'クォータ回復後に自動続行',
+      tryAgain: '今すぐ再試行',
+      openUsage: 'プランを見る',
+      verifying: 'タスクの再開を確認中…',
+      armedStatus: (clock, countdown) => `${clock} に自動続行 · 残り ${countdown}`,
+      backoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `${attempt}/${maxAttempts} 回目の試行 · ${clock} に自動続行（残り ${countdown}）`,
+    },
+  };
+
+  const EN_WEEKDAYS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+  const EN_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+  const ZH_CN_WEEKDAYS = Object.freeze(['周日', '周一', '周二', '周三', '周四', '周五', '周六']);
+  const ZH_TW_WEEKDAYS = Object.freeze(['週日', '週一', '週二', '週三', '週四', '週五', '週六']);
+  const JA_WEEKDAYS = Object.freeze(['日', '月', '火', '水', '木', '金', '土']);
 
   function resolveLang(lang) {
     if (lang === 'zh-TW' || lang === 'yue' || lang === 'en' || lang === 'ja') return lang;
@@ -800,6 +866,66 @@
     return `${h}小时${pad2(m)}分${pad2(s)}秒`;
   }
 
+  function formatResumeClockTime(targetAtMs, nowMs = Date.now(), lang = 'zh-CN') {
+    const targetNum = Number(targetAtMs);
+    const nowNum = Number(nowMs);
+    if (!Number.isFinite(targetNum) || !Number.isFinite(nowNum)) return '';
+    const target = new Date(targetNum);
+    const now = new Date(nowNum);
+    if (Number.isNaN(target.getTime()) || Number.isNaN(now.getTime())) return '';
+
+    const l = resolveLang(lang);
+    const isSameDay =
+      target.getFullYear() === now.getFullYear() &&
+      target.getMonth() === now.getMonth() &&
+      target.getDate() === now.getDate();
+    const h24 = target.getHours();
+    const min = pad2(target.getMinutes());
+
+    if (l === 'en') {
+      const h12 = h24 % 12 || 12;
+      const ampm = h24 >= 12 ? 'PM' : 'AM';
+      const time12 = `${h12}:${min} ${ampm}`;
+      if (isSameDay) return time12;
+      return `${EN_WEEKDAYS[target.getDay()]}, ${EN_MONTHS[target.getMonth()]} ${target.getDate()}, ${time12}`;
+    }
+
+    const time24 = `${pad2(h24)}:${min}`;
+    if (isSameDay) return time24;
+    const month = target.getMonth() + 1;
+    const day = target.getDate();
+    const wd = target.getDay();
+    if (l === 'ja') return `${month}/${day}(${JA_WEEKDAYS[wd]}) ${time24}`;
+    if (l === 'zh-TW' || l === 'yue') return `${month}/${day} ${ZH_TW_WEEKDAYS[wd]} ${time24}`;
+    return `${month}/${day} ${ZH_CN_WEEKDAYS[wd]} ${time24}`;
+  }
+
+  function getQuotaChatCardStrings(lang = 'zh-CN') {
+    const l = resolveLang(lang);
+    const fb = CHAT_CARD_LABELS[l] || CHAT_CARD_LABELS['zh-CN'];
+    return {
+      defaultTitle: fb.defaultTitle,
+      checkboxLabel: fb.checkboxLabel,
+      tryAgain: fb.tryAgain,
+      openUsage: fb.openUsage,
+      verifying: fb.verifying,
+      armedStatus: (targetAtMs, nowMs = Date.now()) => {
+        const remainingMs = Math.max(0, Number(targetAtMs || 0) - Number(nowMs || 0));
+        const clock = formatResumeClockTime(targetAtMs, nowMs, l);
+        const countdown = formatCountdown(remainingMs, l);
+        return fb.armedStatus(clock, countdown);
+      },
+      backoffStatus: (attemptNumber, targetAtMs, nowMs = Date.now(), maxAttempts = RETRY_BACKOFF_OFFSETS_MS.length) => {
+        const remainingMs = Math.max(0, Number(targetAtMs || 0) - Number(nowMs || 0));
+        const clock = formatResumeClockTime(targetAtMs, nowMs, l);
+        const countdown = formatCountdown(remainingMs, l);
+        const k = Math.max(1, Math.round(Number(attemptNumber) || 1));
+        const total = Math.max(k, Math.round(Number(maxAttempts) || RETRY_BACKOFF_OFFSETS_MS.length));
+        return fb.backoffStatus(k, total, clock, countdown);
+      },
+    };
+  }
+
   function getQuotaResumePrompt(lang = 'zh-CN') {
     const l = resolveLang(lang);
     return RESUME_PROMPTS[l] || RESUME_PROMPTS['zh-CN'];
@@ -843,12 +969,22 @@
 
   function isQuotaRetryOwnNode(node) {
     if (!node || node.nodeType !== 1) return false;
-    if (node.classList && typeof node.classList.contains === 'function' && node.classList.contains(WRAP_CLASS)) {
+    if (
+      node.classList &&
+      typeof node.classList.contains === 'function' &&
+      (node.classList.contains(WRAP_CLASS) || node.classList.contains(CHAT_CARD_CLASS))
+    ) {
       return true;
     }
     const cls = typeof node.className === 'string' ? node.className : '';
-    if (cls && cls.split(/\s+/).includes(WRAP_CLASS)) return true;
-    if (typeof node.getAttribute === 'function' && node.getAttribute('data-ag-cs-quota-retry')) {
+    if (cls) {
+      const parts = cls.split(/\s+/);
+      if (parts.includes(WRAP_CLASS) || parts.includes(CHAT_CARD_CLASS)) return true;
+    }
+    if (
+      typeof node.getAttribute === 'function' &&
+      (node.getAttribute('data-ag-cs-quota-retry') || node.getAttribute('data-ag-cs-quota-chat-card'))
+    ) {
       return true;
     }
     return false;
@@ -1084,6 +1220,59 @@
     return hits;
   }
 
+  function isViewPlansButton(btn) {
+    if (!btn || (btn.tagName !== 'BUTTON' && btn.tagName !== 'A')) return false;
+    const label = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+    if (label && VIEW_PLANS_BUTTON_RE.test(label)) return true;
+    const aria = typeof btn.getAttribute === 'function' ? String(btn.getAttribute('aria-label') || '').trim() : '';
+    return Boolean(aria && VIEW_PLANS_BUTTON_RE.test(aria));
+  }
+
+  function findTypeBViewPlansButton(card, actionRow) {
+    const scope = actionRow && typeof actionRow.querySelectorAll === 'function' ? actionRow : card;
+    if (scope && typeof scope.querySelectorAll === 'function') {
+      const btns = scope.querySelectorAll('button, a');
+      for (let i = 0; i < btns.length; i += 1) {
+        const btn = btns[i];
+        if (!btn || isQuotaRetryOwnNode(btn)) continue;
+        if (isViewPlansButton(btn)) return btn;
+      }
+    }
+    if (scope !== card && card && typeof card.querySelectorAll === 'function') {
+      const btns = card.querySelectorAll('button, a');
+      for (let i = 0; i < btns.length; i += 1) {
+        const btn = btns[i];
+        if (!btn || isQuotaRetryOwnNode(btn)) continue;
+        if (isViewPlansButton(btn)) return btn;
+      }
+    }
+    return null;
+  }
+
+  function extractTypeBCardTitle(card, actionRow, closeBtn) {
+    if (!card || typeof card.querySelectorAll !== 'function') return '';
+    const candidates = card.querySelectorAll('h1, h2, h3, h4, h5, h6, strong, span, div, p');
+    let firstShortFallback = '';
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i];
+      if (!el || el === card || el === actionRow || el === closeBtn) continue;
+      if (isQuotaRetryOwnNode(el)) continue;
+      if (el.tagName === 'BUTTON' || el.tagName === 'A') continue;
+      if (actionRow && typeof actionRow.contains === 'function' && actionRow.contains(el)) continue;
+      if (closeBtn && typeof closeBtn.contains === 'function' && closeBtn.contains(el)) continue;
+      // Skip wrapper containers that contain actionRow, buttons, or multiple text blocks
+      if (actionRow && typeof el.contains === 'function' && el.contains(actionRow)) continue;
+      if (typeof el.querySelector === 'function' && el.querySelector('button, a, p')) continue;
+      const txt = extractBannerTextWithoutOwnNodes(el);
+      if (!txt || txt.length < 2 || txt.length > 64) continue;
+      if (isQuotaLimitActionButtonText(txt) || isRetryButtonText(txt)) continue;
+      if (parseResetInfo(txt) !== null) continue;
+      if (QUOTA_TITLE_HINT_RE.test(txt)) return txt;
+      if (!firstShortFallback) firstShortFallback = txt;
+    }
+    return firstShortFallback;
+  }
+
   return {
     RETRY_BACKOFF_OFFSETS_MS,
     DEFAULT_SAFETY_BUFFER_MS,
@@ -1096,6 +1285,7 @@
     TICK_INTERVAL_MS,
     TARGET_DRIFT_TOLERANCE_MS,
     WRAP_CLASS,
+    CHAT_CARD_CLASS,
     RESUME_PROMPTS,
     parseDurationSnippetMs,
     parseAbsoluteTimestampMs,
@@ -1107,8 +1297,10 @@
     isRetryButton,
     isQuotaLimitActionButtonText,
     isQuotaLimitActionButton,
+    isViewPlansButton,
     isQuotaCardCloseButton,
     isExcludedQuotaCardContext,
+    isQuotaRetryOwnNode,
     computeTargetAt,
     reconcileTargetAt,
     createBackoffState,
@@ -1120,11 +1312,15 @@
     disarmBackoff,
     clampTimeoutDelay,
     formatCountdown,
+    formatResumeClockTime,
     getQuotaResumePrompt,
     getQuotaRetryStrings,
+    getQuotaChatCardStrings,
     extractBannerTextWithoutOwnNodes,
     findQuotaBannerForRetryButton,
     findQuotaLimitCardForActionButton,
     findQuotaLimitCards,
+    findTypeBViewPlansButton,
+    extractTypeBCardTitle,
   };
 });

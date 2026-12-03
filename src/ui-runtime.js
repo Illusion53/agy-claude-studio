@@ -5338,7 +5338,11 @@
     if (crabState.stage.timer) clearTimeout(crabState.stage.timer);
     if (crabState.stage.animation) crabState.stage.animation.cancel();
     if (crabState.root && crabState.root.parentElement) crabState.root.parentElement.removeChild(crabState.root);
-    if (crabState.anchor) crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
+    if (crabState.anchor) {
+      crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
+      crabState.anchor.removeAttribute('data-ag-cs-crab-lifted');
+      crabState.anchor.style?.removeProperty?.('--ag-cs-crab-lift');
+    }
     syncConvoCrabAttr(null);
     crabState.root = null;
     crabState.sprite = null;
@@ -8644,13 +8648,43 @@
     }
   }
 
+  function isClaudeQuotaSlimStyleEnabled() {
+    if (destroyed) return false;
+    const html = document.documentElement;
+    if (!html || !html.hasAttribute?.('data-ag-cs-style')) return false;
+    if (cfg.composerRestyle === false && getEffectivePalette() === 'host') return false;
+    return true;
+  }
+
+  function clearCardCrabLift(card) {
+    if (!card) return;
+    const hadAttr = Boolean(card.hasAttribute?.('data-ag-cs-crab-lifted'));
+    if (hadAttr) {
+      card.removeAttribute('data-ag-cs-crab-lifted');
+    }
+    const curLift =
+      typeof card.style?.getPropertyValue === 'function'
+        ? card.style.getPropertyValue('--ag-cs-crab-lift')
+        : card.style?.['--ag-cs-crab-lift'];
+    if (hadAttr || curLift) {
+      card.style?.removeProperty?.('--ag-cs-crab-lift');
+    }
+  }
+
   function syncCrabClearance(card, inputBox, active) {
-    if (!inputBox) return;
-    const composerShell = card.closest('#antigravity\\.agentSidePanelInputBox') || card.parentElement;
+    if (!inputBox) {
+      clearCardCrabLift(card);
+      return;
+    }
+    const composerShell =
+      card.closest('#antigravity\\.agentSidePanelInputBox') ||
+      (card.parentElement === inputBox ? card : card.parentElement);
     let hasLowerClearance = false;
+    let quotaLiftPx = 0;
+    const slimStyleActive = isClaudeQuotaSlimStyleEnabled();
 
     // 0a. Active running-items-panel directly above composer card inside composerShell
-    if (composerShell) {
+    if (composerShell && composerShell !== card) {
       for (const ch of Array.from(composerShell.children)) {
         if (ch === card) break;
         const panel =
@@ -8670,13 +8704,44 @@
     const beforeShell = shellIdx >= 0 ? ibChildren.slice(0, shellIdx) : ibChildren;
     for (let i = beforeShell.length - 1; i >= 0; i--) {
       const ch = beforeShell[i];
+      if (ch === card) continue;
       if (ch.classList && (ch.classList.contains('ag-cs-hud-top-bar') || ch.classList.contains('ag-cs-hud-bottom-bar'))) {
+        continue;
+      }
+      const isQuotaSlot = slimStyleActive && ch.getAttribute?.('data-ag-cs-quota-slot') === '1';
+      if (isQuotaSlot) {
+        // Slim Claude quota banner sits flush above composer/HUD; lift Clawd on top of it instead of pushing it up 46px.
+        setCrabClearanceAttr(ch, 'data-ag-cs-queued', false);
+        if (active) {
+          let measuredH = 0;
+          try {
+            measuredH = Math.ceil(ch.getBoundingClientRect?.().height || 0);
+          } catch {}
+          const slotH = measuredH > 0 ? measuredH : 44;
+          quotaLiftPx += slotH + 6;
+        }
         continue;
       }
       const hasQueued = ch.childElementCount > 0 || (ch.textContent || '').trim().length > 0;
       const shouldClear = active && hasQueued && !hasLowerClearance;
       setCrabClearanceAttr(ch, 'data-ag-cs-queued', shouldClear);
       if (shouldClear) hasLowerClearance = true;
+    }
+
+    if (active && slimStyleActive && quotaLiftPx > 0) {
+      const liftVal = `${quotaLiftPx}px`;
+      if (card.getAttribute?.('data-ag-cs-crab-lifted') !== '1') {
+        card.setAttribute('data-ag-cs-crab-lifted', '1');
+      }
+      const curLift =
+        typeof card.style?.getPropertyValue === 'function'
+          ? card.style.getPropertyValue('--ag-cs-crab-lift')
+          : card.style?.['--ag-cs-crab-lift'];
+      if (curLift !== liftVal) {
+        card.style?.setProperty?.('--ag-cs-crab-lift', liftVal);
+      }
+    } else {
+      clearCardCrabLift(card);
     }
 
     // 0c. Takeover Q&A / Permission Card & Side-Question Panel rendered above agent-input-box
@@ -13422,11 +13487,254 @@
 
   // ── Quota Exhausted Banner Auto-Retry / Auto-Continue ──────────────────
   const QUOTA_RETRY_WRAP_CLS = quotaRetryCore?.WRAP_CLASS || 'ag-cs-quota-retry-wrap';
+  const QUOTA_CHAT_CARD_CLS = quotaRetryCore?.CHAT_CARD_CLASS || 'ag-cs-quota-chat-card';
+  const QUOTA_GAUGE_SVG =
+    '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 11.6a6 6 0 1 1 10.4 0"></path><path d="M8 9.2l2.6-2.9"></path><circle cx="8" cy="9.5" r="1.1" fill="currentColor" stroke="none"></circle></svg>';
+  const QUOTA_BTN_GAUGE_SVG =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 11.6a6 6 0 1 1 10.4 0"></path><path d="M8 9.2l2.6-2.9"></path><circle cx="8" cy="9.5" r="1.1" fill="currentColor" stroke="none"></circle></svg>';
+  const QUOTA_SLIM_ATTRS = Object.freeze([
+    'data-ag-cs-quota-banner',
+    'data-ag-cs-quota-slot',
+    'data-ag-cs-quota-head',
+    'data-ag-cs-quota-head-has-close',
+    'data-ag-cs-quota-unwrap',
+    'data-ag-cs-quota-title',
+    'data-ag-cs-quota-no-icon',
+    'data-ag-cs-quota-body',
+    'data-ag-cs-quota-actions',
+    'data-ag-cs-quota-close',
+  ]);
   const quotaRetryEntries = new Map(); // retryBtn (Type A) or card (Type B) -> entry
+  const quotaSlimTagRecords = new Map(); // official Type B card -> { slot, view, attrs, titleRestores }
+  const dismissedQuotaCards = new WeakSet();
   const quotaRetryPendingTimers = new Set();
   let quotaRetryTickTimer = null;
   let quotaRetryInternalClick = false;
   let quotaRetryComposing = false;
+
+  function findDirectInputBoxSlot(card) {
+    if (!card || typeof card.closest !== 'function') return null;
+    const inputBox = card.closest('[data-testid="agent-input-box"]');
+    if (!inputBox) return null;
+    let cur = card;
+    while (cur && cur.parentElement && cur.parentElement !== inputBox) {
+      cur = cur.parentElement;
+    }
+    return cur && cur.parentElement === inputBox ? cur : null;
+  }
+
+  function refreshCrabClearanceForView(view) {
+    const scope = view && typeof view.querySelectorAll === 'function' ? view : document;
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    const allCards = Array.from(document.querySelectorAll('[data-testid="agent-input-box"] .surface-composer-card'));
+    let primaryCard = null;
+    for (let i = 0; i < allCards.length; i += 1) {
+      const c = allCards[i];
+      if (!c.closest?.('[data-testid="subagent-tab-conversation"]')) {
+        primaryCard = c;
+        break;
+      }
+    }
+    if (!primaryCard && allCards.length > 0) primaryCard = allCards[0];
+
+    const targetCards = Array.from(scope.querySelectorAll('[data-testid="agent-input-box"] .surface-composer-card'));
+    for (let i = 0; i < targetCards.length; i += 1) {
+      const c = targetCards[i];
+      const inputBox = c.closest?.('[data-testid="agent-input-box"]') || null;
+      syncCrabClearance(c, inputBox, cfg.mascot === 'crab' && c === primaryCard);
+    }
+  }
+
+  function untagQuotaSlimBanner(card) {
+    const rec = quotaSlimTagRecords.get(card);
+    if (!rec) return false;
+    quotaSlimTagRecords.delete(card);
+    for (let i = 0; i < rec.attrs.length; i += 1) {
+      const { el, attr } = rec.attrs[i];
+      try {
+        el?.removeAttribute?.(attr);
+      } catch {}
+    }
+    for (let i = 0; i < rec.titleRestores.length; i += 1) {
+      const { el, hadTitle, prevTitle } = rec.titleRestores[i];
+      try {
+        if (hadTitle) el?.setAttribute?.('title', prevTitle);
+        else el?.removeAttribute?.('title');
+      } catch {}
+    }
+    return true;
+  }
+
+  function cleanupAllQuotaSlimBanners() {
+    let changed = false;
+    for (const card of Array.from(quotaSlimTagRecords.keys())) {
+      if (untagQuotaSlimBanner(card)) changed = true;
+    }
+    if (typeof document.querySelectorAll === 'function') {
+      const attrSel = QUOTA_SLIM_ATTRS.map((a) => `[${a}]`).join(', ');
+      document.querySelectorAll(attrSel).forEach((el) => {
+        for (let i = 0; i < QUOTA_SLIM_ATTRS.length; i += 1) {
+          if (el.hasAttribute?.(QUOTA_SLIM_ATTRS[i])) {
+            el.removeAttribute(QUOTA_SLIM_ATTRS[i]);
+            changed = true;
+          }
+        }
+      });
+    }
+    return changed;
+  }
+
+  function findSlimBodyElement(card, actionRow, closeBtn) {
+    if (!card || typeof card.querySelectorAll !== 'function' || !quotaRetryCore) return null;
+    const candidates = card.querySelectorAll('p, div, span');
+    let best = null;
+    let bestLen = Infinity;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i];
+      if (!el || el === card || el === actionRow || el === closeBtn) continue;
+      if (quotaRetryCore.isQuotaRetryOwnNode(el)) continue;
+      if (actionRow && (actionRow.contains?.(el) || el.contains?.(actionRow))) continue;
+      if (closeBtn && (closeBtn.contains?.(el) || el.contains?.(closeBtn))) continue;
+      if (typeof el.querySelector === 'function' && el.querySelector('button, a')) continue;
+      const txt = quotaRetryCore.extractBannerTextWithoutOwnNodes(el);
+      if (!txt) continue;
+      if (quotaRetryCore.parseResetInfo(txt) !== null) {
+        if (txt.length <= bestLen) {
+          best = el;
+          bestLen = txt.length;
+        }
+      }
+    }
+    if (best) return best;
+    const ps = card.querySelectorAll('p');
+    for (let i = 0; i < ps.length; i += 1) {
+      const p = ps[i];
+      if (!p || (actionRow && actionRow.contains?.(p)) || (closeBtn && closeBtn.contains?.(p))) continue;
+      return p;
+    }
+    return null;
+  }
+
+  function findSlimTitleElement(headEl, bodyEl, actionRow, closeBtn) {
+    if (!headEl) return null;
+    if (headEl.children && headEl.children.length > 0) {
+      for (let i = 0; i < headEl.children.length; i += 1) {
+        const ch = headEl.children[i];
+        if (!ch || ch === closeBtn || ch === bodyEl || ch === actionRow) continue;
+        if (closeBtn && ch.contains?.(closeBtn)) {
+          const deeper = findSlimTitleElement(ch, bodyEl, actionRow, closeBtn);
+          if (deeper) return deeper;
+          continue;
+        }
+        if (bodyEl && ch.contains?.(bodyEl)) {
+          const deeper = findSlimTitleElement(ch, bodyEl, actionRow, closeBtn);
+          if (deeper) return deeper;
+          continue;
+        }
+        if (ch.tagName === 'BUTTON' || ch.tagName === 'A' || ch.tagName === 'SVG') continue;
+        const txt = quotaRetryCore ? quotaRetryCore.extractBannerTextWithoutOwnNodes(ch) : String(ch.textContent || '').trim();
+        if (txt) return ch;
+      }
+    }
+    return headEl;
+  }
+
+  function tagQuotaSlimBanner(card, hit, view) {
+    if (!card || !hit) return false;
+    const slot = findDirectInputBoxSlot(card);
+    if (!slot || !isClaudeQuotaSlimStyleEnabled()) {
+      return untagQuotaSlimBanner(card);
+    }
+
+    const prevRec = quotaSlimTagRecords.get(card);
+    const attrs = [];
+    const titleRestores = prevRec ? prevRec.titleRestores : [];
+    const prevTitleEls = new Set(titleRestores.map((r) => r.el));
+
+    const mark = (el, attr, val = '1') => {
+      if (!el || typeof el.setAttribute !== 'function') return;
+      if (el.getAttribute(attr) !== val) el.setAttribute(attr, val);
+      attrs.push({ el, attr });
+    };
+
+    mark(card, 'data-ag-cs-quota-banner', 'slim');
+    mark(slot, 'data-ag-cs-quota-slot', '1');
+
+    const actionRow = hit.actionRow && hit.actionRow !== card ? hit.actionRow : null;
+    const closeBtn = hit.closeBtn && hit.closeBtn !== card ? hit.closeBtn : null;
+    if (actionRow) {
+      mark(actionRow, 'data-ag-cs-quota-actions', '1');
+      let anc = actionRow.parentElement;
+      while (anc && anc !== card) {
+        mark(anc, 'data-ag-cs-quota-unwrap', '1');
+        anc = anc.parentElement;
+      }
+    }
+    if (closeBtn) {
+      mark(closeBtn, 'data-ag-cs-quota-close', '1');
+      let anc = closeBtn.parentElement;
+      while (anc && anc !== card) {
+        mark(anc, 'data-ag-cs-quota-head-has-close', '1');
+        anc = anc.parentElement;
+      }
+    }
+
+    const bodyEl = findSlimBodyElement(card, actionRow, closeBtn);
+    if (bodyEl && bodyEl !== card) {
+      mark(bodyEl, 'data-ag-cs-quota-body', '1');
+      const fullBodyText = quotaRetryCore ? quotaRetryCore.extractBannerTextWithoutOwnNodes(bodyEl) : '';
+      if (fullBodyText && typeof bodyEl.setAttribute === 'function') {
+        if (!prevTitleEls.has(bodyEl)) {
+          const hadTitle = typeof bodyEl.hasAttribute === 'function' ? bodyEl.hasAttribute('title') : bodyEl.getAttribute?.('title') !== null;
+          const prevTitle = hadTitle ? String(bodyEl.getAttribute?.('title') || '') : '';
+          titleRestores.push({ el: bodyEl, hadTitle, prevTitle });
+          prevTitleEls.add(bodyEl);
+        }
+        if (bodyEl.getAttribute?.('title') !== fullBodyText) {
+          bodyEl.setAttribute('title', fullBodyText);
+        }
+      }
+      let anc = bodyEl.parentElement;
+      while (anc && anc !== card) {
+        if (anc !== actionRow && anc !== closeBtn) {
+          mark(anc, 'data-ag-cs-quota-unwrap', '1');
+        }
+        anc = anc.parentElement;
+      }
+    }
+
+    const directChildren = Array.from(card.children || []);
+    let headEl = null;
+    for (let i = 0; i < directChildren.length; i += 1) {
+      const ch = directChildren[i];
+      if (!ch || ch === actionRow || ch === closeBtn || ch === bodyEl) continue;
+      if (ch.tagName === 'SVG') continue;
+      if (actionRow && ch.contains?.(actionRow) && !closeBtn?.parentElement) continue;
+      headEl = ch;
+      break;
+    }
+    if (headEl) {
+      mark(headEl, 'data-ag-cs-quota-head', '1');
+      const hasCloseInside = Boolean(closeBtn && headEl.contains?.(closeBtn));
+      const hasBodyInside = Boolean(bodyEl && headEl.contains?.(bodyEl));
+      if (hasCloseInside) mark(headEl, 'data-ag-cs-quota-head-has-close', '1');
+      if (hasBodyInside) mark(headEl, 'data-ag-cs-quota-unwrap', '1');
+      const titleEl = hasCloseInside || hasBodyInside ? findSlimTitleElement(headEl, bodyEl, actionRow, closeBtn) : headEl;
+      if (titleEl && titleEl !== bodyEl && titleEl !== closeBtn && titleEl !== actionRow) {
+        mark(titleEl, 'data-ag-cs-quota-title', '1');
+        const hasNativeSvg = Boolean(
+          directChildren.some((c) => c.tagName === 'SVG') ||
+            (typeof titleEl.querySelector === 'function' && titleEl.querySelector('svg'))
+        );
+        if (!hasNativeSvg) {
+          mark(titleEl, 'data-ag-cs-quota-no-icon', '1');
+        }
+      }
+    }
+
+    quotaSlimTagRecords.set(card, { slot, view, attrs, titleRestores });
+    return !prevRec || prevRec.slot !== slot;
+  }
 
   function scheduleQuotaRetryTimer(fn, delayMs) {
     const id = setTimeout(() => {
@@ -13527,8 +13835,9 @@
     const lang = getLang();
     const strings = quotaRetryCore.getQuotaRetryStrings(lang, uiText(lang), entry.mode);
     if (entry.mode === 'continue') {
+      const chatStrings = quotaRetryCore.getQuotaChatCardStrings(lang);
       const st = entry.backoff?.status || 'idle';
-      const isVerifying = st === 'verifying' || Boolean(entry.sending);
+      const isVerifying = st === 'verifying' || (Boolean(entry.sending) && !entry.manualSending);
       const isArmed = st === 'armed';
       if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
         entry.wrap.setAttribute('title', strings.tooltip);
@@ -13538,22 +13847,64 @@
       if (entry.input) {
         entry.input.checked = Boolean(isArmed || isVerifying);
       }
+      // Keep Type B checkbox label fixed to avoid layout width jump; render live state in .ag-cs-quota-chat-status above.
       if (entry.textEl) {
+        entry.textEl.textContent = chatStrings.checkboxLabel;
+      }
+      if (entry.chatTitleEl) {
+        const extracted =
+          entry.banner && entry.banner.isConnected
+            ? quotaRetryCore.extractTypeBCardTitle(entry.banner, entry.actionRow, entry.closeBtn)
+            : '';
+        entry.chatTitleEl.textContent = extracted || entry.extractedTitle || chatStrings.defaultTitle;
+        if (extracted) entry.extractedTitle = extracted;
+      }
+      if (entry.chatStatusEl) {
         if (isVerifying) {
-          entry.textEl.textContent = strings.verifying;
+          entry.chatStatusEl.textContent = chatStrings.verifying;
+          entry.chatStatusEl.removeAttribute?.('hidden');
+          if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = '';
         } else if (isArmed) {
-          const remaining = Math.max(0, entry.backoff.targetAt - nowMs);
+          const targetAt = entry.backoff.targetAt || entry.targetAt || nowMs;
           if (entry.backoff.attemptIndex >= 1) {
-            entry.textEl.textContent = strings.backoff(
+            entry.chatStatusEl.textContent = chatStrings.backoffStatus(
               entry.backoff.attemptIndex + 1,
-              remaining,
+              targetAt,
+              nowMs,
               entry.backoff.maxAttempts
             );
           } else {
-            entry.textEl.textContent = strings.armed(remaining);
+            entry.chatStatusEl.textContent = chatStrings.armedStatus(targetAt, nowMs);
           }
+          entry.chatStatusEl.removeAttribute?.('hidden');
+          if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = '';
         } else {
-          entry.textEl.textContent = strings.idle;
+          entry.chatStatusEl.textContent = '';
+          entry.chatStatusEl.setAttribute?.('hidden', '');
+          if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = 'none';
+        }
+      }
+      if (entry.tryAgainBtn) {
+        entry.tryAgainBtn.textContent = chatStrings.tryAgain;
+        entry.tryAgainBtn.disabled = Boolean(entry.sending);
+      }
+      if (entry.openUsageBtn) {
+        const livePlansBtn =
+          entry.viewPlansBtn && entry.viewPlansBtn.isConnected
+            ? entry.viewPlansBtn
+            : entry.banner && entry.banner.isConnected
+              ? quotaRetryCore.findTypeBViewPlansButton(entry.banner, entry.actionRow)
+              : null;
+        entry.viewPlansBtn = livePlansBtn;
+        if (entry.openUsageLabelEl) {
+          entry.openUsageLabelEl.textContent = chatStrings.openUsage;
+        }
+        if (livePlansBtn) {
+          entry.openUsageBtn.removeAttribute?.('hidden');
+          if (entry.openUsageBtn.style) entry.openUsageBtn.style.display = '';
+        } else {
+          entry.openUsageBtn.setAttribute?.('hidden', '');
+          if (entry.openUsageBtn.style) entry.openUsageBtn.style.display = 'none';
         }
       }
       return;
@@ -13600,6 +13951,7 @@
     if (entry.mode === 'continue') {
       entry.fireGen = (entry.fireGen || 0) + 1;
       entry.sending = false;
+      entry.manualSending = false;
       entry.fireSnapshot = null;
       entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
     }
@@ -13625,7 +13977,8 @@
     if (!closeBtn || typeof closeBtn.addEventListener !== 'function') return;
     entry.closeBtn = closeBtn;
     entry.onCloseClick = () => {
-      disarmQuotaRetryEntry(entry);
+      if (entry.banner) dismissedQuotaCards.add(entry.banner);
+      removeQuotaRetryEntry(entry.key);
     };
     closeBtn.addEventListener('click', entry.onCloseClick);
   }
@@ -13633,11 +13986,17 @@
   function removeQuotaRetryEntry(key) {
     const entry = quotaRetryEntries.get(key);
     if (!entry) return;
+    const prevView = entry.view;
+    const prevBanner = entry.banner;
     entry.armed = false;
     entry.targetAt = 0;
+    if (entry.input) {
+      entry.input.checked = false;
+    }
     if (entry.mode === 'continue') {
       entry.fireGen = (entry.fireGen || 0) + 1;
       entry.sending = false;
+      entry.manualSending = false;
       entry.fireSnapshot = null;
       entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
       unbindQuotaContinueCloseBtn(entry);
@@ -13650,10 +14009,24 @@
       if (entry.wrap && entry.onWrapClick && typeof entry.wrap.removeEventListener === 'function') {
         entry.wrap.removeEventListener('click', entry.onWrapClick);
       }
+      if (entry.tryAgainBtn && entry.onTryAgainClick && typeof entry.tryAgainBtn.removeEventListener === 'function') {
+        entry.tryAgainBtn.removeEventListener('click', entry.onTryAgainClick);
+      }
+      if (entry.openUsageBtn && entry.onOpenUsageClick && typeof entry.openUsageBtn.removeEventListener === 'function') {
+        entry.openUsageBtn.removeEventListener('click', entry.onOpenUsageClick);
+      }
+      if (entry.chatCard && typeof entry.chatCard.remove === 'function') {
+        entry.chatCard.remove();
+      }
       if (entry.wrap && typeof entry.wrap.remove === 'function') {
         entry.wrap.remove();
       }
     } catch {}
+    if (entry.mode === 'continue' && prevBanner) {
+      if (untagQuotaSlimBanner(prevBanner)) {
+        refreshCrabClearanceForView(prevView);
+      }
+    }
     stopQuotaRetryTickerIfIdle();
   }
 
@@ -13852,6 +14225,134 @@
     return true;
   }
 
+  function submitQuotaResumePrompt(entry, inputBox, ed, myGen, { keepVerifying = false } = {}) {
+    const prompt = quotaRetryCore.getQuotaResumePrompt(getLang());
+    const inserted = insertPromptIntoLexicalEditor(ed, prompt);
+    if (!inserted) {
+      if (keepVerifying) {
+        disarmQuotaRetryEntry(entry);
+      } else {
+        entry.sending = false;
+        entry.manualSending = false;
+        updateQuotaRetryEntryLabel(entry, Date.now());
+      }
+      return false;
+    }
+
+    const retryDelays = [50, 120, 240];
+    let retryIdx = 0;
+
+    const finishManual = () => {
+      entry.sending = false;
+      entry.manualSending = false;
+      updateQuotaRetryEntryLabel(entry, Date.now());
+    };
+
+    const attemptSubmit = () => {
+      if (
+        destroyed ||
+        entry.fireGen !== myGen ||
+        (keepVerifying && entry.backoff?.status !== 'verifying') ||
+        !isQuotaRetryConversationActive(entry, { allowDetachedBanner: true }) ||
+        quotaRetryComposing ||
+        ed._agCsComposing
+      ) {
+        if (entry.fireGen === myGen) {
+          entry.sending = false;
+          entry.manualSending = false;
+          updateQuotaRetryEntryLabel(entry, Date.now());
+        }
+        return;
+      }
+      const sendBtn = findComposerSendButton(inputBox);
+      if (sendBtn) {
+        entry.sending = false;
+        entry.manualSending = false;
+        quotaRetryInternalClick = true;
+        try {
+          if (typeof sendBtn.click === 'function') sendBtn.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+        updateQuotaRetryEntryLabel(entry, Date.now());
+        return;
+      }
+      if (retryIdx < retryDelays.length) {
+        const delay = retryDelays[retryIdx++];
+        scheduleQuotaRetryTimer(attemptSubmit, delay);
+        return;
+      }
+      // Fallback: if Lexical has committed text but Send button has no standard selector, trigger Enter.
+      const hasCommittedText = String(ed.textContent || '').replace(/[\u200b\u00a0\s]/g, '').length > 0;
+      if (hasCommittedText && typeof ed.dispatchEvent === 'function') {
+        entry.sending = false;
+        entry.manualSending = false;
+        quotaRetryInternalClick = true;
+        try {
+          const ev =
+            typeof KeyboardEvent === 'function'
+              ? new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })
+              : { type: 'keydown', key: 'Enter', shiftKey: false, isComposing: false };
+          ed.dispatchEvent(ev);
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+        updateQuotaRetryEntryLabel(entry, Date.now());
+      } else if (keepVerifying) {
+        disarmQuotaRetryEntry(entry);
+      } else {
+        finishManual();
+      }
+    };
+
+    // Wait microtask + animation frame (or short timer fallback) so Lexical commits the inserted text
+    // and Antigravity swaps voice-start-button to the enabled Send button before clicking.
+    Promise.resolve().then(() => {
+      if (destroyed || entry.fireGen !== myGen) return;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (!destroyed && entry.fireGen === myGen) attemptSubmit();
+        });
+      } else {
+        scheduleQuotaRetryTimer(attemptSubmit, 16);
+      }
+    });
+
+    return true;
+  }
+
+  function triggerManualQuotaContinue(entry) {
+    if (!entry || entry.mode !== 'continue' || entry.sending || destroyed || !quotaRetryCore) {
+      return false;
+    }
+    if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })) {
+      return false;
+    }
+    const inputBox = entry.view.querySelector?.('[data-testid="agent-input-box"]') || null;
+    const ed =
+      inputBox?.querySelector?.('[data-lexical-editor="true"][contenteditable="true"]') ||
+      inputBox?.querySelector?.('[contenteditable="true"]') ||
+      null;
+    if (!inputBox || !ed || !ed.isConnected || isQuotaRetryNodeHidden(inputBox)) {
+      return false;
+    }
+    if (!isComposerEmptyAndIdle(ed)) {
+      // Never clobber an active user draft or IME composition.
+      return false;
+    }
+
+    // Disarm any pending auto-retry countdown so a manual single-shot try never starts unwanted backoff.
+    if (isQuotaEntryActive(entry)) {
+      disarmQuotaRetryEntry(entry);
+    }
+    const myGen = (entry.fireGen || 0) + 1;
+    entry.fireGen = myGen;
+    entry.sending = true;
+    entry.manualSending = true;
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    return submitQuotaResumePrompt(entry, inputBox, ed, myGen, { keepVerifying: false });
+  }
+
   function fireQuotaContinueEntry(entry, nowMs) {
     if (!entry || entry.mode !== 'continue' || entry.backoff?.status !== 'armed' || entry.sending || destroyed) {
       return false;
@@ -13893,11 +14394,11 @@
       return false;
     }
 
-    const prompt = quotaRetryCore.getQuotaResumePrompt(getLang());
     const snapshot = captureConversationFireSnapshot(entry.view, entry.banner);
     const myGen = (entry.fireGen || 0) + 1;
     entry.fireGen = myGen;
     entry.sending = true;
+    entry.manualSending = false;
     entry.fireSnapshot = snapshot;
     entry.backoff = quotaRetryCore.markBackoffFired(entry.backoff, nowMs, quotaRetryCore.VERIFY_WINDOW_MS);
     entry.armed = false;
@@ -13905,76 +14406,7 @@
     updateQuotaRetryEntryLabel(entry, nowMs);
     ensureQuotaRetryTicker();
 
-    const inserted = insertPromptIntoLexicalEditor(ed, prompt);
-    if (!inserted) {
-      disarmQuotaRetryEntry(entry);
-      return false;
-    }
-
-    const retryDelays = [50, 120, 240];
-    let retryIdx = 0;
-
-    const attemptSubmit = () => {
-      if (
-        destroyed ||
-        entry.fireGen !== myGen ||
-        entry.backoff?.status !== 'verifying' ||
-        !isQuotaRetryConversationActive(entry, { allowDetachedBanner: true }) ||
-        quotaRetryComposing ||
-        ed._agCsComposing
-      ) {
-        if (entry.fireGen === myGen) entry.sending = false;
-        return;
-      }
-      const sendBtn = findComposerSendButton(inputBox);
-      if (sendBtn) {
-        entry.sending = false;
-        quotaRetryInternalClick = true;
-        try {
-          if (typeof sendBtn.click === 'function') sendBtn.click();
-        } finally {
-          quotaRetryInternalClick = false;
-        }
-        return;
-      }
-      if (retryIdx < retryDelays.length) {
-        const delay = retryDelays[retryIdx++];
-        scheduleQuotaRetryTimer(attemptSubmit, delay);
-        return;
-      }
-      // Fallback: if Lexical has committed text but Send button has no standard selector, trigger Enter.
-      entry.sending = false;
-      const hasCommittedText = String(ed.textContent || '').replace(/[\u200b\u00a0\s]/g, '').length > 0;
-      if (hasCommittedText && typeof ed.dispatchEvent === 'function') {
-        quotaRetryInternalClick = true;
-        try {
-          const ev =
-            typeof KeyboardEvent === 'function'
-              ? new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })
-              : { type: 'keydown', key: 'Enter', shiftKey: false, isComposing: false };
-          ed.dispatchEvent(ev);
-        } finally {
-          quotaRetryInternalClick = false;
-        }
-      } else {
-        disarmQuotaRetryEntry(entry);
-      }
-    };
-
-    // Wait microtask + animation frame (or short timer fallback) so Lexical commits the inserted text
-    // and Antigravity swaps voice-start-button to the enabled Send button before clicking.
-    Promise.resolve().then(() => {
-      if (destroyed || entry.fireGen !== myGen) return;
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          if (!destroyed && entry.fireGen === myGen) attemptSubmit();
-        });
-      } else {
-        scheduleQuotaRetryTimer(attemptSubmit, 16);
-      }
-    });
-
-    return true;
+    return submitQuotaResumePrompt(entry, inputBox, ed, myGen, { keepVerifying: true });
   }
 
   function applyQuotaContinueFailure(entry, liveResetAt, nowMs) {
@@ -14118,12 +14550,12 @@
   function checkQuotaRetryConversationSwitches() {
     if (!quotaRetryEntries.size) return;
     for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
-      if (!isQuotaEntryActive(entry)) continue;
       const allowDetached = entry.mode === 'continue' && (entry.backoff?.status === 'verifying' || entry.sending);
       if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: allowDetached })) {
-        disarmQuotaRetryEntry(entry);
-        if (entry.mode === 'continue' && !entry.banner?.isConnected) {
+        if (entry.mode === 'continue') {
           removeQuotaRetryEntry(key);
+        } else if (isQuotaEntryActive(entry)) {
+          disarmQuotaRetryEntry(entry);
         }
       }
     }
@@ -14163,17 +14595,177 @@
     return true;
   }
 
-  function attachQuotaContinueWrapToActionRow(actionRow, anchorBtn, wrap) {
-    if (!actionRow || !wrap) return false;
-    const ref = anchorBtn && anchorBtn.parentElement === actionRow ? anchorBtn : actionRow.children?.[0] || null;
-    if (ref && ref !== wrap && typeof actionRow.insertBefore === 'function') {
-      actionRow.insertBefore(wrap, ref);
-    } else if (typeof actionRow.appendChild === 'function') {
-      actionRow.appendChild(wrap);
+  function findMessageListContainer(view) {
+    if (!view || typeof view.querySelectorAll !== 'function') return null;
+    const inputBox = view.querySelector?.('[data-testid="agent-input-box"]') || null;
+    const candidates = view.querySelectorAll('.gap-y-3');
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i];
+      if (!el || isOwnPluginNode(el)) continue;
+      if (inputBox && inputBox.contains?.(el)) continue;
+      if (el.classList?.contains?.('flex-col')) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function isBottomSpacerNode(el) {
+    if (!el || el.nodeType !== 1 || isOwnPluginNode(el)) return false;
+    if (el.childElementCount > 0) return false;
+    if (String(el.textContent || '').trim().length > 0) return false;
+    const hStyle = String(el.style?.height || '');
+    const cls = String(el.className || '');
+    return hStyle === '48px' || /(?:^|\s)(?:h-12|h-\[48px\])(?:\s|$)/.test(cls);
+  }
+
+  function resolveQuotaChatCardMountTarget(view) {
+    if (!view) return null;
+    const msgList = findMessageListContainer(view);
+    if (msgList && msgList.parentElement && msgList.parentElement !== document.body) {
+      const outer = msgList.parentElement;
+      const last = outer.lastElementChild;
+      const beforeEl = last && last !== msgList && isBottomSpacerNode(last) ? last : null;
+      return { parent: outer, beforeEl };
+    }
+    const inputBox = view.querySelector?.('[data-testid="agent-input-box"]') || null;
+    if (inputBox) {
+      let cur = inputBox;
+      while (cur && cur.parentElement && cur.parentElement !== view) {
+        cur = cur.parentElement;
+      }
+      if (cur && cur.parentElement === view) {
+        return { parent: view, beforeEl: cur };
+      }
+    }
+    return { parent: view, beforeEl: null };
+  }
+
+  function findNearestScrollableAncestor(startEl) {
+    let cur = startEl;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      let overflowY = '';
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          overflowY = String(window.getComputedStyle(cur)?.overflowY || '');
+        } catch {}
+      }
+      if (!overflowY && cur.style) {
+        overflowY = String(cur.style.overflowY || cur.style.overflow || '');
+      }
+      if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function attachQuotaChatCardToView(view, chatCard, isFirstMount = false) {
+    if (!view || !chatCard) return false;
+    const target = resolveQuotaChatCardMountTarget(view);
+    if (!target || !target.parent) return false;
+    const { parent, beforeEl } = target;
+    if (chatCard.parentElement === parent && (!beforeEl || chatCard.nextSibling === beforeEl)) {
+      return true;
+    }
+
+    let scrollContainer = null;
+    let shouldScrollBottom = false;
+    if (isFirstMount) {
+      scrollContainer = findNearestScrollableAncestor(parent);
+      if (
+        scrollContainer &&
+        typeof scrollContainer.scrollHeight === 'number' &&
+        typeof scrollContainer.clientHeight === 'number'
+      ) {
+        const scrollTop = Number(scrollContainer.scrollTop) || 0;
+        const distFromBottom = scrollContainer.scrollHeight - scrollTop - scrollContainer.clientHeight;
+        if (distFromBottom <= 80) {
+          shouldScrollBottom = true;
+        }
+      }
+    }
+
+    if (beforeEl && beforeEl.parentElement === parent && typeof parent.insertBefore === 'function') {
+      parent.insertBefore(chatCard, beforeEl);
+    } else if (typeof parent.appendChild === 'function') {
+      parent.appendChild(chatCard);
     } else {
       return false;
     }
+
+    if (shouldScrollBottom && scrollContainer) {
+      try {
+        scrollContainer.scrollTop = scrollContainer.scrollHeight;
+      } catch {}
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (!destroyed && chatCard.isConnected) {
+            try {
+              scrollContainer.scrollTop = scrollContainer.scrollHeight;
+            } catch {}
+          }
+        });
+      }
+    }
     return true;
+  }
+
+  function createQuotaChatCardDom(wrap) {
+    const chatCard = document.createElement('div');
+    chatCard.className = QUOTA_CHAT_CARD_CLS;
+    chatCard.setAttribute('data-ag-no-i18n', '1');
+    chatCard.setAttribute('data-ag-cs-quota-chat-card', '1');
+
+    const head = document.createElement('div');
+    head.className = 'ag-cs-quota-chat-head';
+    const icon = document.createElement('span');
+    icon.className = 'ag-cs-quota-chat-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = QUOTA_GAUGE_SVG;
+    const chatTitleEl = document.createElement('span');
+    chatTitleEl.className = 'ag-cs-quota-chat-title';
+    head.appendChild(icon);
+    head.appendChild(chatTitleEl);
+
+    const body = document.createElement('div');
+    body.className = 'ag-cs-quota-chat-body';
+
+    const chatStatusEl = document.createElement('div');
+    chatStatusEl.className = 'ag-cs-quota-chat-status';
+    chatStatusEl.setAttribute('hidden', '');
+    if (chatStatusEl.style) chatStatusEl.style.display = 'none';
+
+    const actions = document.createElement('div');
+    actions.className = 'ag-cs-quota-chat-actions';
+
+    const tryAgainBtn = document.createElement('button');
+    tryAgainBtn.type = 'button';
+    tryAgainBtn.className = 'ag-cs-quota-chat-btn is-secondary';
+
+    const openUsageBtn = document.createElement('button');
+    openUsageBtn.type = 'button';
+    openUsageBtn.className = 'ag-cs-quota-chat-btn is-primary';
+    const openUsageIcon = document.createElement('span');
+    openUsageIcon.className = 'ag-cs-quota-chat-btn-icon';
+    openUsageIcon.setAttribute('aria-hidden', 'true');
+    openUsageIcon.innerHTML = QUOTA_BTN_GAUGE_SVG;
+    const openUsageLabelEl = document.createElement('span');
+    openUsageLabelEl.className = 'ag-cs-quota-chat-btn-label';
+    openUsageBtn.appendChild(openUsageIcon);
+    openUsageBtn.appendChild(openUsageLabelEl);
+
+    actions.appendChild(tryAgainBtn);
+    actions.appendChild(openUsageBtn);
+
+    body.appendChild(chatStatusEl);
+    body.appendChild(wrap);
+    body.appendChild(actions);
+
+    chatCard.appendChild(head);
+    chatCard.appendChild(body);
+    return { chatCard, chatTitleEl, chatStatusEl, tryAgainBtn, openUsageBtn, openUsageLabelEl };
   }
 
   function createQuotaCheckboxDom(mode) {
@@ -14277,6 +14869,8 @@
   function mountQuotaContinueWidget(view, hit) {
     if (!quotaRetryCore || !hit?.card || !hit?.actionRow) return null;
     const { wrap, input, textEl } = createQuotaCheckboxDom('continue');
+    const { chatCard, chatTitleEl, chatStatusEl, tryAgainBtn, openUsageBtn, openUsageLabelEl } =
+      createQuotaChatCardDom(wrap);
 
     const entry = {
       key: hit.card,
@@ -14285,9 +14879,18 @@
       banner: hit.card,
       actionRow: hit.actionRow,
       anchorBtn: hit.anchorBtn,
+      viewPlansBtn: quotaRetryCore.findTypeBViewPlansButton(hit.card, hit.actionRow),
+      extractedTitle: quotaRetryCore.extractTypeBCardTitle(hit.card, hit.actionRow, hit.closeBtn),
       closeBtn: null,
       onCloseClick: null,
       view,
+      chatCard,
+      chatTitleEl,
+      chatStatusEl,
+      tryAgainBtn,
+      openUsageBtn,
+      openUsageLabelEl,
+      chatCardMountedOnce: false,
       wrap,
       input,
       textEl,
@@ -14300,10 +14903,13 @@
       fireSnapshot: null,
       fireGen: 0,
       sending: false,
+      manualSending: false,
       armed: false,
       targetAt: 0,
       onChange: null,
       onWrapClick: null,
+      onTryAgainClick: null,
+      onOpenUsageClick: null,
     };
 
     entry.onWrapClick = (ev) => {
@@ -14327,6 +14933,7 @@
         entry.pathname = typeof location !== 'undefined' ? String(location.pathname || '') : '';
         entry.fireSnapshot = null;
         entry.sending = false;
+        entry.manualSending = false;
         entry.backoff = quotaRetryCore.armBackoff(resetAt, now);
         entry.armed = entry.backoff.status === 'armed';
         entry.targetAt = entry.backoff.targetAt;
@@ -14336,6 +14943,30 @@
         disarmQuotaRetryEntry(entry);
       }
     };
+    entry.onTryAgainClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      triggerManualQuotaContinue(entry);
+    };
+    entry.onOpenUsageClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const livePlansBtn =
+        entry.viewPlansBtn && entry.viewPlansBtn.isConnected
+          ? entry.viewPlansBtn
+          : entry.banner && entry.banner.isConnected
+            ? quotaRetryCore.findTypeBViewPlansButton(entry.banner, entry.actionRow)
+            : null;
+      entry.viewPlansBtn = livePlansBtn;
+      if (livePlansBtn && typeof livePlansBtn.click === 'function') {
+        quotaRetryInternalClick = true;
+        try {
+          livePlansBtn.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+      }
+    };
 
     if (typeof wrap.addEventListener === 'function') {
       wrap.addEventListener('click', entry.onWrapClick);
@@ -14343,12 +14974,22 @@
     if (typeof input.addEventListener === 'function') {
       input.addEventListener('change', entry.onChange);
     }
+    if (typeof tryAgainBtn.addEventListener === 'function') {
+      tryAgainBtn.addEventListener('click', entry.onTryAgainClick);
+    }
+    if (typeof openUsageBtn.addEventListener === 'function') {
+      openUsageBtn.addEventListener('click', entry.onOpenUsageClick);
+    }
     bindQuotaContinueCloseBtn(entry, hit.closeBtn);
 
-    if (!attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, wrap)) {
+    if (!attachQuotaChatCardToView(view, chatCard, true)) {
       unbindQuotaContinueCloseBtn(entry);
       return null;
     }
+    entry.chatCardMountedOnce = true;
+    const slimChanged = tagQuotaSlimBanner(hit.card, hit, view);
+    if (slimChanged) refreshCrabClearanceForView(view);
+
     quotaRetryEntries.set(hit.card, entry);
     updateQuotaRetryEntryLabel(entry, Date.now());
     return entry;
@@ -14362,13 +15003,20 @@
       const sameView = entry.view === view || (viewCid && entry.cascadeId && sameCascadeId(viewCid, entry.cascadeId));
       if (!sameView || oldKey === hit.card) continue;
       quotaRetryEntries.delete(oldKey);
+      untagQuotaSlimBanner(oldKey);
       entry.key = hit.card;
       entry.view = view;
       entry.banner = hit.card;
       entry.actionRow = hit.actionRow;
       entry.anchorBtn = hit.anchorBtn;
+      entry.viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(hit.card, hit.actionRow);
       bindQuotaContinueCloseBtn(entry, hit.closeBtn);
-      attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, entry.wrap);
+      if (entry.chatCard) {
+        attachQuotaChatCardToView(view, entry.chatCard, false);
+      }
+      if (tagQuotaSlimBanner(hit.card, hit, view)) {
+        refreshCrabClearanceForView(view);
+      }
       quotaRetryEntries.set(hit.card, entry);
       evaluateQuotaContinueVerification(entry, nowMs);
       return entry;
@@ -14378,13 +15026,16 @@
 
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
-    if (cfg.quotaAutoRetry === false) {
+    const htmlHasStyle = Boolean(document.documentElement?.hasAttribute?.('data-ag-cs-style'));
+    if (cfg.quotaAutoRetry === false || !htmlHasStyle) {
       teardownQuotaAutoRetry();
       return;
     }
     checkQuotaRetryConversationSwitches();
     const now = Date.now();
     const seenKeys = new Set();
+    const slimChangedViews = new Set();
+    const activeCid = resolveActiveConversationIdForHost('', findHostReduxStore());
     const views =
       typeof document.querySelectorAll === 'function'
         ? document.querySelectorAll('[data-testid="conversation-view"]')
@@ -14437,10 +15088,16 @@
       }
 
       // 2. Type B: floating quota-limit card without Retry button (View plans / Enable overages)
+      const viewCid = resolveQuotaRetryCascadeId(view);
+      if (activeCid && viewCid && !sameCascadeId(viewCid, activeCid)) {
+        continue;
+      }
       const typeBCards = quotaRetryCore.findQuotaLimitCards(view, { allowZeroDuration: true, nowMs: now });
       for (let k = 0; k < typeBCards.length; k += 1) {
         const hit = typeBCards[k];
         if (!hit || !hit.card || isOwnPluginNode(hit.card)) continue;
+        if (dismissedQuotaCards.has(hit.card)) continue;
+        if (isQuotaRetryNodeHidden(hit.card)) continue;
         let existing = quotaRetryEntries.get(hit.card);
         if (!existing) {
           existing = adoptVerifyingContinueEntryForCard(view, hit, now);
@@ -14451,9 +15108,13 @@
           existing.banner = hit.card;
           existing.actionRow = hit.actionRow;
           existing.anchorBtn = hit.anchorBtn;
+          existing.viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(hit.card, hit.actionRow);
           bindQuotaContinueCloseBtn(existing, hit.closeBtn);
-          if (!existing.wrap.isConnected && hit.actionRow) {
-            attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, existing.wrap);
+          if (existing.chatCard && !existing.chatCard.isConnected) {
+            attachQuotaChatCardToView(view, existing.chatCard, false);
+          }
+          if (tagQuotaSlimBanner(hit.card, hit, view)) {
+            slimChangedViews.add(view);
           }
           if (hit.resetAt > 0) {
             existing.lastParsedMs = hit.durationMs;
@@ -14518,9 +15179,18 @@
         entry.view?.isConnected &&
         isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })
       ) {
+        if (entry.banner && !entry.banner.isConnected && untagQuotaSlimBanner(entry.banner)) {
+          slimChangedViews.add(entry.view);
+        }
         continue;
       }
       removeQuotaRetryEntry(key);
+    }
+
+    if (!isClaudeQuotaSlimStyleEnabled() && cleanupAllQuotaSlimBanners()) {
+      refreshCrabClearanceForView(null);
+    } else if (slimChangedViews.size > 0) {
+      for (const v of slimChangedViews) refreshCrabClearanceForView(v);
     }
   }
 
@@ -14535,12 +15205,19 @@
       removeQuotaRetryEntry(key);
     }
     quotaRetryEntries.clear();
+    const cleanedSlim = cleanupAllQuotaSlimBanners();
     if (typeof document.querySelectorAll === 'function') {
-      document.querySelectorAll('.' + QUOTA_RETRY_WRAP_CLS).forEach((el) => {
+      document.querySelectorAll('.' + QUOTA_CHAT_CARD_CLS + ', .' + QUOTA_RETRY_WRAP_CLS).forEach((el) => {
         try {
           el.remove();
         } catch {}
       });
+    }
+    if (cleanedSlim || typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-ag-cs-crab-lifted]').forEach((el) => {
+        clearCardCrabLift(el);
+      });
+      if (!destroyed) refreshCrabClearanceForView(null);
     }
   }
 
@@ -14875,7 +15552,7 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
@@ -15074,13 +15751,13 @@
       unmountPanelSeat();
     }
     syncRipple();
+    syncQuotaAutoRetry();
     syncComposers();
     syncPinnedStudioDock();
     syncToolbarPinnedPlugins();
     syncPluginsSubmenuPinButtons();
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
-    syncQuotaAutoRetry();
     ensureSettingsSection();
   }
 
@@ -16609,6 +17286,10 @@
       document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
         el.removeAttribute('data-ag-cs-crab-tucked');
       });
+      document.querySelectorAll('[data-ag-cs-crab-lifted]').forEach((el) => {
+        clearCardCrabLift(el);
+      });
+      cleanupAllQuotaSlimBanners();
       document.querySelectorAll('[data-ag-cs-has-glyph]').forEach((el) => {
         el.removeAttribute('data-ag-cs-has-glyph');
       });
@@ -16640,7 +17321,7 @@
       document.getElementById(PERIODIC_DYNAMIC_STYLE_ID)?.remove();
       document
         .querySelectorAll(
-          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
             SETTINGS_SEC_ID
         )
         .forEach((el) => el.remove());
