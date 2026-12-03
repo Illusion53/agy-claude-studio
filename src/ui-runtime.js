@@ -606,17 +606,65 @@
       }
       return null;
     }
+    const parseAlpha = (rawAlpha) => {
+      if (rawAlpha === undefined) return 1;
+      const val = rawAlpha.endsWith('%') ? parseFloat(rawAlpha) / 100 : Number(rawAlpha);
+      return Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : NaN;
+    };
+    const linearToSrgb255 = (c) => {
+      const clamped = Math.max(0, Math.min(1, c));
+      const enc = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+      return enc * 255;
+    };
+    const oklabToRgba = (L, a, b, alpha) => {
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+      const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+      const l = l_ * l_ * l_;
+      const m = m_ * m_ * m_;
+      const s3 = s_ * s_ * s_;
+      const r = linearToSrgb255(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s3);
+      const g = linearToSrgb255(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s3);
+      const bl = linearToSrgb255(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s3);
+      return Number.isFinite(r + g + bl + alpha) ? { r, g, b: bl, a: alpha } : null;
+    };
     const m = s.match(/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/);
-    if (!m) return null;
-    const r = Number(m[1]);
-    const g = Number(m[2]);
-    const b = Number(m[3]);
-    let a = 1;
-    if (m[4] !== undefined) {
-      a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : Number(m[4]);
+    if (m) {
+      const r = Number(m[1]);
+      const g = Number(m[2]);
+      const b = Number(m[3]);
+      const a = parseAlpha(m[4]);
+      if (!Number.isFinite(r + g + b + a)) return null;
+      return { r, g, b, a };
     }
-    if (!Number.isFinite(r + g + b + a)) return null;
-    return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+    const srgbM = s.match(/^color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/);
+    if (srgbM) {
+      const r = Number(srgbM[1]) * 255;
+      const g = Number(srgbM[2]) * 255;
+      const b = Number(srgbM[3]) * 255;
+      const a = parseAlpha(srgbM[4]);
+      if (!Number.isFinite(r + g + b + a)) return null;
+      return { r, g, b, a };
+    }
+    const oklabM = s.match(/^oklab\(\s*([+-]?[0-9.]+%?)\s+([+-]?[0-9.]+)\s+([+-]?[0-9.]+)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/);
+    if (oklabM) {
+      const L = oklabM[1].endsWith('%') ? parseFloat(oklabM[1]) / 100 : Number(oklabM[1]);
+      const aComp = Number(oklabM[2]);
+      const bComp = Number(oklabM[3]);
+      const alpha = parseAlpha(oklabM[4]);
+      if (!Number.isFinite(L + aComp + bComp + alpha)) return null;
+      return oklabToRgba(L, aComp, bComp, alpha);
+    }
+    const oklchM = s.match(/^oklch\(\s*([+-]?[0-9.]+%?)\s+([+-]?[0-9.]+)\s+([+-]?[0-9.]+)(?:deg)?(?:\s*\/\s*([0-9.]+%?))?\s*\)$/);
+    if (oklchM) {
+      const L = oklchM[1].endsWith('%') ? parseFloat(oklchM[1]) / 100 : Number(oklchM[1]);
+      const C = Number(oklchM[2]);
+      const H = (Number(oklchM[3]) * Math.PI) / 180;
+      const alpha = parseAlpha(oklchM[4]);
+      if (!Number.isFinite(L + C + H + alpha)) return null;
+      return oklabToRgba(L, C * Math.cos(H), C * Math.sin(H), alpha);
+    }
+    return null;
   }
 
   function toHex6Color(c) {
@@ -652,24 +700,34 @@
     try {
       const rootCs = getComputedStyle(root);
       const htmlCs = document.documentElement && document.documentElement !== root ? getComputedStyle(document.documentElement) : rootCs;
-      const readColorVar = (names) => {
+      const readColorVar = (names, csList = [rootCs, htmlCs]) => {
         for (let i = 0; i < names.length; i += 1) {
-          const v = rootCs?.getPropertyValue?.(names[i]) || htmlCs?.getPropertyValue?.(names[i]);
-          const parsed = parseOverlayCssColor(v);
-          if (parsed && parsed.a > 0.05) return parsed;
+          for (let j = 0; j < csList.length; j += 1) {
+            const v = csList[j]?.getPropertyValue?.(names[i]);
+            const parsed = parseOverlayCssColor(v);
+            if (parsed && parsed.a > 0.05) return parsed;
+          }
         }
         return null;
       };
 
       const dark = destroyed ? detectHostTheme() === 'dark' : isDarkTheme();
-      let baseBg = readColorVar(['--shell-canvas', '--sidebar', '--background']);
+      const insetShell = document.querySelector('.agy-inset-shell') || document.querySelector('.agy-shell');
+      const insetCs = insetShell ? getComputedStyle(insetShell) : null;
+      let baseBg =
+        (insetCs && parseOverlayCssColor(insetCs.backgroundColor)?.a > 0.05 ? parseOverlayCssColor(insetCs.backgroundColor) : null) ||
+        (insetCs ? readColorVar(['--shell-canvas'], [insetCs]) : null) ||
+        readColorVar(['--shell-canvas', '--sidebar', '--background']);
       if (!baseBg) {
         const bodyBg = parseOverlayCssColor(rootCs?.backgroundColor);
         if (bodyBg && bodyBg.a > 0.05) baseBg = bodyBg;
       }
       if (!baseBg) baseBg = dark ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
 
-      const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
+      // Prefer the actual top-right caption surface (v2.37+ window-controls-reserve or legacy title-menu-bar).
+      const titleBar =
+        document.querySelector('[data-testid="window-controls-reserve"]') ||
+        document.querySelector('[data-testid="title-menu-bar"]');
       let bg = baseBg;
       if (titleBar) {
         const tbBg = parseOverlayCssColor(getComputedStyle(titleBar)?.backgroundColor);
