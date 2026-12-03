@@ -421,11 +421,11 @@
       'クォータ回復後に自動再試行',
     ],
     quotaAutoRetryTooltip: [
-      '勾选后将在额度重置倒计时结束时自动点击重试（含 5 秒缓冲）',
-      '勾選後將在額度重設倒數結束時自動點擊重試（含 5 秒緩衝）',
-      '剔咗之後會喺額度重設倒數完嗰陣自動撳重試（包 5 秒緩衝）',
-      'Automatically clicks Retry after the reset countdown finishes (includes a 5s buffer)',
-      'チェックするとリセット待機終了後に自動で再試行します（5秒の余裕を含みます）',
+      '勾选后将在配额恢复 1 分钟后自动重试（将在 1 / 5 / 30 分钟处最多尝试 3 次）',
+      '勾選後將在配額恢復 1 分鐘後自動重試（將於 1 / 5 / 30 分鐘處最多嘗試 3 次）',
+      '剔咗之後會喺配額恢復 1 分鐘後自動重試（會喺 1 / 5 / 30 分鐘最多試 3 次）',
+      'Automatically clicks Retry 1m after quota resets (up to 3 attempts at +1m / +5m / +30m)',
+      'チェックすると回復1分後に自動で再試行します（+1分 / +5分 / +30分で最大3回）',
     ],
   };
 
@@ -3191,6 +3191,14 @@
     // ── AGY 2.37.0 Dynamic Rules (Model Usage & Quota Limits) ──
     ['^(\\d+(?:\\.\\d+)?)%\\s+left$', '', '剩余 $1%', '剩餘 $1%', '剩餘 $1%', '残り $1%'],
     ['^(\\d+[smhd])\\s+limit$', '', '$D1额度', '$D1額度', '$D1額度', '$D1上限'],
+    [
+      "^Your plan's baseline quota will refresh on (.+?)\\. To continue using this model now, enable AI Credit overages\\.$",
+      '',
+      '你当前套餐的基础配额将于 $1 刷新。如需立即继续使用此模型，请开启 AI 额度超额计费。',
+      '你目前方案的基礎配額將於 $1 刷新。如需立即繼續使用此模型，請開啟 AI 額度超額計費。',
+      '你目前方案嘅基礎配額將會喺 $1 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。',
+      '現在のプランの基本クォータは $1 にリセットされます。今すぐこのモデルを引き続き使用するには、AI クレジットの超過利用を有効にしてください。',
+    ],
   ];
 
   // Relative timestamp rows in sidebar conversation lists: [pattern, flags, zh-CN, zh-TW, yue, ja]
@@ -3207,7 +3215,7 @@
   ];
 
   const LOCALE_PACK_VERSION = '2.37.0';
-  const LOCALE_PACK_UPDATED_AT = '2026-12-02';
+  const LOCALE_PACK_UPDATED_AT = '2026-12-03';
   const BUNDLE_CACHE = {};
   const BUNDLE_COLS = {
     'zh-CN': { dict: 1, rule: 2, sent: 0 },

@@ -4,7 +4,7 @@
   "label": "粵語",
   "bundled": false,
   "agyVersion": "2.37.0",
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "cjkLatinSpacing": true,
   "units": {
     "singleMin": "分鐘",
@@ -2859,6 +2859,11 @@
       "^(\\d+[smhd])\\s+limit$",
       "",
       "$D1額度"
+    ],
+    [
+      "^Your plan's baseline quota will refresh on (.+?)\\. To continue using this model now, enable AI Credit overages\\.$",
+      "",
+      "你目前方案嘅基礎配額將會喺 $1 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。"
     ]
   ],
   "timeRules": [

@@ -4,7 +4,7 @@
   "label": "日本語",
   "bundled": false,
   "agyVersion": "2.37.0",
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-03",
   "cjkLatinSpacing": false,
   "units": {
     "singleMin": "分",
@@ -2859,6 +2859,11 @@
       "^(\\d+[smhd])\\s+limit$",
       "",
       "$D1上限"
+    ],
+    [
+      "^Your plan's baseline quota will refresh on (.+?)\\. To continue using this model now, enable AI Credit overages\\.$",
+      "",
+      "現在のプランの基本クォータは $1 にリセットされます。今すぐこのモデルを引き続き使用するには、AI クレジットの超過利用を有効にしてください。"
     ]
   ],
   "timeRules": [

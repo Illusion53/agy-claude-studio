@@ -191,11 +191,19 @@ test('safety buffer, reconciliation, 32-bit timeout clamp, and 5-locale countdow
 
 // ── 3. Full Runtime DOM Simulation Helper (Fake Clock + Fake Timers) ────────
 
-function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1111-4111-8111-111111111111' } = {}) {
-  let fakeNow = 1_700_000_000_000;
+function createSimulatedRuntimeEnv({
+  language = 'zh-CN',
+  cascadeId = '11111111-1111-4111-8111-111111111111',
+  initialNow = 1_700_000_000_000,
+  onExecCommand = null,
+  hasFocus = true,
+} = {}) {
+  let fakeNow = initialNow;
   let nextTimerId = 1;
+  let docHasFocus = Boolean(hasFocus);
   const timers = new Map(); // id -> { fn, delay, nextAt, isInterval }
   const docListeners = new Map();
+  const execCommands = [];
 
   function addTimer(fn, delay, isInterval) {
     const id = nextTimerId++;
@@ -322,6 +330,10 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
       parentElement: null,
       get parentNode() { return this.parentElement; },
       get childNodes() { return this.children; },
+      get childElementCount() { return this.children.length; },
+      get firstChild() { return this.children[0] || null; },
+      get lastElementChild() { return this.children[this.children.length - 1] || null; },
+      focus() { doc.activeElement = this; },
       get nextSibling() {
         if (!this.parentElement) return null;
         const idx = this.parentElement.children.indexOf(this);
@@ -370,6 +382,9 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
         if (k === 'id') return this.id || null;
         if (k === 'class') return this.className || null;
         return attrMap.has(k) ? attrMap.get(k) : null;
+      },
+      hasAttribute(k) {
+        return this.getAttribute(k) !== null;
       },
       removeAttribute(k) {
         attrMap.delete(k);
@@ -440,25 +455,30 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
         listeners.get(type)?.delete(fn);
       },
       dispatchEvent(ev) {
-        const event = {
-          target: this,
-          stopped: false,
-          prevented: false,
-          stopPropagation() { this.stopped = true; },
-          stopImmediatePropagation() { this.stopped = true; },
-          preventDefault() { this.prevented = true; },
-          ...ev,
-        };
+        const isEventInstance = Boolean(ev && typeof ev.preventDefault === 'function');
+        const event = isEventInstance
+          ? ev
+          : {
+              target: this,
+              stopped: false,
+              prevented: false,
+              defaultPrevented: false,
+              stopPropagation() { this.stopped = true; },
+              stopImmediatePropagation() { this.stopped = true; },
+              preventDefault() { this.prevented = true; this.defaultPrevented = true; },
+              ...ev,
+            };
+        if (isEventInstance) event.target = this;
         const type = event.type;
         // Capture listeners on document first
         for (const fn of Array.from(docListeners.get(type) || [])) {
           fn(event);
-          if (event.stopped) return !event.prevented;
+          if (event.stopped) return !(event.prevented || event.defaultPrevented);
         }
         for (const fn of Array.from(listeners.get(type) || [])) {
           fn(event);
         }
-        return !event.prevented;
+        return !(event.prevented || event.defaultPrevented);
       },
       click() {
         this.clicks += 1;
@@ -506,13 +526,22 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
     documentElement: html,
     head,
     body,
+    activeElement: body,
     hidden: false,
     readyState: 'complete',
+    hasFocus: () => docHasFocus,
     createElement: (tag) => makeEl(tag),
     createTextNode: (t) => ({ nodeType: 3, textContent: String(t || ''), parentElement: null }),
     getElementById: (id) => html.querySelector('#' + id),
     querySelector: (sel) => html.querySelector(sel),
     querySelectorAll: (sel) => html.querySelectorAll(sel),
+    execCommand(cmd, _ui, val) {
+      execCommands.push({ cmd, val, activeElement: doc.activeElement });
+      if (typeof onExecCommand === 'function') {
+        return Boolean(onExecCommand(cmd, val, doc.activeElement));
+      }
+      return false;
+    },
     addEventListener(type, fn) {
       if (!docListeners.has(type)) docListeners.set(type, new Set());
       docListeners.get(type).add(fn);
@@ -521,6 +550,29 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
       docListeners.get(type)?.delete(fn);
     },
   };
+
+  class FakeInputEvent {
+    constructor(type, init = {}) {
+      this.type = type;
+      this.bubbles = Boolean(init.bubbles);
+      this.cancelable = Boolean(init.cancelable);
+      this.data = init.data ?? null;
+      this.inputType = init.inputType || '';
+      this.defaultPrevented = false;
+      this.prevented = false;
+      this.stopped = false;
+    }
+    preventDefault() {
+      this.defaultPrevented = true;
+      this.prevented = true;
+    }
+    stopPropagation() {
+      this.stopped = true;
+    }
+    stopImmediatePropagation() {
+      this.stopped = true;
+    }
+  }
 
   class FakeDate extends Date {
     constructor(...args) {
@@ -550,6 +602,7 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
     Error,
     TypeError,
     Date: FakeDate,
+    InputEvent: FakeInputEvent,
     parseInt,
     parseFloat,
     isFinite,
@@ -628,7 +681,9 @@ function createSimulatedRuntimeEnv({ language = 'zh-CN', cascadeId = '11111111-1
     advanceMs,
     countActiveIntervals,
     setStoreCascadeId,
+    setHasFocus: (v) => { docHasFocus = Boolean(v); },
     triggerSync,
+    execCommands,
     getNow: () => fakeNow,
   };
 }
@@ -696,31 +751,33 @@ test('mounts checkbox beside native Retry button without moving it, runs 0 timer
   // ZERO active 1s countdown timers while unchecked
   assert.equal(env.countActiveIntervals(), 0);
 
-  // Check the box -> arms for 10s + 5s buffer = 15s
+  // Check the box -> arms for 10s + 60s buffer = 70s (01:10)
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:15 后自动重试');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:10 后自动重试');
   assert.equal(env.countActiveIntervals(), 1);
 
-  // Advance 5 seconds -> countdown ticks to 00:10, Retry not yet clicked
+  // Advance 5 seconds -> countdown ticks to 01:05, Retry not yet clicked
   env.advanceMs(5000);
   assert.equal(dom.retryBtn.clicks, 0);
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:10 后自动重试');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:05 后自动重试');
 
   // Switch language live to English -> countdown updates in English
   env.sandbox.window.__agClaudeStudio.refreshConfig({ language: 'en' });
   env.advanceMs(100);
-  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('Retrying in 00:'));
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('Retrying in 01:'));
 
-  // Advance past expiry (10s more) -> clicks Retry ONCE, disarms cleanly, stops timer
-  env.advanceMs(10_500);
+  // Advance past expiry (65.5s more) -> clicks Retry ONCE and enters verifying; removing banner completes & stops timer
+  env.advanceMs(65_500);
   assert.equal(dom.retryBtn.clicks, 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+  dom.banner.remove();
+  env.advanceMs(13_000);
   assert.equal(input.checked, false);
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Auto-retry when quota resets');
   assert.equal(env.countActiveIntervals(), 0);
 
   // Advancing further NEVER double-fires
@@ -741,23 +798,25 @@ test('reconciles armed countdown without jitter when host banner text updates to
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
-  // Initial target: 120s + 5s = 125s -> 02:05
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:05');
+  // Initial target: 120s + 60s buffer = 180s -> 03:00
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 03:00');
 
-  // After 5s, host updates text to 1m (60s + 5s = 65s vs remaining 120s -> >15s shorter -> tightens!)
+  // After 5s, host updates text to 1m (60s + 60s = 120s vs remaining 175s -> >15s shorter -> tightens!)
   env.advanceMs(5000);
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:00');
 
   // Minor jitter (+3s) must NOT push target backwards or jitter countdown
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m 3s.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:00');
 
-  // Fires right after tightened 65s mark
-  env.advanceMs(65_500);
+  // Fires right after tightened 120s mark
+  env.advanceMs(120_500);
   assert.equal(dom.retryBtn.clicks, 1);
+  dom.banner.remove();
+  env.advanceMs(13_000);
   assert.equal(env.countActiveIntervals(), 0);
 
   env.remove();
@@ -911,7 +970,7 @@ test('auto-cancels cleanly on uncheck, manual Retry click, manual composer send 
     input.dispatchEvent({ type: 'change' });
 
     dom.retryBtn.disabled = true;
-    env.advanceMs(12_000);
+    env.advanceMs(67_000);
     assert.equal(dom.retryBtn.clicks, 0);
     assert.equal(input.checked, false);
     assert.equal(env.countActiveIntervals(), 0);
@@ -974,4 +1033,1034 @@ test('extractBannerTextWithoutOwnNodes joins adjacent React JSX text nodes witho
   const extracted = quotaRetryCore.extractBannerTextWithoutOwnNodes(span);
   assert.equal(extracted, 'Quota exhausted. Resets in 03:20');
   assert.equal(quotaRetryCore.parseResetDurationMs(extracted), 200_000);
+});
+
+// ── 6. Quota Auto-Continue v2: Absolute Timestamps, Locales, Type B, Backoff ──
+
+test('parseResetTargetMs and parseResetDurationMs parse absolute local timestamps across all formats and bounds', () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime(); // 2026-12-03 17:00:00 local
+  const targetSec = new Date(2026, 11, 3, 17, 57, 20, 0).getTime(); // +57m20s
+  const targetMin = new Date(2026, 11, 3, 17, 57, 0, 0).getTime(); // +57m00s
+  const diffSec = targetSec - now;
+  const diffMin = targetMin - now;
+
+  const exactSecCases = [
+    '2026/12/3 17:57:20',
+    '2026-12-03 17:57:20',
+    '2026年12月3日 17:57:20',
+    '2026年12月3日17时57分20秒',
+    '将在 2026/12/3 17:57:20 刷新',
+    '将于 2026/12/3 17:57:20 刷新',
+    "Your plan's baseline quota will refresh on 2026/12/3 17:57:20. To continue using this model now, enable AI Credit overages.",
+    '你当前套餐的基础配额将于 2026/12/3 17:57:20 刷新。如需立即继续使用此模型，请开启 AI 额度超额计费。',
+    '你目前方案的基礎配額將於 2026/12/3 17:57:20 刷新。如需立即繼續使用此模型，請開啟 AI 額度超额計費。',
+    '你目前方案嘅基礎配額將會喺 2026/12/3 17:57:20 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。',
+    '現在のプランの基本クォータは 2026/12/3 17:57:20 にリセットされます。今すぐこのモデルを引き続き使用するには、AI クレジットの超過利用を有効にしてください。',
+    'Dec 3, 2026, 5:57:20 PM',
+    'December 3, 2026 at 5:57:20 PM',
+    '3 Dec 2026, 17:57:20',
+    '12/3/2026, 5:57:20 PM',
+    "Your plan's baseline quota will refresh on Dec 3, 2026, 5:57:20 PM. To continue using this model now, enable AI Credit overages.",
+    "Your plan's baseline quota will refresh on 12/3/2026, 5:57:20 PM. To continue using this model now, enable AI Credit overages.",
+  ];
+
+  for (const input of exactSecCases) {
+    assert.equal(quotaRetryCore.parseResetTargetMs(input, now), targetSec, `Target mismatch for: ${input}`);
+    assert.equal(quotaRetryCore.parseResetDurationMs(input, now), diffSec, `Duration mismatch for: ${input}`);
+  }
+
+  for (const input of ['2026/12/03 17:57', '2026-12-03 17:57', '2026年12月3日 17:57', 'Your quota refreshes at 5:57 PM.']) {
+    assert.equal(quotaRetryCore.parseResetTargetMs(input, now), targetMin, `Minute target mismatch for: ${input}`);
+    assert.equal(quotaRetryCore.parseResetDurationMs(input, now), diffMin, `Minute duration mismatch for: ${input}`);
+  }
+
+  // "at 5:57 PM" rolls over to next day when 5:57 PM has already passed today
+  const lateNow = new Date(2026, 11, 3, 18, 10, 0, 0).getTime();
+  const nextDayTarget = new Date(2026, 11, 4, 17, 57, 0, 0).getTime();
+  assert.equal(quotaRetryCore.parseResetTargetMs('Quota resets at 5:57 PM.', lateNow), nextDayTarget);
+  assert.equal(quotaRetryCore.parseResetDurationMs('Quota resets at 5:57 PM.', lateNow), nextDayTarget - lateNow);
+
+  // Relative durations also work through parseResetTargetMs
+  assert.equal(
+    quotaRetryCore.parseResetTargetMs('错误 个人配额已用尽，请升级订阅以提升额度上限。将于 1小时23分钟56秒后重置。', now),
+    now + (1 * 3600 + 23 * 60 + 56) * 1000
+  );
+
+  // Small past grace (10s past) is accepted cleanly without false negatives
+  const justPassedNow = targetSec + 10_000;
+  assert.equal(quotaRetryCore.parseResetTargetMs('2026/12/3 17:57:20', justPassedNow), targetSec);
+  assert.equal(quotaRetryCore.parseResetDurationMs('2026/12/3 17:57:20', justPassedNow), quotaRetryCore.MIN_DURATION_MS);
+
+  // Stale past dates, far-future dates (>14d), invalid calendar dates, and bare dates without time return null
+  for (const bad of [
+    '2026/12/3 16:50:00', // 10 minutes in the past (> PAST_GRACE_MS)
+    '2020/01/01 00:00:00',
+    '2026/12/30 17:57:20', // 27 days ahead (> MAX_DURATION_MS)
+    '2026/02/30 17:57:20', // invalid calendar date
+    '2026/12/3 25:99:00', // invalid clock time
+    'Error ID: 2026-12-03', // bare date without time
+  ]) {
+    assert.equal(quotaRetryCore.parseResetTargetMs(bad, now), null, `Expected null target for: ${bad}`);
+    assert.equal(quotaRetryCore.parseResetDurationMs(bad, now), null, `Expected null duration for: ${bad}`);
+  }
+});
+
+test('baseline quota refresh i18n rule translates across zh-CN, zh-TW, yue, ja and parses seamlessly in both EN and translated forms', () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  const expectedTarget = new Date(2026, 11, 3, 17, 57, 20, 0).getTime();
+  const src =
+    "Your plan's baseline quota will refresh on 2026/12/3 17:57:20. To continue using this model now, enable AI Credit overages.";
+
+  assert.equal(quotaRetryCore.isQuotaExhaustedText(src), true);
+  assert.equal(quotaRetryCore.parseResetTargetMs(src, now), expectedTarget);
+
+  const expectedTranslations = {
+    'zh-CN': '你当前套餐的基础配额将于 2026/12/3 17:57:20 刷新。如需立即继续使用此模型，请开启 AI 额度超额计费。',
+    'zh-TW': '你目前方案的基礎配額將於 2026/12/3 17:57:20 刷新。如需立即繼續使用此模型，請開啟 AI 額度超額計費。',
+    yue: '你目前方案嘅基礎配額將會喺 2026/12/3 17:57:20 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。',
+    ja: '現在のプランの基本クォータは 2026/12/3 17:57:20 にリセットされます。今すぐこのモデルを引き続き使用するには、AI クレジットの超過利用を有効にしてください。',
+  };
+
+  const translator = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'manifest.json'), 'utf8'));
+
+  for (const [lang, expected] of Object.entries(expectedTranslations)) {
+    translator.setLanguage(lang);
+    const actual = translator.t(src);
+    assert.equal(actual, expected, `[${lang}] translation mismatch`);
+    assert.equal(quotaRetryCore.isQuotaExhaustedText(actual), true, `[${lang}] isQuotaExhaustedText failed`);
+    assert.equal(quotaRetryCore.parseResetTargetMs(actual, now), expectedTarget, `[${lang}] parseResetTargetMs failed`);
+
+    // Verify generated locale pack JSON also includes the rule and matches manifest metadata
+    const packText = fs.readFileSync(path.join(ROOT, 'locales', `${lang}.json`), 'utf8');
+    const pack = JSON.parse(packText);
+    assert.equal(pack.rules.length, manifest.locales[lang].ruleCount, `[${lang}] manifest ruleCount mismatch`);
+    assert.ok(
+      pack.rules.some(([pattern]) => pattern.includes("baseline quota will refresh on")),
+      `[${lang}] locale pack JSON missing baseline quota rule`
+    );
+  }
+});
+
+test('5-locale Claude-style resume prompts and Type B labels match specification', () => {
+  const expectedPrompts = {
+    'zh-CN':
+      '刚才任务执行中途触及模型配额上限而暂停，目前配额已恢复。请接着之前中断的进度继续完成剩余工作，不要重复已完成的部分。',
+    'zh-TW':
+      '剛才任務執行中途觸及模型配額上限而暫停，目前配額已恢復。請接著之前中斷的進度繼續完成剩餘工作，不要重複已完成的部分。',
+    yue: '啱啱執行任務中途撞到模型配額上限而暫停咗，而家配額已經恢復。請接住之前中斷嘅進度繼續完成剩餘工作，唔好重複已經做完嘅部分。',
+    en: 'The previous task was paused due to a model quota limit. Quota has now reset—please pick up right where you left off without repeating completed work.',
+    ja: '先ほどのタスクはモデルのクォータ上限により一時停止されましたが、クォータが回復しました。完了済みの作業は繰り返さず、中断した箇所からそのまま続行してください。',
+  };
+
+  for (const [lang, expectedPrompt] of Object.entries(expectedPrompts)) {
+    assert.equal(quotaRetryCore.getQuotaResumePrompt(lang), expectedPrompt, `Prompt mismatch for ${lang}`);
+    const strings = quotaRetryCore.getQuotaRetryStrings(lang, null, 'continue');
+    assert.equal(strings.resumePrompt, expectedPrompt);
+    assert.ok(strings.idle.length > 0);
+    assert.ok(strings.verifying.length > 0);
+    const armed = strings.armed(35_000);
+    assert.ok(armed.includes('00:35'), `[${lang}] armed label missing countdown: ${armed}`);
+    const backoff = strings.backoff(2, 30_000, 4);
+    assert.ok(backoff.includes('2/4') && backoff.includes('00:30'), `[${lang}] backoff label mismatch: ${backoff}`);
+  }
+
+  // Exact zh-CN Type B copy assertions
+  const zh = quotaRetryCore.getQuotaRetryStrings('zh-CN', null, 'continue');
+  assert.equal(zh.idle, '额度恢复后自动继续');
+  assert.equal(zh.armed(65_000), '将于 01:05 后自动继续');
+  assert.equal(zh.backoff(2, 30_000, 4), '第 2/4 次尝试 · 00:30 后自动继续');
+  assert.equal(zh.backoff(4, 300_000, 4), '第 4/4 次尝试 · 05:00 后自动继续');
+});
+
+test('pure 3-step backoff state machine transitions through +1m/+5m/+30m, re-anchors on later resetAt, and stops after 3rd attempt', () => {
+  assert.deepEqual(Array.from(quotaRetryCore.RETRY_BACKOFF_OFFSETS_MS), [60_000, 300_000, 1_800_000]);
+
+  const resetAt = 1_700_000_060_000;
+  let st = quotaRetryCore.armBackoff(resetAt, resetAt - 60_000);
+  assert.equal(st.status, 'armed');
+  assert.equal(st.attemptIndex, 0);
+  assert.equal(st.maxAttempts, 3);
+  assert.equal(st.targetAt, resetAt + 60_000);
+
+  // Attempt 1 fires at resetAt + 1m -> verifying until +72s -> fails -> Attempt 2 at resetAt + 5m
+  st = quotaRetryCore.markBackoffFired(st, resetAt + 60_000);
+  assert.equal(st.status, 'verifying');
+  assert.equal(st.verifyUntil, resetAt + 60_000 + quotaRetryCore.VERIFY_WINDOW_MS);
+
+  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 72_000);
+  assert.equal(st.status, 'armed');
+  assert.equal(st.attemptIndex, 1);
+  assert.equal(st.targetAt, resetAt + 300_000);
+
+  // Attempt 2 fires at resetAt + 5m -> fails -> Attempt 3 at resetAt + 30m
+  st = quotaRetryCore.markBackoffFired(st, resetAt + 300_000);
+  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 312_000);
+  assert.equal(st.status, 'armed');
+  assert.equal(st.attemptIndex, 2);
+  assert.equal(st.targetAt, resetAt + 1_800_000);
+
+  // Attempt 3 fires -> fails -> exhausted (never schedules attempt 4)
+  st = quotaRetryCore.markBackoffFired(st, resetAt + 1_800_000);
+  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 1_812_000);
+  assert.equal(st.status, 'exhausted');
+  assert.equal(st.targetAt, 0);
+
+  // Re-anchoring: minor drift (< 30s) does NOT re-anchor; genuinely later resetAt (>= 30s) resets to attempt 1 (newResetAt + 1m)
+  let mid = quotaRetryCore.armBackoff(resetAt, resetAt - 60_000);
+  mid = quotaRetryCore.markBackoffFired(mid, resetAt + 60_000);
+  mid = quotaRetryCore.advanceBackoffAfterFailure(mid, resetAt + 72_000); // attempt 2/3
+  const minor = quotaRetryCore.reanchorBackoffIfLater(mid, resetAt + 10_000, resetAt + 73_000);
+  assert.equal(minor.reanchored, false);
+  assert.equal(minor.state.attemptIndex, 1);
+
+  const laterResetAt = resetAt + 600_000; // +10 minutes
+  const reanchored = quotaRetryCore.reanchorBackoffIfLater(mid, laterResetAt, resetAt + 73_000);
+  assert.equal(reanchored.reanchored, true);
+  assert.equal(reanchored.state.status, 'armed');
+  assert.equal(reanchored.state.attemptIndex, 0);
+  assert.equal(reanchored.state.resetAt, laterResetAt);
+  assert.equal(reanchored.state.targetAt, laterResetAt + 60_000);
+
+  const done = quotaRetryCore.completeBackoff(reanchored.state);
+  assert.equal(done.status, 'completed');
+  const idle = quotaRetryCore.disarmBackoff(done);
+  assert.equal(idle.status, 'idle');
+  assert.equal(idle.targetAt, 0);
+});
+
+function buildTypeBConversation(env, {
+  cascadeId = '11111111-1111-4111-8111-111111111111',
+  headerText = '已达到基础模型配额上限',
+  bodyText = "Your plan's baseline quota will refresh on 2026/12/3 17:01:00. To continue using this model now, enable AI Credit overages.",
+  viewPlansLabel = '查看套餐',
+  overagesLabel = '允许超额',
+  insideInputBox = false,
+} = {}) {
+  const view = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': cascadeId } });
+
+  const stepRows = env.makeEl('div', { attrs: { 'data-step-rows': 'true' } });
+  const initialErrStep = env.makeEl('div', {
+    text: '错误 个人配额已用尽，请升级订阅以提升额度上限。将于 1小时23分钟56秒后重置。 错误 ID：abc-123',
+  });
+  stepRows.appendChild(initialErrStep);
+  view.appendChild(stepRows);
+
+  const card = env.makeEl('div', { className: 'floating-quota-card' });
+  const headerRow = env.makeEl('div', { className: 'quota-card-header' });
+  const titleEl = env.makeEl('span', { text: headerText });
+  const closeBtn = env.makeEl('button', { attrs: { 'aria-label': 'Close' }, text: '×' });
+  headerRow.appendChild(titleEl);
+  headerRow.appendChild(closeBtn);
+  const bodyEl = env.makeEl('p', { text: bodyText });
+  const actionRow = env.makeEl('div', { className: 'quota-card-actions' });
+  const plansBtn = env.makeEl('button', { text: viewPlansLabel });
+  const overagesBtn = env.makeEl('button', { text: overagesLabel });
+  actionRow.appendChild(plansBtn);
+  actionRow.appendChild(overagesBtn);
+  card.appendChild(headerRow);
+  card.appendChild(bodyEl);
+  card.appendChild(actionRow);
+
+  const inputBox = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+  const composerCard = env.makeEl('div', { className: 'surface-composer-card' });
+  const editor = env.makeEl('div', { attrs: { 'data-lexical-editor': 'true', contenteditable: 'true' } });
+  const voiceBtn = env.makeEl('button', { attrs: { 'data-testid': 'voice-start-button', 'aria-label': 'Voice input' } });
+  const sendBtn = env.makeEl('button', { attrs: { type: 'submit', 'aria-label': 'Send message' }, text: 'Send' });
+  // Antigravity hides Send button and shows voice-start-button while editor is empty
+  sendBtn.style.display = 'none';
+  composerCard.appendChild(editor);
+  composerCard.appendChild(voiceBtn);
+  composerCard.appendChild(sendBtn);
+
+  if (insideInputBox) {
+    inputBox.appendChild(card);
+    inputBox.appendChild(composerCard);
+    view.appendChild(inputBox);
+  } else {
+    inputBox.appendChild(composerCard);
+    view.appendChild(card);
+    view.appendChild(inputBox);
+  }
+  env.body.appendChild(view);
+
+  return {
+    view,
+    stepRows,
+    card,
+    titleEl,
+    closeBtn,
+    bodyEl,
+    actionRow,
+    plansBtn,
+    overagesBtn,
+    inputBox,
+    composerCard,
+    editor,
+    voiceBtn,
+    sendBtn,
+  };
+}
+
+test('Type B detector matches floating quota card (outside or inside agent-input-box above composer) while strictly excluding prose, messages, step rows, code, and composer', () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  const env = createSimulatedRuntimeEnv({ language: 'zh-CN', initialNow: now });
+  const dom = buildTypeBConversation(env, { insideInputBox: true });
+
+  // Add false-positive traps inside agent-response, user-message, pre/code, OPT_OUT prose, and composer card
+  const makeFakeCard = () => {
+    const c = env.makeEl('div', { className: 'fake-card' });
+    c.appendChild(env.makeEl('p', { text: "Baseline model quota limit reached. Your plan's baseline quota will refresh on 2026/12/3 17:01:00." }));
+    const row = env.makeEl('div');
+    row.appendChild(env.makeEl('button', { text: 'View plans' }));
+    row.appendChild(env.makeEl('button', { text: 'Enable overages' }));
+    c.appendChild(row);
+    return c;
+  };
+
+  const agentResp = env.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+  agentResp.appendChild(makeFakeCard());
+  const userMsg = env.makeEl('div', { attrs: { 'data-testid': 'user-message' } });
+  userMsg.appendChild(makeFakeCard());
+  const preBlock = env.makeEl('pre');
+  preBlock.appendChild(makeFakeCard());
+  const codeBlock = env.makeEl('code');
+  codeBlock.appendChild(makeFakeCard());
+  const optOutProse = env.makeEl('div', { className: 'planner-response-text' });
+  optOutProse.appendChild(makeFakeCard());
+  dom.composerCard.appendChild(makeFakeCard());
+  dom.view.appendChild(agentResp);
+  dom.view.appendChild(userMsg);
+  dom.view.appendChild(preBlock);
+  dom.view.appendChild(codeBlock);
+  dom.view.appendChild(optOutProse);
+
+  const hits = quotaRetryCore.findQuotaLimitCards(dom.view, { nowMs: now });
+  assert.equal(hits.length, 1, 'Should detect ONLY the real Type B floating quota card');
+  assert.equal(hits[0].card, dom.card);
+  assert.equal(hits[0].actionRow, dom.actionRow);
+  assert.equal(hits[0].closeBtn, dom.closeBtn);
+  assert.equal(hits[0].resetAt, new Date(2026, 11, 3, 17, 1, 0, 0).getTime());
+});
+
+test('Type B runtime happy path: mounts bottom-left unchecked, inserts via execCommand (not textContent), waits microtask/rAF for Send swap, and completes on agent-loading', async () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  const insertedTexts = [];
+  let dom;
+
+  const env = createSimulatedRuntimeEnv({
+    language: 'zh-CN',
+    initialNow: now,
+    onExecCommand(cmd, val, activeEl) {
+      if (cmd === 'insertText' && activeEl === dom.editor) {
+        insertedTexts.push(val);
+        // Simulate real Lexical async microtask committing DOM text & swapping voice button -> Send button
+        Promise.resolve().then(() => {
+          dom.editor.appendChild(env.makeEl('p', { text: val }));
+          dom.voiceBtn.style.display = 'none';
+          dom.sendBtn.style.display = '';
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+  dom = buildTypeBConversation(env);
+
+  let directTextContentMutations = 0;
+  const origDesc = Object.getOwnPropertyDescriptor(dom.editor, 'textContent');
+  Object.defineProperty(dom.editor, 'textContent', {
+    get() { return origDesc.get.call(this); },
+    set(v) { directTextContentMutations += 1; origDesc.set.call(this, v); },
+    configurable: true,
+  });
+
+  env.inject();
+
+  const wraps = env.doc.querySelectorAll('.ag-cs-quota-retry-wrap');
+  assert.equal(wraps.length, 1);
+  const wrap = wraps[0];
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry-mode'), 'continue');
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+  assert.equal(dom.actionRow.firstChild, wrap, 'Type B checkbox must mount on bottom-left before action buttons');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动继续');
+  assert.equal(env.countActiveIntervals(), 0);
+
+  // Arm checkbox -> 60s + 60s = 120s -> 02:00
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 02:00 后自动继续');
+  assert.equal(env.countActiveIntervals(), 1);
+
+  // Advance to resetAt + 1m (120s) -> triggers Lexical execCommand('insertText')
+  env.advanceMs(120_000);
+  assert.equal(insertedTexts.length, 1);
+  assert.equal(insertedTexts[0], quotaRetryCore.getQuotaResumePrompt('zh-CN'));
+  assert.equal(directTextContentMutations, 0, 'Must NEVER mutate editor.textContent directly');
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+  assert.equal(dom.sendBtn.clicks, 0, 'Send must wait for microtask/rAF commit');
+
+  // Flush microtask + rAF -> Send button is now visible and clicked once
+  await Promise.resolve();
+  await Promise.resolve();
+  env.advanceMs(50);
+  assert.equal(dom.sendBtn.clicks, 1);
+
+  // Host dismisses floating quota card and enters streaming/loading state:
+  // must stay in verifying during the 0-4500ms transient loading guard, then complete cleanly once >= 4500ms.
+  dom.card.remove();
+  const loadingEl = env.makeEl('div', { attrs: { 'data-testid': 'agent-loading' }, text: 'Working...' });
+  dom.view.appendChild(loadingEl);
+  env.advanceMs(1200);
+  assert.equal(env.countActiveIntervals(), 1, 'Transient agent-loading at 1.2s must stay verifying');
+
+  env.advanceMs(4000);
+  assert.equal(env.countActiveIntervals(), 0);
+  assert.equal(dom.sendBtn.clicks, 1);
+
+  // Advancing further NEVER re-fires
+  env.advanceMs(600_000);
+  assert.equal(dom.sendBtn.clicks, 1);
+  env.remove();
+});
+
+test('Type B runtime 3-step backoff ladder (+1m, +5m, +30m) stops cleanly after 3rd attempt and re-anchors on later resetAt', async () => {
+  // Part A: Full 3-step backoff ladder when quota card keeps staying visible
+  {
+    const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+    let dom;
+    const env = createSimulatedRuntimeEnv({
+      language: 'zh-CN',
+      initialNow: now,
+      onExecCommand(cmd, val, activeEl) {
+        if (cmd === 'insertText' && activeEl === dom.editor) {
+          Promise.resolve().then(() => {
+            dom.editor.children = [];
+            dom.editor.appendChild(env.makeEl('p', { text: val }));
+            dom.sendBtn.style.display = '';
+          });
+          return true;
+        }
+        return false;
+      },
+    });
+    dom = buildTypeBConversation(env);
+    // Simulate host clearing editor when Send is clicked
+    dom.sendBtn.addEventListener('click', () => {
+      dom.editor.children = [];
+      dom.sendBtn.style.display = 'none';
+    });
+
+    env.inject();
+    const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+    const input = wrap.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    const fireAndFlush = async (advanceBeforeFireMs) => {
+      env.advanceMs(advanceBeforeFireMs);
+      await Promise.resolve();
+      await Promise.resolve();
+      env.advanceMs(50);
+    };
+
+    // Attempt 1 at resetAt + 1m (T = 120s)
+    await fireAndFlush(120_000);
+    assert.equal(dom.sendBtn.clicks, 1);
+    assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+
+    // Verification window expires (12s) while card is still visible -> arms Attempt 2/3 at resetAt + 5m
+    env.advanceMs(12_500);
+    assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
+
+    // Attempt 2 fires at resetAt + 5m (remaining ~227.5s)
+    await fireAndFlush(228_000);
+    assert.equal(dom.sendBtn.clicks, 2);
+
+    // Verification window expires -> arms Attempt 3/3 at resetAt + 30m
+    env.advanceMs(12_500);
+    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/3 次尝试 · '));
+
+    // Attempt 3 fires at resetAt + 30m (remaining ~1487.5s)
+    await fireAndFlush(1_488_000);
+    assert.equal(dom.sendBtn.clicks, 3);
+
+    // Verification window expires -> stops cleanly after 3rd attempt
+    env.advanceMs(12_500);
+    assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+
+    // Advancing another 30 minutes NEVER fires a 4th time
+    env.advanceMs(1_800_000);
+    assert.equal(dom.sendBtn.clicks, 3);
+    env.remove();
+  }
+
+  // Part B: Re-anchoring when server returns a genuinely later resetAt
+  {
+    const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+    let dom;
+    const env = createSimulatedRuntimeEnv({
+      language: 'zh-CN',
+      initialNow: now,
+      onExecCommand(cmd, val, activeEl) {
+        if (cmd === 'insertText' && activeEl === dom.editor) {
+          Promise.resolve().then(() => {
+            dom.editor.appendChild(env.makeEl('p', { text: val }));
+            dom.sendBtn.style.display = '';
+          });
+          return true;
+        }
+        return false;
+      },
+    });
+    dom = buildTypeBConversation(env);
+    dom.sendBtn.addEventListener('click', () => {
+      dom.editor.children = [];
+      dom.sendBtn.style.display = 'none';
+    });
+
+    env.inject();
+    const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+    const input = wrap.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    // Attempt 1 fires at 17:02:00 (resetAt 17:01:00 + 1m)
+    env.advanceMs(120_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    env.advanceMs(50);
+    assert.equal(dom.sendBtn.clicks, 1);
+
+    // Server updates card to a genuinely later resetAt (17:11:00 = +10m later)
+    dom.bodyEl.textContent =
+      "Your plan's baseline quota will refresh on 2026/12/3 17:11:00. To continue using this model now, enable AI Credit overages.";
+    env.advanceMs(1200);
+
+    // Must re-anchor to attempt 1/3 for 17:12:00 instead of firing at 17:06:00
+    assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('将于 '));
+    env.advanceMs(300_000);
+    assert.equal(dom.sendBtn.clicks, 1, 'Must NOT hammer at +5m after re-anchoring to +10m');
+    env.remove();
+  }
+});
+
+test('Type B cancellation guards: non-empty draft, IME composition, close button click, uncheck, manual send, conversation switch, and hot disable', async () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+
+  // Guard 1: Non-empty user draft at fire time -> disarms without clobbering draft
+  {
+    const env = createSimulatedRuntimeEnv({
+      language: 'en',
+      initialNow: now,
+      onExecCommand: () => { throw new Error('Must never insert over user draft'); },
+    });
+    const dom = buildTypeBConversation(env);
+    env.inject();
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    dom.editor.appendChild(env.makeEl('p', { text: 'My unfinished draft' }));
+    env.advanceMs(121_000);
+    assert.equal(dom.editor.textContent.trim(), 'My unfinished draft');
+    assert.equal(dom.sendBtn.clicks, 0);
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+    env.remove();
+  }
+
+  // Guard 2: Active IME composition at fire time -> disarms safely
+  {
+    const env = createSimulatedRuntimeEnv({
+      language: 'zh-CN',
+      initialNow: now,
+      onExecCommand: () => { throw new Error('Must never insert during IME composition'); },
+    });
+    const dom = buildTypeBConversation(env);
+    env.inject();
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    dom.editor.dispatchEvent({ type: 'compositionstart' });
+    env.advanceMs(121_000);
+    assert.equal(dom.sendBtn.clicks, 0);
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+    env.remove();
+  }
+
+  // Guard 3: Clicking card's × close button cancels immediately
+  {
+    const env = createSimulatedRuntimeEnv({ language: 'zh-CN', initialNow: now });
+    const dom = buildTypeBConversation(env);
+    env.inject();
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+    assert.equal(env.countActiveIntervals(), 1);
+
+    dom.closeBtn.click();
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+    env.advanceMs(70_000);
+    assert.equal(dom.sendBtn.clicks, 0);
+    env.remove();
+  }
+
+  // Guard 4: Unchecking checkbox, conversation switch, and hot cfg.quotaAutoRetry=false disable
+  {
+    const env = createSimulatedRuntimeEnv({
+      language: 'en',
+      initialNow: now,
+      cascadeId: '11111111-1111-4111-8111-111111111111',
+    });
+    const dom = buildTypeBConversation(env, { cascadeId: '11111111-1111-4111-8111-111111111111' });
+    env.inject();
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+
+    // Uncheck
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+    assert.equal(env.countActiveIntervals(), 1);
+    input.checked = false;
+    input.dispatchEvent({ type: 'change' });
+    assert.equal(env.countActiveIntervals(), 0);
+
+    // Re-arm then switch conversation
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+    assert.equal(env.countActiveIntervals(), 1);
+    env.setStoreCascadeId('22222222-2222-4222-8222-222222222222');
+    env.advanceMs(1200);
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+
+    // Hot disable cfg.quotaAutoRetry=false removes widget cleanly
+    env.sandbox.window.__agClaudeStudio.refreshConfig({ quotaAutoRetry: false });
+    env.advanceMs(60);
+    assert.equal(env.doc.querySelectorAll('.ag-cs-quota-retry-wrap').length, 0);
+    assert.equal(env.countActiveIntervals(), 0);
+    env.remove();
+  }
+});
+
+// ── 7. XHigh Audit Regressions: Verification Guard, Detached Card Race, UTC, Cantonese & Close ──
+
+test('P0: transient agent-loading + sr-only agent-response at 100ms stays verifying and advances to Attempt 2/4 (+30s) when RESOURCE_EXHAUSTED arrives at 800ms', async () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  let dom;
+  const env = createSimulatedRuntimeEnv({
+    language: 'zh-CN',
+    initialNow: now,
+    onExecCommand(cmd, val, activeEl) {
+      if (cmd === 'insertText' && activeEl === dom.editor) {
+        Promise.resolve().then(() => {
+          dom.editor.children = [];
+          dom.editor.appendChild(env.makeEl('p', { text: val }));
+          dom.voiceBtn.style.display = 'none';
+          dom.sendBtn.style.display = '';
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+  dom = buildTypeBConversation(env);
+  dom.sendBtn.setAttribute('data-testid', 'send-button');
+  dom.sendBtn.addEventListener('click', () => {
+    dom.editor.children = [];
+    dom.sendBtn.style.display = 'none';
+    dom.voiceBtn.style.display = '';
+  });
+
+  env.inject();
+  const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+
+  // Fire Attempt 1 at resetAt + 1m (T = 120s)
+  env.advanceMs(120_000);
+  await Promise.resolve();
+  await Promise.resolve();
+  env.advanceMs(50);
+  assert.equal(dom.sendBtn.clicks, 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+
+  // At +100ms, Antigravity immediately mounts agent-loading and a new agent-response with sr-only working heading + timer
+  env.advanceMs(50);
+  const loadingEl = env.makeEl('div', { attrs: { 'data-testid': 'agent-loading' } });
+  const pendingResp = env.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+  const srOnly = env.makeEl('h6', { className: 'sr-only', text: '智能体正在工作' });
+  const workedFor = env.makeEl('div', { attrs: { 'data-testid': 'worked-for-collapsible' }, text: 'Worked for 1s' });
+  pendingResp.appendChild(srOnly);
+  pendingResp.appendChild(workedFor);
+  dom.view.appendChild(loadingEl);
+  dom.view.appendChild(pendingResp);
+
+  // Trigger sync & tick at ~700ms: MUST remain verifying (never prematurely disarmed!)
+  env.triggerSync();
+  env.advanceMs(600);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+  assert.equal(env.countActiveIntervals(), 1);
+
+  // At ~800ms, server returns RESOURCE_EXHAUSTED as a new quota error step
+  const nextErrStep = env.makeEl('div', {
+    text: '错误 个人配额已用尽，请升级订阅以提升额度上限。',
+  });
+  dom.stepRows.appendChild(nextErrStep);
+  env.advanceMs(1000);
+
+  // Must advance cleanly to Attempt 2/3 (+5m from resetAt)
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.equal(input.checked, true);
+  assert.ok(
+    wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '),
+    `Expected Attempt 2/3 label, got: ${wrap.querySelector('.ag-cs-quota-retry-text').textContent}`
+  );
+  assert.equal(env.countActiveIntervals(), 1);
+  env.remove();
+});
+
+test('P0: sustained input-cancel-button with dismissed card and no error step completes only after 4500ms', async () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  let dom;
+  const env = createSimulatedRuntimeEnv({
+    language: 'zh-CN',
+    initialNow: now,
+    onExecCommand(cmd, val, activeEl) {
+      if (cmd === 'insertText' && activeEl === dom.editor) {
+        Promise.resolve().then(() => {
+          dom.editor.appendChild(env.makeEl('p', { text: val }));
+          dom.sendBtn.style.display = '';
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+  dom = buildTypeBConversation(env);
+  env.inject();
+
+  const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+
+  // Fire Attempt 1 at T = 120s
+  env.advanceMs(120_000);
+  await Promise.resolve();
+  await Promise.resolve();
+  env.advanceMs(50);
+  assert.equal(dom.sendBtn.clicks, 1);
+
+  // Card disappears and host renders real [data-testid="input-cancel-button"]
+  dom.card.remove();
+  const cancelBtn = env.makeEl('button', { attrs: { 'data-testid': 'input-cancel-button', 'aria-label': 'Cancel' } });
+  dom.composerCard.appendChild(cancelBtn);
+
+  // At +3500ms (< 4500ms): MUST still be verifying
+  env.advanceMs(3500);
+  assert.equal(env.countActiveIntervals(), 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+
+  // Once >= 4500ms elapsed with dismissed card and no error step: completes & disarms cleanly
+  env.advanceMs(1500);
+  assert.equal(env.countActiveIntervals(), 0);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+  assert.equal(dom.sendBtn.clicks, 1);
+
+  env.advanceMs(600_000);
+  assert.equal(dom.sendBtn.clicks, 1);
+  env.remove();
+});
+
+test('P0: real substantive output (thinking-collapsible-trigger or non-error .select-text) completes immediately before 4500ms', async () => {
+  for (const kind of ['thinking', 'select-text']) {
+    const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+    let dom;
+    const env = createSimulatedRuntimeEnv({
+      language: 'zh-CN',
+      initialNow: now,
+      onExecCommand(cmd, val, activeEl) {
+        if (cmd === 'insertText' && activeEl === dom.editor) {
+          Promise.resolve().then(() => {
+            dom.editor.appendChild(env.makeEl('p', { text: val }));
+            dom.sendBtn.style.display = '';
+          });
+          return true;
+        }
+        return false;
+      },
+    });
+    dom = buildTypeBConversation(env);
+    env.inject();
+
+    const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+    const input = wrap.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    env.advanceMs(120_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    env.advanceMs(50);
+    assert.equal(dom.sendBtn.clicks, 1);
+
+    // Mount new agent-response with substantive output at +200ms (well under 4500ms)
+    const resp = env.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+    resp.appendChild(env.makeEl('h6', { className: 'sr-only', text: '智能体正在工作' }));
+    if (kind === 'thinking') {
+      resp.appendChild(env.makeEl('button', { attrs: { 'data-testid': 'thinking-collapsible-trigger' }, text: 'Thought for 1s' }));
+    } else {
+      resp.appendChild(env.makeEl('div', { className: 'text-base leading-relaxed select-text', text: '好的，我继续完成剩余修改。' }));
+    }
+    dom.view.appendChild(resp);
+
+    // Trigger immediate evaluation at ~250ms -> must complete immediately
+    env.advanceMs(200);
+    env.triggerSync();
+    assert.equal(env.countActiveIntervals(), 0, `[${kind}] should complete immediately on real output`);
+    assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+    assert.equal(input.checked, false);
+    env.remove();
+  }
+});
+
+test('P1: detached old card + error step arriving before replacement card preserves Attempt 2/3 and adopts replacement card seamlessly', async () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  let dom;
+  const env = createSimulatedRuntimeEnv({
+    language: 'zh-CN',
+    initialNow: now,
+    onExecCommand(cmd, val, activeEl) {
+      if (cmd === 'insertText' && activeEl === dom.editor) {
+        Promise.resolve().then(() => {
+          dom.editor.children = [];
+          dom.editor.appendChild(env.makeEl('p', { text: val }));
+          dom.sendBtn.style.display = '';
+        });
+        return true;
+      }
+      return false;
+    },
+  });
+  dom = buildTypeBConversation(env);
+  dom.sendBtn.addEventListener('click', () => {
+    dom.editor.children = [];
+    dom.sendBtn.style.display = 'none';
+  });
+
+  env.inject();
+  const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+
+  // Fire Attempt 1 at T = 120s
+  env.advanceMs(120_000);
+  await Promise.resolve();
+  await Promise.resolve();
+  env.advanceMs(50);
+  assert.equal(dom.sendBtn.clicks, 1);
+
+  // Race: old card unmounts AND new quota error step arrives BEFORE replacement card renders
+  dom.card.remove();
+  const nextErrStep = env.makeEl('div', {
+    text: '错误 个人配额已用尽，请升级订阅以提升额度上限。',
+  });
+  dom.stepRows.appendChild(nextErrStep);
+
+  // Tick evaluates failure while detached -> transitions to armed Attempt 2/3 with awaitingCardUntil grace
+  env.advanceMs(1000);
+  // Sync runs while replacement card still hasn't mounted -> MUST NOT discard entry!
+  env.triggerSync();
+  assert.equal(env.countActiveIntervals(), 1, 'Detached armed entry within grace window must survive sync');
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
+
+  // One frame later, replacement floating card mounts with fresh DOM nodes
+  const newCard = env.makeEl('div', { className: 'floating-quota-card' });
+  const newHeader = env.makeEl('div', { className: 'quota-card-header' });
+  newHeader.appendChild(env.makeEl('span', { text: '已达到基础模型配额上限' }));
+  newHeader.appendChild(env.makeEl('button', { attrs: { 'aria-label': 'Close banner' }, text: '×' }));
+  const newBody = env.makeEl('p', {
+    text: "Your plan's baseline quota will refresh on 2026/12/3 17:01:00. To continue using this model now, enable AI Credit overages.",
+  });
+  const newActionRow = env.makeEl('div', { className: 'quota-card-actions' });
+  newActionRow.appendChild(env.makeEl('button', { text: '查看套餐' }));
+  newActionRow.appendChild(env.makeEl('button', { text: '允许超额' }));
+  newCard.appendChild(newHeader);
+  newCard.appendChild(newBody);
+  newCard.appendChild(newActionRow);
+  dom.view.appendChild(newCard);
+
+  env.triggerSync();
+
+  // Replacement card must seamlessly adopt the existing checkbox & keep Attempt 2/3 (no duplicate widget, no reset to idle)
+  assert.equal(env.doc.querySelectorAll('.ag-cs-quota-retry-wrap').length, 1);
+  assert.equal(newActionRow.firstChild, wrap);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.equal(input.checked, true);
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
+
+  // Advance to Attempt 2 (+5m from resetAt, ~239s remaining) -> fires second attempt cleanly!
+  env.advanceMs(240_000);
+  await Promise.resolve();
+  await Promise.resolve();
+  env.advanceMs(50);
+  assert.equal(dom.sendBtn.clicks, 2);
+  env.remove();
+});
+
+test('P1: ISO timestamps with explicit timezone validate in UTC (DST spring-forward gap accepted, invalid calendar date rejected)', () => {
+  // 2026-03-08T02:30:00Z falls inside US DST spring-forward local gap (02:00->03:00 in America/New_York & America/Los_Angeles)
+  const dstNow = Date.parse('2026-03-08T02:00:00Z');
+  const dstExpected = Date.parse('2026-03-08T02:30:00Z');
+  assert.equal(
+    quotaRetryCore.parseAbsoluteTimestampMs('Quota refreshes at 2026-03-08T02:30:00Z.', dstNow),
+    dstExpected
+  );
+  assert.equal(
+    quotaRetryCore.parseResetTargetMs('Your quota will refresh on 2026-03-08T02:30:00+00:00.', dstNow),
+    dstExpected
+  );
+
+  // Invalid calendar dates like Feb 30 must still be rejected in UTC
+  const febNow = Date.parse('2026-02-28T10:00:00Z');
+  assert.equal(quotaRetryCore.parseAbsoluteTimestampMs('2026-02-30T10:00:00Z', febNow), null);
+  assert.equal(quotaRetryCore.parseResetTargetMs('2026-02-30T10:00:00Z', febNow), null);
+});
+
+test('P2: Cantonese 發送 click cancels armed retry, Close banner/Dismiss notification match close button, and blurred execCommand falls back to beforeinput once', async () => {
+  // 1. QUOTA_CLOSE_BUTTON_RE relaxation
+  const env0 = createSimulatedRuntimeEnv({ language: 'yue' });
+  const closeBannerBtn = env0.makeEl('button', { attrs: { 'aria-label': 'Close banner' } });
+  const dismissNotifBtn = env0.makeEl('button', { attrs: { 'aria-label': 'Dismiss notification' } });
+  const falsePositiveBtn = env0.makeEl('button', { attrs: { 'aria-label': 'Closed issues' } });
+  const xmlBtn = env0.makeEl('button', { text: 'xml' });
+  assert.equal(quotaRetryCore.isQuotaCardCloseButton(closeBannerBtn), true);
+  assert.equal(quotaRetryCore.isQuotaCardCloseButton(dismissNotifBtn), true);
+  assert.equal(quotaRetryCore.isQuotaCardCloseButton(falsePositiveBtn), false);
+  assert.equal(quotaRetryCore.isQuotaCardCloseButton(xmlBtn), false);
+
+  // 2. Cantonese 發送 manual click cancels armed quota continue
+  {
+    const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+    const env = createSimulatedRuntimeEnv({ language: 'yue', initialNow: now });
+    const dom = buildTypeBConversation(env);
+    // Replace Send button attributes with Cantonese 發送 (no type="submit" or English send)
+    dom.sendBtn.removeAttribute('type');
+    dom.sendBtn.setAttribute('aria-label', '發送訊息');
+    dom.sendBtn.textContent = '發送';
+    dom.sendBtn.style.display = '';
+    env.inject();
+
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+    assert.equal(env.countActiveIntervals(), 1);
+
+    dom.sendBtn.click();
+    assert.equal(input.checked, false);
+    assert.equal(env.countActiveIntervals(), 0);
+    env.remove();
+  }
+
+  // 3. Blurred window where execCommand returns true silently -> falls back to InputEvent('beforeinput') once without double insert
+  {
+    const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+    const beforeInputPayloads = [];
+    let dom;
+    const env = createSimulatedRuntimeEnv({
+      language: 'zh-CN',
+      initialNow: now,
+      hasFocus: false,
+      onExecCommand(cmd) {
+        // Simulate Chromium blurred window returning true without touching editor or firing beforeinput
+        return cmd === 'insertText';
+      },
+    });
+    dom = buildTypeBConversation(env);
+    dom.editor.addEventListener('beforeinput', (ev) => {
+      if (ev.inputType === 'insertText' && ev.data) {
+        beforeInputPayloads.push(ev.data);
+        ev.preventDefault();
+        Promise.resolve().then(() => {
+          dom.editor.appendChild(env.makeEl('p', { text: ev.data }));
+          dom.voiceBtn.style.display = 'none';
+          dom.sendBtn.style.display = '';
+        });
+      }
+    });
+    env.inject();
+
+    const input = env.doc.querySelector('.ag-cs-quota-retry-input');
+    input.checked = true;
+    input.dispatchEvent({ type: 'change' });
+
+    env.advanceMs(120_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    env.advanceMs(50);
+
+    assert.equal(beforeInputPayloads.length, 1, 'Should fall back to beforeinput exactly once');
+    assert.equal(beforeInputPayloads[0], quotaRetryCore.getQuotaResumePrompt('zh-CN'));
+    assert.equal(dom.sendBtn.clicks, 1);
+    env.remove();
+  }
+});
+
+test('Type A native Retry banner runs the same 3-step backoff ladder (+1m, +5m, +30m) and stops cleanly after 3rd attempt', () => {
+  const env = createSimulatedRuntimeEnv({ language: 'zh-CN' });
+  const dom = buildConversationWithQuotaBanner(env, {
+    bannerText: 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1m.',
+  });
+  env.inject();
+
+  const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+
+  // Attempt 1 fires at resetAt + 1m (120s)
+  env.advanceMs(120_000);
+  assert.equal(dom.retryBtn.clicks, 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+
+  // Still visible after 12s verify window -> arms Attempt 2/3 at resetAt + 5m
+  env.advanceMs(12_500);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
+
+  // Attempt 2 fires at resetAt + 5m (~227.5s remaining)
+  env.advanceMs(228_000);
+  assert.equal(dom.retryBtn.clicks, 2);
+
+  // Still visible after 12s verify window -> arms Attempt 3/3 at resetAt + 30m
+  env.advanceMs(12_500);
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/3 次尝试 · '));
+
+  // Attempt 3 fires at resetAt + 30m (~1487.5s remaining)
+  env.advanceMs(1_488_000);
+  assert.equal(dom.retryBtn.clicks, 3);
+
+  // Still visible after 12s verify window -> stops cleanly after 3rd attempt
+  env.advanceMs(12_500);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+  assert.equal(input.checked, false);
+  assert.equal(env.countActiveIntervals(), 0);
+
+  // Never fires a 4th time
+  env.advanceMs(1_800_000);
+  assert.equal(dom.retryBtn.clicks, 3);
+  env.remove();
 });
