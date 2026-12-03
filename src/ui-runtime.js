@@ -9719,7 +9719,14 @@
   const toolbarPluginMeta = new Map();
   let toolbarPinGroupEl = null;
   const HOST_SIDECAR_CACHE_TTL_MS = 1000;
-  let hostSidecarPluginsCache = { at: 0, map: new Map(), discovered: false };
+  let hostSidecarPluginsCache = {
+    at: 0,
+    map: new Map(),
+    disabledIds: new Set(),
+    discovered: false,
+    sawExtensibility: false,
+    resolveSidecarLink: null,
+  };
 
   function invalidateHostSidecarPluginsCache() {
     hostSidecarPluginsCache.at = 0;
@@ -9844,13 +9851,60 @@
 
   hydrateToolbarPluginIcons(runtimeInitConfig?.pinnedPluginIcons);
 
+  function parseHostSidecarMeta(id, scCfg, fallbackTitle, extra = null) {
+    const cfgObj = scCfg && typeof scCfg === 'object' ? scCfg : {};
+    const views = Array.isArray(cfgObj.uiConfig?.views) ? cfgObj.uiConfig.views : [];
+    const view = views.find((v) => v && v.entrypoint === 1) || views[0] || null;
+    const rawPath = typeof view?.path === 'string' && view.path.trim() ? view.path.trim() : '/';
+    const viewPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
+    const title = String(
+      view?.title || cfgObj.uiConfig?.displayName || cfgObj.displayName || fallbackTitle || id
+    ).trim();
+    const meta = {
+      sidecarId: id,
+      pluginName: String(extra?.pluginName || id.split('/')[0] || ''),
+      title,
+      viewPath,
+      targetPath: `${id}${viewPath}`,
+    };
+    if (extra && typeof extra.isBundled === 'boolean') {
+      meta.isBundled = extra.isBundled;
+    }
+    return meta;
+  }
+
+  function probeBuiltinSidecarViaBridge(resolveSidecarLink, id) {
+    if (typeof resolveSidecarLink !== 'function' || !id) return null;
+    for (const target of [`${id}/`, id]) {
+      try {
+        const res = resolveSidecarLink(target);
+        const resolvedId = normalizeToolbarSidecarId(res?.icon?.props?.sidecarId);
+        if (res && resolvedId === id) {
+          const title = String(res.title || id.split('/')[0] || id).trim();
+          return {
+            sidecarId: id,
+            pluginName: id.split('/')[0] || '',
+            title,
+            viewPath: '/',
+            targetPath: `${id}/`,
+            isBundled: true,
+          };
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   function discoverHostSidecarPlugins(force = false) {
     const now = Date.now();
     if (!force && hostSidecarPluginsCache.at && now - hostSidecarPluginsCache.at < HOST_SIDECAR_CACHE_TTL_MS) {
       return hostSidecarPluginsCache;
     }
     const found = new Map();
+    const disabledIds = new Set();
     let discovered = false;
+    let sawExtensibility = false;
+    let resolveSidecarLinkFn = null;
     try {
       const rootEl = document.getElementById('root') || document.body?.firstElementChild;
       if (rootEl) {
@@ -9859,65 +9913,124 @@
         if (start) {
           const queue = [start];
           let visited = 0;
+          let sawPluginsCtx = false;
           let sawLikelyEmptyHostContext = false;
+          const extEntries = [];
+          const pluginEntries = [];
+          const pluginsKnownIds = new Set();
           while (queue.length && visited < 6000) {
             const f = queue.shift();
             visited += 1;
             const val = f?.memoizedProps?.value;
-            if (val && typeof val === 'object' && Array.isArray(val.plugins)) {
-              let matchedSidecars = false;
-              for (const p of val.plugins) {
-                if (!p || typeof p !== 'object' || !Array.isArray(p.sidecars)) continue;
-                matchedSidecars = true;
-                if (p.disabled || p.forceDisabled) continue;
-                for (const sc of p.sidecars) {
-                  const id = normalizeToolbarSidecarId(sc?.sidecarId);
-                  if (!id) continue;
-                  const scCfg = sc?.config || {};
-                  if (scCfg.disabled || scCfg.hasWebUi === false) continue;
-                  const views = Array.isArray(scCfg.uiConfig?.views) ? scCfg.uiConfig.views : [];
-                  const view = views.find((v) => v && v.entrypoint === 1) || views[0] || null;
-                  const rawPath = typeof view?.path === 'string' && view.path.trim() ? view.path.trim() : '/';
-                  const viewPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
-                  const title = String(
-                    view?.title || scCfg.uiConfig?.displayName || scCfg.displayName || p.displayName || p.name || id
-                  ).trim();
-                  const meta = {
-                    sidecarId: id,
-                    pluginName: String(p.name || ''),
-                    title,
-                    viewPath,
-                    targetPath: `${id}${viewPath}`,
-                  };
-                  found.set(id, meta);
-                  toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
+            if (val && typeof val === 'object') {
+              // 1. Canonical v2.37+ extensibility sidecar provider (includes built-in bundled sidecars like swarm/swarm_board).
+              if (!sawExtensibility && typeof val.get === 'function' && Array.isArray(val.featureNames)) {
+                try {
+                  const ext = val.get('extensibility');
+                  const prov = ext && ext.provider;
+                  const states = prov && typeof prov.getState === 'function' ? prov.getState() : null;
+                  if (Array.isArray(states) && states.length > 0) {
+                    sawExtensibility = true;
+                    for (const sc of states) {
+                      const id = normalizeToolbarSidecarId(sc?.sidecarId);
+                      if (!id) continue;
+                      const scCfg = sc?.config || {};
+                      const isEnabled = !scCfg.disabled && scCfg.hasWebUi !== false && sc?.userConfig?.enabled !== false;
+                      const isBundled = typeof sc?.isBundled === 'boolean' ? sc.isBundled : undefined;
+                      const meta = parseHostSidecarMeta(id, scCfg, id.split('/')[0], {
+                        pluginName: id.split('/')[0] || '',
+                        isBundled,
+                      });
+                      extEntries.push({ id, isEnabled, isBundled, meta });
+                    }
+                  }
+                } catch {}
+              }
+              // 2. Installed user/marketplace plugins context (tracks immediate enable/disable/uninstall in Plugins UI).
+              if (!sawPluginsCtx && Array.isArray(val.plugins)) {
+                let matchedSidecars = false;
+                const localEnabled = [];
+                const localKnown = [];
+                const localDisabled = [];
+                for (const p of val.plugins) {
+                  if (!p || typeof p !== 'object' || !Array.isArray(p.sidecars)) continue;
+                  matchedSidecars = true;
+                  const pluginDisabled = Boolean(p.disabled || p.forceDisabled);
+                  for (const sc of p.sidecars) {
+                    const id = normalizeToolbarSidecarId(sc?.sidecarId);
+                    if (!id) continue;
+                    localKnown.push(id);
+                    const scCfg = sc?.config || {};
+                    if (pluginDisabled || scCfg.disabled || scCfg.hasWebUi === false) {
+                      localDisabled.push(id);
+                      continue;
+                    }
+                    const meta = parseHostSidecarMeta(id, scCfg, p.displayName || p.name, {
+                      pluginName: String(p.name || ''),
+                    });
+                    localEnabled.push({ id, meta });
+                  }
+                }
+                if (matchedSidecars) {
+                  sawPluginsCtx = true;
+                  for (const id of localKnown) pluginsKnownIds.add(id);
+                  for (const id of localDisabled) disabledIds.add(id);
+                  for (const item of localEnabled) pluginEntries.push(item);
+                } else if (isLikelyHostPluginsContext(val)) {
+                  if (
+                    val.plugins.length === 0 ||
+                    val.plugins.every((p) => p && typeof p === 'object' && (typeof p.name === 'string' || typeof p.id === 'string'))
+                  ) {
+                    // Keep traversing in case a deeper provider carries actual sidecars;
+                    // only commit empty discovery after BFS finishes without a sidecars match.
+                    sawLikelyEmptyHostContext = true;
+                  }
                 }
               }
-              if (matchedSidecars) {
-                discovered = true;
+              // 3. Sidecar link resolver fallback (used only if extensibility provider is unavailable).
+              if (!resolveSidecarLinkFn && typeof val.resolveSidecarLink === 'function') {
+                resolveSidecarLinkFn = val.resolveSidecarLink;
+              }
+              if (sawExtensibility && sawPluginsCtx) {
                 break;
-              }
-              if (isLikelyHostPluginsContext(val)) {
-                if (
-                  val.plugins.length === 0 ||
-                  val.plugins.every((p) => p && typeof p === 'object' && (typeof p.name === 'string' || typeof p.id === 'string'))
-                ) {
-                  // Keep traversing in case a deeper provider carries actual sidecars;
-                  // only commit empty discovery after BFS finishes without a sidecars match.
-                  sawLikelyEmptyHostContext = true;
-                }
               }
             }
             if (f?.child) queue.push(f.child);
             if (f?.sibling) queue.push(f.sibling);
           }
-          if (!discovered && sawLikelyEmptyHostContext) {
-            discovered = true;
+          if (!sawPluginsCtx && sawLikelyEmptyHostContext) {
+            sawPluginsCtx = true;
+          }
+          discovered = sawExtensibility || sawPluginsCtx;
+          for (const { id, meta } of pluginEntries) {
+            if (disabledIds.has(id)) continue;
+            found.set(id, meta);
+            toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
+          }
+          for (const { id, isEnabled, isBundled, meta } of extEntries) {
+            if (!isEnabled) {
+              disabledIds.add(id);
+              found.delete(id);
+              continue;
+            }
+            if (disabledIds.has(id)) continue;
+            if (isBundled === false && sawPluginsCtx && !pluginsKnownIds.has(id)) continue;
+            if (!found.has(id)) {
+              found.set(id, meta);
+              toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
+            }
           }
         }
       }
     } catch {}
-    hostSidecarPluginsCache = { at: now, map: found, discovered };
+    hostSidecarPluginsCache = {
+      at: now,
+      map: found,
+      disabledIds,
+      discovered,
+      sawExtensibility,
+      resolveSidecarLink: resolveSidecarLinkFn,
+    };
     return hostSidecarPluginsCache;
   }
 
@@ -9925,7 +10038,18 @@
     const id = normalizeToolbarSidecarId(sidecarId);
     if (!id) return false;
     const info = hostDiscovery || discoverHostSidecarPlugins();
-    return !info.discovered || info.map.has(id);
+    if (!info.discovered) return true;
+    if (info.map.has(id)) return true;
+    if (info.disabledIds && info.disabledIds.has(id)) return false;
+    if (!info.sawExtensibility && info.resolveSidecarLink) {
+      const meta = probeBuiltinSidecarViaBridge(info.resolveSidecarLink, id);
+      if (meta) {
+        info.map.set(id, meta);
+        toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
+        return true;
+      }
+    }
+    return false;
   }
 
   function extractSidecarIdFromReactChildren(node, depth = 5) {
@@ -10333,7 +10457,9 @@
 
     const hostDiscovery = discoverHostSidecarPlugins(Boolean(opts?.forceDiscover));
     const hostMap = hostDiscovery.map;
-    const visiblePinned = hostDiscovery.discovered ? pinned.filter((id) => hostMap.has(id)) : pinned;
+    const visiblePinned = hostDiscovery.discovered
+      ? pinned.filter((id) => isToolbarPluginVisibleInHost(id, hostDiscovery))
+      : pinned;
     if (!visiblePinned.length) {
       if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
         try {

@@ -1242,3 +1242,118 @@ test('AGY v2.37.0 sweep translates model upgrade prompt group, View Usage low-qu
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('AGY v2.37.0 agent-response .select-text protects assistant Markdown prose & blockquotes while keeping host UI controls translatable', () => {
+  const { doc, body, makeEl, makeText, NodeFilter, MutationObserver, emitMutation } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+  try {
+    // Replicate real v2.37.0 [data-testid="agent-response"] DOM WITHOUT [data-testid="planner-response-text"]
+    const agentResp = makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
+
+    // Host UI controls inside agent-response that MUST still be translated
+    const srOnlyH6 = makeEl('h6', { className: 'sr-only select-none m-0', text: 'Agent' });
+    const workedFor = makeEl('button', { attrs: { 'data-testid': 'worked-for-collapsible' }, text: 'Worked for 4m' });
+    const thinkingTrigger = makeEl('button', { attrs: { 'data-testid': 'thinking-collapsible-trigger' }, text: 'Thought for 12s' });
+    const stepPlanChip = makeEl('button', { attrs: { 'data-testid': 'step-plan-chip' }, text: '4/4 steps' });
+    const changedFilesCard = makeEl('div', { attrs: { 'data-testid': 'changed-files-card' } });
+    const reviewBtn = makeEl('button', { attrs: { 'data-testid': 'changed-files-card-review' }, text: 'Review' });
+    changedFilesCard.append(reviewBtn);
+
+    // Thinking summary prose (no planner-response-text)
+    const thinkingWrap = makeEl('div', { className: 'cursor-edit group relative text-secondary-foreground pl-2' });
+    const thinkingMd = makeEl('div', {
+      className: 'text-base leading-relaxed select-text flex flex-col [&_code:not(pre>code)]:bg-muted md-divider-spacing break-words gap-2',
+    });
+    const thinkingP = makeEl('p', { text: 'Quota' });
+    thinkingMd.append(thinkingP);
+    thinkingWrap.append(thinkingMd);
+
+    // Assistant Markdown prose ancestor chain from live v2.37.0 bug report:
+    // BLOCKQUOTE > LI > UL > LI > OL > DIV.text-base.leading-relaxed.select-text > DIV.px-2.py-1 > DIV > DIV[data-testid="agent-response"]
+    const outerWrap = makeEl('div');
+    const padWrap = makeEl('div', { className: 'px-2 py-1' });
+    const replyMd = makeEl('div', {
+      className: 'text-base leading-relaxed select-text flex flex-col [&_code:not(pre>code)]:bg-muted md-divider-spacing break-words gap-2',
+    });
+    const ol = makeEl('ol');
+    const li1 = makeEl('li');
+    const ul = makeEl('ul');
+    const li2 = makeEl('li');
+    const bq = makeEl('blockquote');
+    const bqQuota = makeEl('p', { text: 'Quota' });
+    const bqNow = makeEl('p', { text: 'now' });
+    const bqSettings = makeEl('p', { text: 'Settings' });
+    bq.append(bqQuota, bqNow, bqSettings);
+    li2.append(bq);
+    ul.append(li2);
+    li1.append(ul);
+    ol.append(li1);
+
+    // Interactive code block copy button inside Markdown prose should still translate,
+    // whereas inline file pill label wrapped in its own .select-text span stays protected.
+    const codeBlockCopyBtn = makeEl('button', { text: 'Copy code' });
+    const filePillBtn = makeEl('button', { className: 'inline-pill' });
+    const filePillSpan = makeEl('span', { className: 'inline-flex select-text', text: 'Settings' });
+    filePillBtn.append(filePillSpan);
+
+    replyMd.append(ol, codeBlockCopyBtn, filePillBtn);
+    padWrap.append(replyMd);
+    outerWrap.append(padWrap);
+
+    // Standalone v2.37.0 Markdown container outside agent-response (.md-divider-spacing)
+    const outsideMd = makeEl('div', { className: 'md-divider-spacing break-words' });
+    const outsideQuota = makeEl('p', { text: 'Quota' });
+    outsideMd.append(outsideQuota);
+
+    agentResp.append(srOnlyH6, workedFor, thinkingTrigger, thinkingWrap, stepPlanChip, changedFilesCard, outerWrap);
+    body.append(agentResp, outsideMd);
+
+    const tr = i18nCore.createDomTranslator((lang) => i18nLocales.resolveLocaleBundle(lang));
+    tr.setLanguage('zh-CN', doc);
+
+    // 1. Assistant Markdown prose & thinking prose MUST NOT be translated
+    assert.equal(bqQuota.textContent, 'Quota', 'Quota inside agent-response .select-text blockquote must stay untranslated');
+    assert.equal(bqNow.textContent, 'now', 'now inside agent-response .select-text blockquote must stay untranslated');
+    assert.equal(bqSettings.textContent, 'Settings', 'Settings inside agent-response .select-text blockquote must stay untranslated');
+    assert.equal(thinkingP.textContent, 'Quota', 'Thinking summary prose inside agent-response .select-text must stay untranslated');
+    assert.equal(filePillSpan.textContent, 'Settings', 'Inline file pill .select-text label must stay untranslated');
+    assert.equal(outsideQuota.textContent, 'Quota', '.md-divider-spacing Markdown prose outside agent-response must stay untranslated');
+
+    // 2. Interactive UI controls inside/sibling to agent-response MUST still be translated
+    assert.equal(srOnlyH6.textContent, '智能体', 'H6.sr-only inside agent-response must still be translated');
+    assert.equal(workedFor.textContent, '已运行 4分钟', 'worked-for-collapsible must still be translated');
+    assert.equal(thinkingTrigger.textContent, '思考了 12秒', 'thinking-collapsible-trigger must still be translated');
+    assert.equal(stepPlanChip.textContent, '4/4 步', 'step-plan-chip must still be translated');
+    assert.equal(reviewBtn.textContent, '审阅', 'changed-files-card-review must still be translated');
+    assert.equal(codeBlockCopyBtn.textContent, '复制代码', 'Interactive button inside .select-text code block must still be translated');
+
+    // 3. Streaming characterData & newly appended blockquote nodes inside .select-text remain protected
+    bqNow.childNodes[0].nodeValue = '5m';
+    const streamedP = makeEl('p');
+    streamedP.append(makeText('Quota'));
+    bq.append(streamedP);
+    emitMutation([
+      { type: 'characterData', target: bqNow.childNodes[0] },
+      { type: 'childList', target: bq, addedNodes: [streamedP] },
+    ]);
+    assert.equal(bqNow.textContent, '5m');
+    assert.equal(streamedP.textContent, 'Quota');
+
+    // 4. Revert back to English cleanly
+    tr.setLanguage('en', doc);
+    assert.equal(srOnlyH6.textContent, 'Agent');
+    assert.equal(workedFor.textContent, 'Worked for 4m');
+    assert.equal(thinkingTrigger.textContent, 'Thought for 12s');
+    assert.equal(stepPlanChip.textContent, '4/4 steps');
+    assert.equal(reviewBtn.textContent, 'Review');
+    assert.equal(codeBlockCopyBtn.textContent, 'Copy code');
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});

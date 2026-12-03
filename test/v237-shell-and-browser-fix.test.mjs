@@ -785,3 +785,336 @@ test('Bug 1d: pinnedToolbarPlugins hides disabled/uninstalled plugins immediatel
 
   sandbox.window.__agClaudeStudio.destroy();
 });
+
+test('Bug 2: built-in swarm/swarm_board stays visible in top toolbar when val.plugins only lists third-party plugins, while disabled/uninstalled plugins remain hidden', () => {
+  const { docEl, head, body, makeEl } = createMockDom();
+  const root = body.appendChild(makeEl('div', { id: 'root' }));
+  const sheet = root.appendChild(makeEl('div', { className: 'agy-sheet' }));
+  const split = sheet.appendChild(makeEl('div', { attrs: { 'data-testid': 'aux-pane-split', 'data-split-root': 'true' } }));
+  const leftCol = split.appendChild(makeEl('div', { rect: { left: 0, top: 0, width: 900, height: 700, right: 900, bottom: 700 } }));
+  const toolbar = leftCol.appendChild(makeEl('div', { attrs: { 'data-testid': 'pane-titlebar-toolbar' }, rect: { left: 0, top: 0, width: 900, height: 40, right: 900, bottom: 40 } }));
+  toolbar.appendChild(makeEl('div', { className: 'flex items-center gap-1' }));
+  leftCol.appendChild(makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } }));
+  split.appendChild(makeEl('div', { attrs: { 'data-aux-pane-open': 'false' } }));
+
+  const swarmIconUri = 'data:image/svg+xml;charset=utf-8,%3Csvg%3Eswarm%3C/svg%3E';
+
+  // Third-party installed plugins ONLY (built-in swarm is NOT in val.plugins, matching real v2.37.0 host)
+  const hostPluginsCtx = {
+    refreshPlugins: () => {},
+    plugins: [
+      {
+        name: 'agy-claude-studio',
+        displayName: 'Claude Studio',
+        disabled: false,
+        forceDisabled: false,
+        sidecars: [
+          {
+            sidecarId: 'agy-claude-studio/studio',
+            config: {
+              hasWebUi: true,
+              disabled: false,
+              uiConfig: { displayName: 'Claude Studio', views: [{ entrypoint: 1, path: '/', title: 'Claude Studio' }] },
+            },
+          },
+        ],
+      },
+      {
+        name: 'usage-monitor',
+        displayName: 'Usage Monitor',
+        disabled: false,
+        forceDisabled: false,
+        sidecars: [
+          {
+            sidecarId: 'usage-monitor/panel',
+            config: {
+              hasWebUi: true,
+              disabled: false,
+              uiConfig: { displayName: 'Usage Monitor', views: [{ entrypoint: 1, path: '/', title: 'Usage Monitor' }] },
+            },
+          },
+        ],
+      },
+      {
+        name: 'agy-claude-style',
+        displayName: 'AGY Claude Style',
+        disabled: true,
+        forceDisabled: false,
+        sidecars: [
+          {
+            sidecarId: 'agy-claude-style/panel',
+            config: {
+              hasWebUi: true,
+              disabled: false,
+              uiConfig: { displayName: 'Claude Style', views: [{ entrypoint: 1, path: '/', title: 'Claude Style' }] },
+            },
+          },
+        ],
+      },
+      {
+        name: 'obsidian-prism',
+        displayName: 'Obsidian Prism',
+        disabled: true,
+        forceDisabled: false,
+        sidecars: [
+          {
+            sidecarId: 'obsidian-prism/daemon',
+            config: { hasWebUi: false, disabled: false, displayName: 'Obsidian Prism Daemon' },
+          },
+        ],
+      },
+    ],
+  };
+
+  // Canonical v2.37.0 extensibility.provider.getState() carrying both user & bundled sidecars
+  let extensibilityStates = [
+    {
+      sidecarId: 'agy-claude-studio/studio',
+      status: 1,
+      isBundled: false,
+      config: {
+        hasWebUi: true,
+        disabled: false,
+        displayName: 'Claude Studio',
+        uiConfig: { displayName: 'Claude Studio', views: [{ entrypoint: 1, path: '/', title: 'Claude Studio' }] },
+      },
+      userConfig: { enabled: true },
+    },
+    {
+      sidecarId: 'usage-monitor/panel',
+      status: 1,
+      isBundled: false,
+      config: {
+        hasWebUi: true,
+        disabled: false,
+        displayName: 'Usage Monitor',
+        uiConfig: { displayName: 'Usage Monitor', views: [{ entrypoint: 1, path: '/', title: 'Usage Monitor' }] },
+      },
+      userConfig: { enabled: true },
+    },
+    {
+      sidecarId: 'agy-claude-style/panel',
+      status: 2,
+      isBundled: false,
+      config: {
+        hasWebUi: true,
+        disabled: false,
+        displayName: 'Claude Style',
+        uiConfig: { displayName: 'Claude Style', views: [{ entrypoint: 1, path: '/', title: 'Claude Style' }] },
+      },
+      userConfig: { enabled: false },
+    },
+    {
+      sidecarId: 'obsidian-prism/daemon',
+      status: 2,
+      isBundled: false,
+      config: { hasWebUi: false, disabled: false, displayName: 'Obsidian Prism Daemon' },
+      userConfig: { enabled: false },
+    },
+    {
+      sidecarId: 'swarm/swarm_board',
+      status: 1,
+      isBundled: true,
+      config: {
+        hasWebUi: true,
+        disabled: false,
+        displayName: 'Swarm',
+        uiConfig: { displayName: 'Swarm', views: [{ entrypoint: 1, path: '/', title: 'Swarm' }] },
+      },
+      userConfig: { enabled: true },
+    },
+  ];
+
+  let includeExtensibilityFeature = true;
+  const featureRegistryCtx = {
+    featureNames: ['extensibility', 'plugins'],
+    get: (name) =>
+      name === 'extensibility' && includeExtensibilityFeature
+        ? { provider: { getState: () => extensibilityStates } }
+        : null,
+  };
+
+  // Mimic real v2.37.0 resolveSidecarLink: knows enabled installed sidecars + built-in swarm/swarm_board,
+  // and exhibits Antigravity's suffix-fallback quirk (unknown ".../<suffix>/" resolves to an enabled sidecar sharing that suffix).
+  const sidecarLinkCtx = {
+    cascadeId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    resolveSidecarLink: (target) => {
+      const clean = String(target || '').replace(/\/+$/, '');
+      if (clean === 'swarm/swarm_board') {
+        return { title: 'Swarm', variant: 'aux-pane', icon: { props: { sidecarId: 'swarm/swarm_board', size: 14 } } };
+      }
+      const activeUserSidecars = [];
+      for (const p of hostPluginsCtx.plugins) {
+        if (p.disabled || p.forceDisabled) continue;
+        for (const sc of p.sidecars || []) {
+          if (!sc.config?.disabled && sc.config?.hasWebUi !== false) {
+            activeUserSidecars.push({ sidecarId: sc.sidecarId, title: sc.config?.uiConfig?.displayName || p.displayName });
+          }
+        }
+      }
+      const exact = activeUserSidecars.find((s) => s.sidecarId === clean);
+      if (exact) {
+        return { title: exact.title, variant: 'aux-pane', icon: { props: { sidecarId: exact.sidecarId, size: 14 } } };
+      }
+      const suffix = clean.split('/').pop();
+      const suffixHit = suffix ? activeUserSidecars.find((s) => s.sidecarId.endsWith(`/${suffix}`)) : null;
+      if (suffixHit) {
+        return { title: suffixHit.title, variant: 'aux-pane', icon: { props: { sidecarId: suffixHit.sidecarId, size: 14 } } };
+      }
+      return null;
+    },
+    onSidecarLinkClick: () => {},
+  };
+
+  root.__reactContainer$test = {
+    current: {
+      child: {
+        memoizedProps: { value: featureRegistryCtx },
+        sibling: {
+          memoizedProps: { value: hostPluginsCtx },
+          sibling: {
+            memoizedProps: { value: sidecarLinkCtx },
+          },
+        },
+      },
+    },
+  };
+
+  const doc = {
+    documentElement: docEl,
+    head,
+    body,
+    hidden: false,
+    readyState: 'complete',
+    visibilityState: 'visible',
+    title: 'Test - Antigravity',
+    getElementById: (id) => (id === 'root' ? root : null),
+    querySelector: (sel) => docEl.querySelector(sel),
+    querySelectorAll: (sel) => docEl.querySelectorAll(sel),
+    createElement: (tag) => makeEl(tag),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  const storage = new Map([
+    ['agCsToolbarPluginIconsV1', JSON.stringify({ 'swarm/swarm_board': swarmIconUri })],
+  ]);
+  const sandbox = {
+    document: doc,
+    location: { href: 'https://127.0.0.1:2015/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    matchMedia: () => ({ matches: false }),
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    performance: { now: () => 50000 },
+    Math, Date, JSON, Map, Set, Array, Object, String, Number, Boolean, Promise, Uint8Array, Float32Array, Intl, URL,
+    console,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+
+  const getRenderedPinBtns = () => {
+    const group = toolbar.querySelector('.ag-cs-toolbar-pin-group');
+    return group ? group.children : [];
+  };
+  const getRenderedPinIds = () => getRenderedPinBtns().map((c) => c.getAttribute('data-ag-cs-sidecar-id'));
+
+  vm.runInNewContext(
+    cdp.buildInjectExpression({
+      ...cdp.DEFAULT_CONFIG,
+      pinnedToolbarPlugins: [
+        'agy-claude-studio/studio',
+        'usage-monitor/panel',
+        'swarm/swarm_board',
+        'agy-claude-style/panel',
+        'obsidian-prism/daemon',
+        'uninstalled-plugin/studio',
+      ],
+    }),
+    sandbox
+  );
+
+  // 1. Primary path (extensibility.provider + val.plugins): swarm/swarm_board is visible with title & icon,
+  // while disabled/no-webui/uninstalled third-party plugins stay hidden.
+  assert.deepEqual(
+    getRenderedPinIds(),
+    ['agy-claude-studio/studio', 'usage-monitor/panel', 'swarm/swarm_board'],
+    'Built-in swarm/swarm_board must stay visible while disabled & uninstalled third-party plugins stay hidden'
+  );
+  const swarmBtn = getRenderedPinBtns().find((b) => b.getAttribute('data-ag-cs-sidecar-id') === 'swarm/swarm_board');
+  assert.equal(swarmBtn.getAttribute('title'), 'Swarm');
+  assert.ok(
+    swarmBtn.querySelector('img')?.src?.startsWith('data:image/svg+xml;'),
+    'Swarm toolbar button should render its SVG icon'
+  );
+
+  // 2. Disabling usage-monitor in val.plugins hides it immediately even if extensibility hasn't refreshed yet; swarm stays visible.
+  hostPluginsCtx.plugins[1].disabled = true;
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(getRenderedPinIds(), ['agy-claude-studio/studio', 'swarm/swarm_board']);
+
+  // 3. Uninstalling usage-monitor from val.plugins hides it even if extensibility still briefly holds stale non-bundled entry.
+  hostPluginsCtx.plugins = hostPluginsCtx.plugins.filter((p) => p.name !== 'usage-monitor');
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(getRenderedPinIds(), ['agy-claude-studio/studio', 'swarm/swarm_board']);
+
+  // 4. Disabling built-in swarm in extensibility hides it, and re-enabling restores it.
+  extensibilityStates[4].userConfig.enabled = false;
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(getRenderedPinIds(), ['agy-claude-studio/studio']);
+  extensibilityStates[4].userConfig.enabled = true;
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(getRenderedPinIds(), ['agy-claude-studio/studio', 'swarm/swarm_board']);
+
+  // 5. Uninstalling ALL third-party plugins still preserves built-in swarm/swarm_board.
+  hostPluginsCtx.plugins = [];
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(getRenderedPinIds(), ['swarm/swarm_board']);
+
+  // 6. Fallback path (no extensibility feature provider, only val.plugins + resolveSidecarLink):
+  // swarm/swarm_board resolves strictly via exact icon.props.sidecarId match, while disabled & suffix-fallback uninstalled plugins stay hidden!
+  includeExtensibilityFeature = false;
+  hostPluginsCtx.plugins = [
+    {
+      name: 'agy-claude-studio',
+      displayName: 'Claude Studio',
+      disabled: false,
+      sidecars: [
+        {
+          sidecarId: 'agy-claude-studio/studio',
+          config: { hasWebUi: true, disabled: false, uiConfig: { displayName: 'Claude Studio', views: [{ entrypoint: 1, path: '/', title: 'Claude Studio' }] } },
+        },
+      ],
+    },
+    {
+      name: 'agy-claude-style',
+      displayName: 'AGY Claude Style',
+      disabled: true,
+      sidecars: [
+        {
+          sidecarId: 'agy-claude-style/panel',
+          config: { hasWebUi: true, disabled: false, uiConfig: { displayName: 'Claude Style', views: [{ entrypoint: 1, path: '/', title: 'Claude Style' }] } },
+        },
+      ],
+    },
+  ];
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(
+    getRenderedPinIds(),
+    ['agy-claude-studio/studio', 'swarm/swarm_board'],
+    'Bridge fallback must keep swarm/swarm_board visible and reject disabled or suffix-fallback uninstalled plugins'
+  );
+
+  sandbox.window.__agClaudeStudio.destroy();
+});
