@@ -1261,7 +1261,7 @@ const REMOVE_EXPRESSION = `(() => {
   });
   document
     .querySelectorAll(
-      '[data-ag-cs-quota-banner], [data-ag-cs-quota-slot], [data-ag-cs-quota-head], [data-ag-cs-quota-head-has-close], [data-ag-cs-quota-unwrap], [data-ag-cs-quota-title], [data-ag-cs-quota-no-icon], [data-ag-cs-quota-body], [data-ag-cs-quota-actions], [data-ag-cs-quota-close]'
+      '[data-ag-cs-quota-banner], [data-ag-cs-quota-slot], [data-ag-cs-quota-head], [data-ag-cs-quota-head-has-close], [data-ag-cs-quota-unwrap], [data-ag-cs-quota-title], [data-ag-cs-quota-no-icon], [data-ag-cs-quota-body], [data-ag-cs-quota-summary], [data-ag-cs-quota-actions], [data-ag-cs-quota-plans-hidden], [data-ag-cs-quota-close], [data-ag-cs-quota-trim-turn]'
     )
     .forEach((el) => {
       el.removeAttribute('data-ag-cs-quota-banner');
@@ -1272,8 +1272,11 @@ const REMOVE_EXPRESSION = `(() => {
       el.removeAttribute('data-ag-cs-quota-title');
       el.removeAttribute('data-ag-cs-quota-no-icon');
       el.removeAttribute('data-ag-cs-quota-body');
+      el.removeAttribute('data-ag-cs-quota-summary');
       el.removeAttribute('data-ag-cs-quota-actions');
+      el.removeAttribute('data-ag-cs-quota-plans-hidden');
       el.removeAttribute('data-ag-cs-quota-close');
+      el.removeAttribute('data-ag-cs-quota-trim-turn');
     });
   document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
     el.removeAttribute('data-ag-cs-convo-crab');

@@ -6057,6 +6057,27 @@ html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-body="
   white-space: nowrap !important;
 }
 
+html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-body="1"][data-ag-cs-quota-summary] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+
+html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-body="1"][data-ag-cs-quota-summary]::before {
+  content: attr(data-ag-cs-quota-summary);
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+  color: var(--muted-foreground, #70696b) !important;
+}
+
+html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-plans-hidden="1"] {
+  display: none !important;
+}
+
+html[data-ag-cs-style] [data-ag-cs-quota-trim-turn="1"] {
+  min-height: 0 !important;
+}
+
 html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-actions="1"] {
   order: 3 !important;
   flex: 0 0 auto !important;

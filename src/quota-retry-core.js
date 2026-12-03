@@ -207,6 +207,7 @@
       armedStatus: (clock, countdown) => `将于 ${clock} 自动继续 · 剩余 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次尝试 · 将于 ${clock} 自动继续（剩余 ${countdown}）`,
+      slimSummary: (clock) => `开启超额以继续工作 · ${clock} 刷新`,
     },
     'zh-TW': {
       defaultTitle: '已達到模型配額上限',
@@ -217,6 +218,7 @@
       armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+      slimSummary: (clock) => `開啟超額以繼續工作 · ${clock} 重設`,
     },
     yue: {
       defaultTitle: '已達到模型配額上限',
@@ -227,6 +229,7 @@
       armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+      slimSummary: (clock) => `開啟超額繼續工作 · ${clock} 重設`,
     },
     en: {
       defaultTitle: 'Model quota limit reached',
@@ -237,6 +240,8 @@
       armedStatus: (clock, countdown) => `Auto-resuming at ${clock} · ${countdown} left`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `Attempt ${attempt}/${maxAttempts} · Auto-resuming at ${clock} (${countdown} left)`,
+      slimSummary: (clock, isSameDay) =>
+        isSameDay ? `Get more usage to keep working · Resets at ${clock}` : `Get more usage to keep working · Resets ${clock}`,
     },
     ja: {
       defaultTitle: 'モデルクォータ上限に達しました',
@@ -247,6 +252,7 @@
       armedStatus: (clock, countdown) => `${clock} に自動続行 · 残り ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `${attempt}/${maxAttempts} 回目の試行 · ${clock} に自動続行（残り ${countdown}）`,
+      slimSummary: (clock) => `超過利用を有効にして続行 · ${clock} リセット`,
     },
   };
 
@@ -922,6 +928,20 @@
         const k = Math.max(1, Math.round(Number(attemptNumber) || 1));
         const total = Math.max(k, Math.round(Number(maxAttempts) || RETRY_BACKOFF_OFFSETS_MS.length));
         return fb.backoffStatus(k, total, clock, countdown);
+      },
+      slimSummary: (resetAtMs, nowMs = Date.now()) => {
+        const targetNum = Number(resetAtMs);
+        const nowNum = Number(nowMs);
+        if (!Number.isFinite(targetNum) || targetNum <= 0 || !Number.isFinite(nowNum)) return '';
+        const clock = formatResumeClockTime(targetNum, nowNum, l);
+        if (!clock) return '';
+        const t = new Date(targetNum);
+        const n = new Date(nowNum);
+        const isSameDay =
+          t.getFullYear() === n.getFullYear() &&
+          t.getMonth() === n.getMonth() &&
+          t.getDate() === n.getDate();
+        return fb.slimSummary(clock, isSameDay);
       },
     };
   }

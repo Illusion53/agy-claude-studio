@@ -13501,8 +13501,11 @@
     'data-ag-cs-quota-title',
     'data-ag-cs-quota-no-icon',
     'data-ag-cs-quota-body',
+    'data-ag-cs-quota-summary',
     'data-ag-cs-quota-actions',
+    'data-ag-cs-quota-plans-hidden',
     'data-ag-cs-quota-close',
+    'data-ag-cs-quota-trim-turn',
   ]);
   const quotaRetryEntries = new Map(); // retryBtn (Type A) or card (Type B) -> entry
   const quotaSlimTagRecords = new Map(); // official Type B card -> { slot, view, attrs, titleRestores }
@@ -13694,12 +13697,53 @@
           bodyEl.setAttribute('title', fullBodyText);
         }
       }
+      if (quotaRetryCore && hit.resetAt > 0) {
+        const summary = quotaRetryCore.getQuotaChatCardStrings(getLang()).slimSummary(hit.resetAt, Date.now());
+        if (summary) {
+          mark(bodyEl, 'data-ag-cs-quota-summary', summary);
+        }
+      }
       let anc = bodyEl.parentElement;
       while (anc && anc !== card) {
         if (anc !== actionRow && anc !== closeBtn) {
           mark(anc, 'data-ag-cs-quota-unwrap', '1');
         }
         anc = anc.parentElement;
+      }
+    }
+
+    // Hide duplicate native "View plans" button inside slim bottom bar when in-chat card already proxies it,
+    // keeping only the primary overage button ("允许超额") + close × on the right just like Claude Code's "Get more usage".
+    if (actionRow && quotaRetryCore && cfg.quotaAutoRetry !== false) {
+      const viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(card, actionRow);
+      if (viewPlansBtn && typeof actionRow.querySelectorAll === 'function') {
+        const actionBtns = Array.from(actionRow.querySelectorAll('button, a')).filter(
+          (b) => b && !isOwnPluginNode(b) && b !== closeBtn
+        );
+        if (actionBtns.length >= 2) {
+          mark(viewPlansBtn, 'data-ag-cs-quota-plans-hidden', '1');
+        }
+      }
+    }
+
+    // Trim Antigravity's viewport-filling min-height on the final message turn while our in-chat quota card is shown
+    // so the card sits directly below the last message without a large empty gap.
+    if (view && typeof view.querySelector === 'function') {
+      const msgList =
+        view.querySelector('div.relative.flex.flex-col.gap-y-3') ||
+        (() => {
+          const resps = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('[data-testid="agent-response"]') : [];
+          const lastResp = resps.length ? resps[resps.length - 1] : null;
+          let cur = lastResp?.parentElement || null;
+          while (cur && cur !== view) {
+            if (String(cur.className || '').includes('gap-y-3')) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        })();
+      const lastTurn = msgList?.lastElementChild || null;
+      if (lastTurn && !isOwnPluginNode(lastTurn)) {
+        mark(lastTurn, 'data-ag-cs-quota-trim-turn', '1');
       }
     }
 
@@ -13728,6 +13772,18 @@
         );
         if (!hasNativeSvg) {
           mark(titleEl, 'data-ag-cs-quota-no-icon', '1');
+        }
+      }
+    }
+
+    if (prevRec && Array.isArray(prevRec.attrs)) {
+      for (let i = 0; i < prevRec.attrs.length; i += 1) {
+        const oldPair = prevRec.attrs[i];
+        const stillMarked = attrs.some((curPair) => curPair.el === oldPair.el && curPair.attr === oldPair.attr);
+        if (!stillMarked) {
+          try {
+            oldPair.el?.removeAttribute?.(oldPair.attr);
+          } catch {}
         }
       }
     }

@@ -916,4 +916,62 @@ test('clicking official close ×, disabling quotaAutoRetry, and destroy()/REMOVE
   assert.ok(cdp.REMOVE_EXPRESSION.includes('.ag-cs-quota-chat-card'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('--ag-cs-crab-lift'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-banner'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-summary'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-plans-hidden'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-trim-turn'));
+});
+
+test('slim banner sets Claude-style summary attr without mutating text, hides duplicate View plans button, and trims final turn min-height with full cleanup', () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  const sameDayTarget = new Date(2026, 11, 3, 23, 10, 0, 0).getTime();
+  const crossDayTarget = new Date(2026, 11, 8, 14, 8, 40, 0).getTime();
+
+  assert.equal(
+    quotaRetryCore.getQuotaChatCardStrings('zh-CN').slimSummary(sameDayTarget, now),
+    '开启超额以继续工作 · 23:10 刷新'
+  );
+  assert.equal(
+    quotaRetryCore.getQuotaChatCardStrings('zh-CN').slimSummary(crossDayTarget, now),
+    '开启超额以继续工作 · 12/8 周二 14:08 刷新'
+  );
+  assert.equal(
+    quotaRetryCore.getQuotaChatCardStrings('en').slimSummary(sameDayTarget, now),
+    'Get more usage to keep working · Resets at 11:10 PM'
+  );
+  assert.equal(
+    quotaRetryCore.getQuotaChatCardStrings('en').slimSummary(crossDayTarget, now),
+    'Get more usage to keep working · Resets Tue, Dec 8, 2:08 PM'
+  );
+
+  const env = createClaudeUiTestEnv({ language: 'zh-CN', initialNow: now });
+  const dom = buildRealisticV237Conversation(env, {
+    bodyText: "Your plan's baseline quota will refresh on 2026/12/8 14:08:40. To continue using this model now, enable AI Credit overages.",
+  });
+  env.inject();
+
+  // 1. Original text untouched, Claude summary set on attribute
+  assert.ok(dom.bodyEl.textContent.includes('2026/12/8 14:08:40'));
+  assert.equal(
+    dom.bodyEl.getAttribute('data-ag-cs-quota-summary'),
+    '开启超额以继续工作 · 12/8 周二 14:08 刷新'
+  );
+
+  // 2. Duplicate native View plans button marked hidden while overages stays visible and chat card proxy still clicks it
+  assert.equal(dom.plansBtn.getAttribute('data-ag-cs-quota-plans-hidden'), '1');
+  assert.equal(dom.overagesBtn.hasAttribute('data-ag-cs-quota-plans-hidden'), false);
+  const openUsageBtn = env.doc.querySelector('.ag-cs-quota-chat-btn.is-primary');
+  assert.ok(openUsageBtn);
+  openUsageBtn.click();
+  assert.equal(dom.plansBtn.clicks, 1);
+
+  // 3. Last turn inside gap-y-3 marked for min-height trim to remove large gap above chat card
+  const lastTurn = dom.msgList.lastElementChild;
+  assert.equal(lastTurn.getAttribute('data-ag-cs-quota-trim-turn'), '1');
+
+  // 4. Close × clears summary, hidden button attr, and turn trim attr
+  dom.closeBtn.click();
+  assert.equal(dom.bodyEl.hasAttribute('data-ag-cs-quota-summary'), false);
+  assert.equal(dom.plansBtn.hasAttribute('data-ag-cs-quota-plans-hidden'), false);
+  assert.equal(lastTurn.hasAttribute('data-ag-cs-quota-trim-turn'), false);
+  env.remove();
 });
