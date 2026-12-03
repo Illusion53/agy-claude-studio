@@ -2157,7 +2157,8 @@ test('syncTurnBadges mounts exactly one #T badge on the final agent-response of 
     'style.css unlocks conversation row height to auto for two-line project badges'
   );
   assert.ok(
-    css.includes('[data-testid="conversation-row-sidebar"]:has([data-project-glyph])') &&
+    (css.includes('[data-testid="conversation-row-sidebar"]:has([data-project-glyph])') ||
+      css.includes('[data-testid="conversation-row-sidebar"][data-ag-cs-has-glyph="1"]')) &&
       css.includes('min-height: 46px !important;'),
     'style.css expands rows with project badges'
   );

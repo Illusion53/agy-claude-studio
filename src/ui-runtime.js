@@ -189,6 +189,34 @@
     } catch {}
   }
 
+  function readOrchestratorPrefHint(fp, modelBtn) {
+    try {
+      const h = typeof ensureHooks === 'function' ? ensureHooks(true) : null;
+      const store = h?.store || null;
+      const redux = typeof cachedHostReduxStore !== 'undefined' ? cachedHostReduxStore : null;
+      const candidates = [fp, store, store?.getState?.(), redux, redux?.getState?.()];
+      for (let i = 0; i < candidates.length; i += 1) {
+        const c = candidates[i];
+        if (!c || typeof c !== 'object') continue;
+        if (typeof c.getPrefValue === 'function') {
+          const v = c.getPrefValue('orchestratorModel');
+          if (v !== undefined && v !== null && v !== '' && v !== 0) return v;
+        }
+        const direct = c.preferences?.orchestratorModel ?? c.userPreferences?.orchestratorModel;
+        if (direct !== undefined && direct !== null && direct !== '' && direct !== 0) return direct;
+      }
+    } catch {}
+    if (modelBtn) {
+      const lbl = String(
+        (typeof getCurrentModelLabel === 'function' && getCurrentModelLabel(modelBtn?.closest?.('.surface-composer-card'))) ||
+          modelBtn.textContent ||
+          ''
+      ).trim();
+      if (lbl) return lbl;
+    }
+    return undefined;
+  }
+
   function syncOrRestoreOrchestratorPlanner(fp, state) {
     if (!state?.isOrchestrator || !fp || !Array.isArray(fp.orchestratorPlanners) || !fp.orchestratorPlanners.length) {
       return;
@@ -241,7 +269,16 @@
       }
     }
     if (!target || target.value === undefined || target.value === null) return;
-    if (fp.orchestratorDefaultPlanner && fp.orchestratorDefaultPlanner.value === target.value) {
+    const liveActive =
+      typeof periodicCore?.resolveOrchestratorPlanner === 'function'
+        ? periodicCore.resolveOrchestratorPlanner(
+            planners,
+            fp.orchestratorPick,
+            fp.orchestratorDefaultPlanner,
+            readOrchestratorPrefHint(fp, null)
+          )
+        : fp.orchestratorDefaultPlanner;
+    if (liveActive && liveActive.value === target.value) {
       return;
     }
     try {
@@ -544,6 +581,122 @@
     }
   }
 
+  let lastTitleBarOverlayKey = '';
+  let titleBarResizeTimer = null;
+
+  function parseOverlayCssColor(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'none') return null;
+    if (s[0] === '#') {
+      const hex = s.slice(1);
+      if (hex.length === 3 || hex.length === 4) {
+        const r = parseInt(hex[0] + hex[0], 16);
+        const g = parseInt(hex[1] + hex[1], 16);
+        const b = parseInt(hex[2] + hex[2], 16);
+        const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+        return Number.isFinite(r + g + b + a) ? { r, g, b, a } : null;
+      }
+      if (hex.length === 6 || hex.length === 8) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+        return Number.isFinite(r + g + b + a) ? { r, g, b, a } : null;
+      }
+      return null;
+    }
+    const m = s.match(/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/);
+    if (!m) return null;
+    const r = Number(m[1]);
+    const g = Number(m[2]);
+    const b = Number(m[3]);
+    let a = 1;
+    if (m[4] !== undefined) {
+      a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : Number(m[4]);
+    }
+    if (!Number.isFinite(r + g + b + a)) return null;
+    return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+  }
+
+  function toHex6Color(c) {
+    const ch = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return `#${ch(c.r)}${ch(c.g)}${ch(c.b)}`;
+  }
+
+  function compositeOver(base, top) {
+    const a = Math.max(0, Math.min(1, top.a));
+    return {
+      r: base.r * (1 - a) + top.r * a,
+      g: base.g * (1 - a) + top.g * a,
+      b: base.b * (1 - a) + top.b * a,
+      a: 1,
+    };
+  }
+
+  // Sync Windows Electron titleBarOverlay colors with active theme/palette & modal scrims.
+  // Never pass `height` so Electron preserves the native DPI-scaled strip height.
+  function syncWindowsTitleBarOverlay(force = false) {
+    const setOverlay =
+      typeof window !== 'undefined' &&
+      window.electronNative &&
+      typeof window.electronNative.setTitleBarOverlay === 'function'
+        ? window.electronNative.setTitleBarOverlay
+        : null;
+    if (!setOverlay || typeof getComputedStyle !== 'function') return;
+    const root = document.body || document.documentElement;
+    if (!root) return;
+    try {
+      const rootCs = getComputedStyle(root);
+      const htmlCs = document.documentElement && document.documentElement !== root ? getComputedStyle(document.documentElement) : rootCs;
+      const readColorVar = (names) => {
+        for (let i = 0; i < names.length; i += 1) {
+          const v = rootCs?.getPropertyValue?.(names[i]) || htmlCs?.getPropertyValue?.(names[i]);
+          const parsed = parseOverlayCssColor(v);
+          if (parsed && parsed.a > 0.05) return parsed;
+        }
+        return null;
+      };
+
+      const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
+      let bg = null;
+      if (titleBar) {
+        const tbBg = parseOverlayCssColor(getComputedStyle(titleBar)?.backgroundColor);
+        if (tbBg && tbBg.a > 0.05) bg = tbBg;
+      }
+      if (!bg) bg = readColorVar(['--shell-canvas', '--sidebar', '--background']);
+      if (!bg) bg = parseOverlayCssColor(rootCs?.backgroundColor);
+      if (!bg) bg = isDarkTheme() ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
+
+      let fg = readColorVar(['--secondary-foreground', '--foreground']);
+      if (!fg) fg = parseOverlayCssColor(rootCs?.color);
+      if (!fg) fg = isDarkTheme() ? { r: 236, g: 238, b: 242, a: 1 } : { r: 31, g: 30, b: 29, a: 1 };
+
+      const scrims = document.querySelectorAll('.modal-backdrop, .ag-cs-ps-backdrop, [data-testid="modal-backdrop"]');
+      for (let i = 0; i < scrims.length; i += 1) {
+        const sc = scrims[i];
+        if (!sc || !sc.isConnected) continue;
+        const scs = getComputedStyle(sc);
+        if (!scs || scs.display === 'none' || scs.visibility === 'hidden' || Number(scs.opacity) === 0) continue;
+        const scrimColor = parseOverlayCssColor(scs.backgroundColor);
+        if (scrimColor && scrimColor.a > 0.01) {
+          bg = compositeOver(bg, scrimColor);
+          fg = compositeOver(fg, scrimColor);
+        }
+      }
+
+      const color = toHex6Color(bg);
+      const symbolColor = toHex6Color(fg);
+      const key = `${color}|${symbolColor}`;
+      if (!force && key === lastTitleBarOverlayKey) return;
+      lastTitleBarOverlayKey = key;
+      setOverlay.call(window.electronNative, { color, symbolColor });
+    } catch {}
+  }
+
+  function onWindowFocusTitleBar() {
+    if (!destroyed) syncWindowsTitleBarOverlay(true);
+  }
+
   function applyRootAttrs() {
     const html = document.documentElement;
     if (!html) return;
@@ -585,6 +738,7 @@
     else removeHtmlAttr('data-ag-cs-cjk');
 
     cleanupLegacyAuroraArtifacts();
+    syncWindowsTitleBarOverlay();
 
     if (domTranslator && typeof domTranslator.setExtraOptOut === 'function') {
       const mergedOptOut = [
@@ -1136,6 +1290,25 @@
 
   loadUsageCache();
 
+  const MAX_DELETED_USAGE_RECORDS = 400;
+  function hasHistoricalUsage(rec) {
+    if (!rec || typeof rec !== 'object') return false;
+    if (Number(rec.calls || 0) > 0) return true;
+    return Boolean(rec.days && typeof rec.days === 'object' && Object.keys(rec.days).length > 0);
+  }
+  // Keep memory/localStorage bounded: only the most recently active deleted records survive.
+  function pruneDeletedUsageRecords() {
+    const deleted = [];
+    for (const [id, rec] of usageRecords.entries()) {
+      if (rec && rec.deleted) deleted.push([id, Number(rec.lastModifiedSec || 0)]);
+    }
+    if (deleted.length <= MAX_DELETED_USAGE_RECORDS) return;
+    deleted.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i < deleted.length - MAX_DELETED_USAGE_RECORDS; i += 1) {
+      usageRecords.delete(deleted[i][0]);
+    }
+  }
+
   async function refreshUsageRollup(force = false) {
     if (destroyed || usageLoading) return;
     const h = ensureHooks();
@@ -1170,9 +1343,19 @@
         staleIds.push([id, sum, stepCount, lastModSec]);
       }
     }
-    for (const oldId of Array.from(usageRecords.keys())) {
-      if (!presentIds.has(oldId)) usageRecords.delete(oldId);
+    for (const [id, rec] of Array.from(usageRecords.entries())) {
+      if (presentIds.has(id)) {
+        if (rec && rec.deleted) delete rec.deleted;
+        continue;
+      }
+      if (hasHistoricalUsage(rec)) {
+        // The conversation was deleted in the host, but its past token usage stays in the rollup.
+        if (rec && !rec.deleted) rec.deleted = true;
+      } else {
+        usageRecords.delete(id);
+      }
     }
+    pruneDeletedUsageRecords();
 
     if (staleIds.length === 0) {
       usageHasData = true;
@@ -1780,6 +1963,14 @@
             state.resizeRafId = 0;
             if (destroyed || state.disposed) return;
             layout();
+            // Paint the freshly resized canvas in this same frame: assigning canvas.width/height
+            // cleared the buffer, and waiting for a second rAF would composite a blank frame.
+            if (canvas.width > 0 && state.field) {
+              try {
+                state.field.draw(performance.now(), readRipplePalette(canvas), motionReduced());
+                drawnOnce = true;
+              } catch {}
+            }
             wake();
           });
         } else {
@@ -4939,7 +5130,12 @@
     });
     hit.addEventListener('pointermove', (ev) => {
       const p = crabState.stage.press;
-      if (!p || p.lifted || ev.pointerId !== p.id) return;
+      if (!p || ev.pointerId !== p.id) return;
+      if (typeof ev.buttons === 'number' && (ev.buttons & 1) === 0) {
+        endPress(ev, false);
+        return;
+      }
+      if (p.lifted) return;
       if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
       p.lifted = true;
       crabState.stage.clicks = [];
@@ -4951,6 +5147,9 @@
       if (!p || ev.pointerId !== p.id) return;
       const lifted = p.lifted;
       crabState.stage.press = null;
+      try {
+        if (typeof hit.releasePointerCapture === 'function') hit.releasePointerCapture(ev.pointerId);
+      } catch {}
       if (lifted) {
         crabState.stage.reaction = null;
         stepCrab();
@@ -4975,6 +5174,7 @@
     };
     hit.addEventListener('pointerup', (ev) => endPress(ev, true));
     hit.addEventListener('pointercancel', (ev) => endPress(ev, false));
+    hit.addEventListener('lostpointercapture', (ev) => endPress(ev, false));
     hit.addEventListener('click', (ev) => ev.stopPropagation());
     root.appendChild(hit);
     return { root, sprite, strip };
@@ -5001,10 +5201,25 @@
     }
   }
 
+  function clearCrabPress() {
+    const p = crabState.stage?.press;
+    if (!p) return;
+    const hit = crabState.root?.querySelector?.('.ag-cs-crab-hit');
+    try {
+      if (hit && typeof hit.releasePointerCapture === 'function') hit.releasePointerCapture(p.id);
+    } catch {}
+    crabState.stage.press = null;
+    if (crabState.stage.reaction?.key === 'drag') {
+      crabState.stage.reaction = null;
+      stepCrab();
+    }
+  }
+
   function syncCrabVisibility() {
     const anim = crabState.stage?.animation;
     try {
       if (document.hidden) {
+        clearCrabPress();
         if (anim && anim.playState === 'running' && typeof anim.pause === 'function') anim.pause();
       } else {
         if (anim && anim.playState === 'paused' && typeof anim.play === 'function') anim.play();
@@ -5855,7 +6070,8 @@
         ? periodicCore.resolveOrchestratorPlanner(
             fiberProps.orchestratorPlanners,
             fiberProps.orchestratorPick,
-            fiberProps.orchestratorDefaultPlanner
+            fiberProps.orchestratorDefaultPlanner,
+            readOrchestratorPrefHint(fiberProps, modelBtn)
           )
         : null;
 
@@ -6322,6 +6538,7 @@
 
       track.addEventListener('pointerup', finishPointer);
       track.addEventListener('pointercancel', finishPointer);
+      track.addEventListener('lostpointercapture', finishPointer);
       track.addEventListener('keydown', (ev) => {
         let next = -1;
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') next = Math.min(count - 1, currentIdx + 1);
@@ -6617,6 +6834,7 @@
         };
         track.addEventListener('pointerup', finishDrag);
         track.addEventListener('pointercancel', finishDrag);
+        track.addEventListener('lostpointercapture', finishDrag);
         track.addEventListener('keydown', (ev) => {
           if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
             ev.preventDefault();
@@ -6983,7 +7201,12 @@
       const preferredEff = lastStandardModelMeta?.effortId || '';
       const activePlanner =
         typeof periodicCore.resolveOrchestratorPlanner === 'function' && Array.isArray(fp.orchestratorPlanners)
-          ? periodicCore.resolveOrchestratorPlanner(fp.orchestratorPlanners, fp.orchestratorPick, fp.orchestratorDefaultPlanner)
+          ? periodicCore.resolveOrchestratorPlanner(
+              fp.orchestratorPlanners,
+              fp.orchestratorPick,
+              fp.orchestratorDefaultPlanner,
+              readOrchestratorPrefHint(fp, mBtn)
+            )
           : null;
       const res = periodicCore.computeOrchestratorToggleTarget(
         fp.modelOptions,
@@ -7094,7 +7317,8 @@
       const planner = periodicCore.resolveOrchestratorPlanner(
         fp.orchestratorPlanners,
         fp.orchestratorPick,
-        fp.orchestratorDefaultPlanner
+        fp.orchestratorDefaultPlanner,
+        readOrchestratorPrefHint(fp, modelBtn)
       );
       if (planner) {
         const pParsed = periodicCore.parseOptionEffort(planner.label || planner.modelId || '');
@@ -7416,7 +7640,8 @@
                 ? periodicCore.resolveOrchestratorPlanner(
                     fiberProps.orchestratorPlanners,
                     fiberProps.orchestratorPick,
-                    fiberProps.orchestratorDefaultPlanner
+                    fiberProps.orchestratorDefaultPlanner,
+                    readOrchestratorPrefHint(fiberProps, openPsModelBtn)
                   )
                 : null;
             const plannerEff = activePlanner ? periodicCore.parseOptionEffort(activePlanner.label || '').effortId : '';
@@ -7998,6 +8223,7 @@
     const defaultH = Math.max(16, Math.min(28, lineH));
     const estEmptyTopOffset = padT + Math.max(0, Math.round((defaultH - estGlyphH) / 2));
 
+    const padR = parseFloat(cs?.paddingRight || '8') || 8;
     const checkScrollBounds = (box) => {
       if (!box || !box.collapsed) return box;
       if ((ed.scrollHeight || 0) > (ed.clientHeight || 0) + 2 && edRect.height > 0) {
@@ -8005,8 +8231,48 @@
           return { collapsed: false };
         }
       }
+      // Keep the glide target inside the editor content box: a trailing collapsed space in a
+      // `pre-wrap` line can report a rect past the right edge while Space is held down.
+      if (edRect.width > 0 && Number.isFinite(box.left)) {
+        const minLeft = edRect.left + padL - 2;
+        const maxLeft = Math.max(edRect.left + padL, edRect.right - padR - 2);
+        const left = Math.min(Math.max(box.left, minLeft), maxLeft);
+        if (left !== box.left) return { ...box, left };
+      }
       return box;
     };
+
+    const DECORATOR_SEL = '[data-lexical-decorator], [contenteditable="false"]';
+    const isBlockTag = (n) => /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|TABLE)$/.test(String(n?.nodeName || ''));
+    const isDecoratorChip = (n) => {
+      if (!n || n.nodeType !== 1 || n.nodeName === 'BR') return false;
+      if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-lexical-decorator')) return true;
+      if (typeof n.getAttribute === 'function' && n.getAttribute('contenteditable') === 'false') return true;
+      return !isBlockTag(n) && typeof n.querySelector === 'function' && Boolean(n.querySelector(DECORATOR_SEL));
+    };
+    const isZeroWidthText = (n) => Boolean(n && n.nodeType === 3 && String(n.textContent || '').replace(/[\u200b\ufeff]/g, '') === '');
+    // Anchor the caret to the trailing edge of an inline decorator chip (`/` pill, Quote chip).
+    const anchorAfterChip = (chip) => {
+      if (!chip || typeof chip.getBoundingClientRect !== 'function') return null;
+      const crs = typeof chip.getClientRects === 'function' ? chip.getClientRects() : null;
+      const rect = crs && crs.length > 0 ? crs[crs.length - 1] : chip.getBoundingClientRect();
+      if (!rect || !(rect.height > 0) || !(rect.right > 0 || rect.top > 0)) return null;
+      const h = Math.min(estGlyphH, rect.height);
+      return { collapsed: true, left: rect.right, top: rect.top + Math.max(0, (rect.height - h) / 2), height: h };
+    };
+    const findChipBefore = (node) => {
+      let cur = node;
+      for (let depth = 0; cur && cur !== ed && depth < 4; depth += 1) {
+        let prev = cur.previousSibling;
+        while (prev && isZeroWidthText(prev)) prev = prev.previousSibling;
+        if (prev) return isDecoratorChip(prev) ? prev : null;
+        const parent = cur.parentNode;
+        if (!parent || parent === ed || isBlockTag(parent)) return null;
+        cur = parent;
+      }
+      return null;
+    };
+    const editorHasDecorator = () => typeof ed.querySelector === 'function' && Boolean(ed.querySelector(DECORATOR_SEL));
 
     const cacheEmptyProbe = (boxRect) => {
       if (boxRect && boxRect.height > 0 && boxRect.height < 36 && edRect.height > 0) {
@@ -8026,13 +8292,29 @@
         if (ed.contains && ed.contains(range.startContainer)) {
           const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
           const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+          const sc0 = range.startContainer;
+          const so0 = range.startOffset;
+          const chipBeforeEl = sc0 && sc0.nodeType === 1 && so0 > 0 && isDecoratorChip(sc0.childNodes?.[so0 - 1]) ? sc0.childNodes[so0 - 1] : null;
           if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
+            if (chipBeforeEl) {
+              // A stale/leading rect left of the chip while typing continues after it: trust the chip edge.
+              const chipBox = anchorAfterChip(chipBeforeEl);
+              if (chipBox && r0.left < chipBox.left - 2 && r0.top < chipBox.top + chipBox.height && r0.top + r0.height > chipBox.top) {
+                return checkScrollBounds(chipBox);
+              }
+            }
             return checkScrollBounds({ collapsed: true, left: r0.left, top: r0.top, height: r0.height });
           }
 
           // Measure empty line / <br> at the exact selection container & offset (never ed.querySelector('br'))
           const sc = range.startContainer;
           const so = range.startOffset;
+          if (sc && sc.nodeType === 3) {
+            // Text node (often a \u200b after a decorator) without a usable client rect.
+            const chip = findChipBefore(sc);
+            const chipBox = chip ? anchorAfterChip(chip) : null;
+            if (chipBox) return checkScrollBounds(chipBox);
+          }
           if (sc?.nodeName === 'BR' && typeof sc.getBoundingClientRect === 'function') {
             const brRect = sc.getBoundingClientRect();
             if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
@@ -8064,6 +8346,10 @@
                 return checkScrollBounds(box);
               }
             }
+            if (chipBeforeEl) {
+              const chipBox = anchorAfterChip(chipBeforeEl);
+              if (chipBox) return checkScrollBounds(chipBox);
+            }
             if (typeof sc.getBoundingClientRect === 'function' && sc !== ed) {
               const scRect = sc.getBoundingClientRect();
               if (scRect && (scRect.left > 0 || scRect.top > 0)) {
@@ -8078,6 +8364,12 @@
           }
         }
       }
+    }
+
+    // A non-empty editor (text or decorator chips) must never fall back to the empty-editor origin;
+    // hide the glide caret and let the native one show until a real rect is available.
+    if (String(ed.textContent || '').replace(/[\u200b\ufeff]/g, '').length > 0 || editorHasDecorator()) {
+      return { collapsed: false };
     }
 
     const cached = emptyCaretProbeCache.get(ed);
@@ -8151,7 +8443,10 @@
       const h = Math.max(15, Math.round(measured.height || 18));
       const wasVisible = caret.getAttribute('data-ag-cs-caret-visible') === '1';
       const cleanText = (ed.textContent || '').replace(/\u200b/g, '');
-      const isNowEmpty = cleanText.length === 0 && ed.querySelectorAll('p, div').length <= 1;
+      const isNowEmpty =
+        cleanText.length === 0 &&
+        ed.querySelectorAll('p, div').length <= 1 &&
+        !(typeof ed.querySelector === 'function' && ed.querySelector('[data-lexical-decorator], [contenteditable="false"]'));
       const prev = caretPrevState.get(caret);
       const clearedToEmpty = Boolean(prev && prev.empty === false && isNowEmpty);
 
@@ -12635,7 +12930,7 @@
         if (inFlightThoughtRequests.get(cacheKey) === reqPromise) {
           inFlightThoughtRequests.delete(cacheKey);
         }
-      });
+      }).catch(() => {});
     }
 
     try {
@@ -12783,7 +13078,7 @@
         } else if (isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true) {
           scheduleThoughtStabilityTimer(320);
         }
-      });
+      }).catch(() => {});
       return;
     }
   }
@@ -13787,6 +14082,34 @@
     }
   }
 
+  // Virtualized sidebar rows that show a project glyph get a JS-maintained flag so the stylesheet
+  // never needs a `:has([data-project-glyph])` re-evaluated on every recycled row.
+  const taggedGlyphRows = new Set();
+  function syncSidebarGlyphRows() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    const seen = new Set();
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      const has = typeof row.querySelector === 'function' && Boolean(row.querySelector('[data-project-glyph]'));
+      if (has) {
+        seen.add(row);
+        if (row.getAttribute?.('data-ag-cs-has-glyph') !== '1') row.setAttribute('data-ag-cs-has-glyph', '1');
+        taggedGlyphRows.add(row);
+      } else if (row.hasAttribute?.('data-ag-cs-has-glyph')) {
+        row.removeAttribute('data-ag-cs-has-glyph');
+      }
+    }
+    for (const row of Array.from(taggedGlyphRows)) {
+      if (!row.isConnected || !seen.has(row)) {
+        try {
+          row.removeAttribute('data-ag-cs-has-glyph');
+        } catch {}
+        taggedGlyphRows.delete(row);
+      }
+    }
+  }
+
   function syncHomeSheetAttr() {
     const nextSheets = new Set();
     const nextCrabTips = new Set();
@@ -13855,6 +14178,7 @@
     syncGeminiLoaderHosts();
     syncGlassSearchHosts();
     syncHomeSheetAttr();
+    syncSidebarGlyphRows();
     const inHero = Boolean(document.querySelector('.agy-home [data-testid="home-greeting"]'));
     syncGreeting(inHero);
     if (inHero && cfg.homeLayout === 'studio') {
@@ -14330,6 +14654,11 @@
       }
     }
     syncPinnedStudioDock();
+    if (titleBarResizeTimer) clearTimeout(titleBarResizeTimer);
+    titleBarResizeTimer = setTimeout(() => {
+      titleBarResizeTimer = null;
+      if (!destroyed) syncWindowsTitleBarOverlay(true);
+    }, 180);
   }
 
   function isDockStateAttrMutation(m) {
@@ -14511,6 +14840,26 @@
   }
 
   let charDataThrottleTimer = null;
+  const CARET_DECORATOR_SEL = '[data-lexical-decorator], [contenteditable="false"]';
+  function nodeListHasCaretDecorator(list) {
+    if (!list || list.length === 0) return false;
+    for (let i = 0; i < list.length; i += 1) {
+      const n = list[i];
+      if (!n || n.nodeType !== 1) continue;
+      if (n.hasAttribute?.('data-lexical-decorator') || n.getAttribute?.('contenteditable') === 'false') return true;
+      if (typeof n.querySelector === 'function' && n.querySelector(CARET_DECORATOR_SEL)) return true;
+    }
+    return false;
+  }
+  // Inline decorator chips (`/` pills, Quote chips) mounting/unmounting inside the composer move the
+  // caret without a selectionchange: re-measure so the glide caret does not keep a stale position.
+  function noteCaretDecoratorMutation(m) {
+    if (cfg.smoothCaret === false || m.type !== 'childList') return;
+    if (!nodeListHasCaretDecorator(m.addedNodes) && !nodeListHasCaretDecorator(m.removedNodes)) return;
+    const host = m.target && m.target.nodeType === 1 ? m.target : m.target?.parentElement;
+    if (!host || typeof host.closest !== 'function' || !host.closest('[data-testid="agent-input-box"]')) return;
+    queueSmoothCaret(false, false);
+  }
   const observer = new MutationObserver((mutations) => {
     if (mutations.length === 0) return;
     let hasRelevant = false;
@@ -14519,6 +14868,7 @@
     let shouldInvalidatePluginCache = false;
     for (let i = 0; i < mutations.length; i += 1) {
       const m = mutations[i];
+      noteCaretDecoratorMutation(m);
       if (isIgnorableMutation(m)) continue;
       if (!shouldInvalidatePluginCache && isPluginUiMutation(m)) {
         shouldInvalidatePluginCache = true;
@@ -14607,6 +14957,10 @@
       clearInterval(pollTimer);
       pollTimer = null;
     }
+    if (titleBarResizeTimer) {
+      clearTimeout(titleBarResizeTimer);
+      titleBarResizeTimer = null;
+    }
     if (charDataThrottleTimer) {
       clearTimeout(charDataThrottleTimer);
       charDataThrottleTimer = null;
@@ -14664,6 +15018,8 @@
     if (typeof window.removeEventListener === 'function') {
       try {
         window.removeEventListener('resize', onWindowResize);
+        window.removeEventListener('focus', onWindowFocusTitleBar);
+        window.removeEventListener('blur', clearCrabPress);
       } catch {}
     }
     if (typeof document.removeEventListener === 'function') {
@@ -14747,6 +15103,8 @@
     }
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onWindowResize);
+      window.addEventListener('focus', onWindowFocusTitleBar);
+      window.addEventListener('blur', clearCrabPress);
     }
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', syncCrabVisibility);
@@ -15342,6 +15700,10 @@
       document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
         el.removeAttribute('data-ag-cs-crab-tucked');
       });
+      document.querySelectorAll('[data-ag-cs-has-glyph]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-has-glyph');
+      });
+      taggedGlyphRows.clear();
       taggedGeminiLoaderHosts.clear();
       taggedGlassSearchHosts.clear();
       taggedHomeSheets.clear();
@@ -15397,6 +15759,8 @@
           html.removeAttribute(attr);
         }
       }
+      lastTitleBarOverlayKey = '';
+      syncWindowsTitleBarOverlay(true);
     },
   };
 
