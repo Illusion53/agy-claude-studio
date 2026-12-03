@@ -6120,12 +6120,13 @@ html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-action
   color: var(--foreground, #161616) !important;
   box-shadow: none !important;
   cursor: pointer !important;
-  transition: background 120ms ease, border-color 120ms ease !important;
+  transition: none !important;
 }
 
 html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-actions="1"] button:hover,
 html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-actions="1"] a:hover {
   background: var(--ag-cs-hover-wash, rgba(128, 128, 128, 0.1)) !important;
+  transition: background 120ms ease, border-color 120ms ease !important;
 }
 
 html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-actions="1"] button[data-ag-cs-quota-plans-hidden="1"],

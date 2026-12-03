@@ -14688,7 +14688,14 @@
       const allowDetached = entry.mode === 'continue' && (entry.backoff?.status === 'verifying' || entry.sending);
       if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: allowDetached })) {
         if (entry.mode === 'continue') {
-          removeQuotaRetryEntry(key);
+          const keepSlim = Boolean(
+            entry.banner &&
+              entry.banner.isConnected &&
+              !dismissedQuotaCards.has(entry.banner) &&
+              !isQuotaRetryNodeHidden(entry.banner) &&
+              isClaudeQuotaSlimStyleEnabled()
+          );
+          removeQuotaRetryEntry(key, { preserveSlim: keepSlim });
         } else if (isQuotaEntryActive(entry)) {
           disarmQuotaRetryEntry(entry);
         }
