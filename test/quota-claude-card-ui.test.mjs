@@ -1026,3 +1026,56 @@ test('Type A native Retry banner renders unified Claude-style card, hides native
   assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-typea-hidden'));
 });
+
+test('Type B chat card never floats to top of centered conversation-view during switch hydration and always re-attaches below msgList', () => {
+  const env = createClaudeUiTestEnv({ language: 'zh-CN' });
+  const dom = buildRealisticV237Conversation(env, { slotHeight: 40 });
+  dom.view.className = 'w-full flex h-full min-h-0 flex-col items-center relative isolate outline-none overflow-y-auto';
+
+  // Simulate conversation switch: scroll container unmounts while agent-input-box stays mounted
+  dom.scrollArea.remove();
+
+  env.inject();
+  // Must NOT mount directly inside centered conversation-view while msgList is absent
+  assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
+
+  // React finishes hydrating new conversation scroll container before inputBox
+  const newScroll = env.makeEl('div', { className: 'h-full overflow-y-auto' });
+  const newOuter = env.makeEl('div', { className: 'relative w-full' });
+  const newMsgList = env.makeEl('div', { className: 'relative flex flex-col gap-y-3' });
+  const nestedGap = env.makeEl('div', { className: 'flex flex-col gap-y-3' });
+  const turn = env.makeEl('div', { className: 'flex items-start' });
+  turn.appendChild(nestedGap);
+  turn.appendChild(env.makeEl('div', { attrs: { 'data-testid': 'agent-response' }, text: '最新回复' }));
+  newMsgList.appendChild(turn);
+  const newSpacer = env.makeEl('div', { className: 'h-[48px]' });
+  newSpacer.style.height = '48px';
+  newOuter.appendChild(newMsgList);
+  newOuter.appendChild(newSpacer);
+  newScroll.appendChild(newOuter);
+  dom.view.insertBefore(newScroll, dom.inputBox);
+
+  env.triggerSync();
+  const chatCard = env.doc.querySelector('.ag-cs-quota-chat-card');
+  assert.ok(chatCard, 'Chat card should mount once msgList hydrates');
+  assert.ok(chatCard.parentElement === newOuter, 'Must mount in outermost msgList parent, not nested gap-y-3 or centered view');
+  assert.ok(chatCard.nextSibling === newSpacer, 'Must sit immediately before bottom spacer');
+
+  // If React swaps out scroll container again while card exists, never trap it in centered view; re-attach on next hydration
+  newScroll.remove();
+  env.triggerSync();
+  assert.ok(chatCard.parentElement !== dom.view, 'Must never fall back into centered conversation-view');
+
+  const thirdScroll = env.makeEl('div', { className: 'h-full overflow-y-auto' });
+  const thirdOuter = env.makeEl('div', { className: 'relative w-full' });
+  const thirdMsgList = env.makeEl('div', { className: 'relative flex flex-col gap-y-3' });
+  thirdMsgList.appendChild(env.makeEl('div', { attrs: { 'data-testid': 'agent-response' }, text: '第三段回复' }));
+  thirdOuter.appendChild(thirdMsgList);
+  thirdScroll.appendChild(thirdOuter);
+  dom.view.insertBefore(thirdScroll, dom.inputBox);
+
+  env.triggerSync();
+  assert.ok(chatCard.parentElement === thirdOuter, 'Must re-attach to bottom of new conversation outer');
+  assert.equal(chatCard.nextSibling, null);
+  env.remove();
+});

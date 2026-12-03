@@ -13713,18 +13713,7 @@
     // Trim Antigravity's viewport-filling min-height on the final message turn while our in-chat quota card is shown
     // so the card sits directly below the last message without a large empty gap.
     if (view && typeof view.querySelector === 'function') {
-      const msgList =
-        view.querySelector('div.relative.flex.flex-col.gap-y-3') ||
-        (() => {
-          const resps = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('[data-testid="agent-response"]') : [];
-          const lastResp = resps.length ? resps[resps.length - 1] : null;
-          let cur = lastResp?.parentElement || null;
-          while (cur && cur !== view) {
-            if (String(cur.className || '').includes('gap-y-3')) return cur;
-            cur = cur.parentElement;
-          }
-          return null;
-        })();
+      const msgList = findMessageListContainer(view);
       const lastTurn = msgList?.lastElementChild || null;
       if (lastTurn && !isOwnPluginNode(lastTurn)) {
         mark(lastTurn, 'data-ag-cs-quota-trim-turn', '1');
@@ -14744,16 +14733,26 @@
   function findMessageListContainer(view) {
     if (!view || typeof view.querySelectorAll !== 'function') return null;
     const inputBox = view.querySelector?.('[data-testid="agent-input-box"]') || null;
-    const candidates = view.querySelectorAll('.gap-y-3');
-    for (let i = 0; i < candidates.length; i += 1) {
-      const el = candidates[i];
+    const candidates = [];
+    const nodes = view.querySelectorAll('.gap-y-3');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
       if (!el || isOwnPluginNode(el)) continue;
       if (inputBox && inputBox.contains?.(el)) continue;
       if (el.classList?.contains?.('flex-col')) {
-        return el;
+        candidates.push(el);
       }
     }
-    return null;
+    if (candidates.length === 0) return null;
+    // Prefer outermost .flex-col.gap-y-3 containing agent responses (never a nested block inside a single turn)
+    const topLevel = candidates.filter((el) => !candidates.some((other) => other !== el && other.contains?.(el)));
+    const pool = topLevel.length > 0 ? topLevel : candidates;
+    const withResp = pool.find(
+      (el) => typeof el.querySelector === 'function' && el.querySelector('[data-testid="agent-response"]')
+    );
+    if (withResp) return withResp;
+    const withRelative = pool.find((el) => el.classList?.contains?.('relative'));
+    return withRelative || pool[0];
   }
 
   function isBottomSpacerNode(el) {
@@ -14773,6 +14772,11 @@
       const last = outer.lastElementChild;
       const beforeEl = last && last !== msgList && isBottomSpacerNode(last) ? last : null;
       return { parent: outer, beforeEl };
+    }
+    // Never mount directly into a centered Antigravity conversation shell while msgList is still hydrating
+    // (otherwise React mounts the scroll pane below our card, trapping it centered at the top of the viewport).
+    if (view.classList?.contains?.('items-center')) {
+      return null;
     }
     const inputBox = view.querySelector?.('[data-testid="agent-input-box"]') || null;
     if (inputBox) {
@@ -14812,7 +14816,10 @@
     const target = resolveQuotaChatCardMountTarget(view);
     if (!target || !target.parent) return false;
     const { parent, beforeEl } = target;
-    if (chatCard.parentElement === parent && (!beforeEl || chatCard.nextSibling === beforeEl)) {
+    if (
+      chatCard.parentElement === parent &&
+      (beforeEl ? chatCard.nextSibling === beforeEl : chatCard.nextSibling === null)
+    ) {
       return true;
     }
 
@@ -15375,7 +15382,7 @@
           existing.anchorBtn = hit.anchorBtn;
           existing.viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(hit.card, hit.actionRow);
           bindQuotaContinueCloseBtn(existing, hit.closeBtn);
-          if (existing.chatCard && !existing.chatCard.isConnected) {
+          if (existing.chatCard) {
             attachQuotaChatCardToView(view, existing.chatCard, false);
           }
           if (tagQuotaSlimBanner(hit.card, hit, view)) {
