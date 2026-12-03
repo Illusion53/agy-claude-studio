@@ -63,6 +63,7 @@
   const crabAssets = globalThis.__agCsCrabAssets;
   const effortCore = globalThis.__agCsEffortCore;
   const periodicCore = globalThis.__agCsPeriodicCore;
+  const quotaRetryCore = globalThis.__agCsQuotaRetryCore;
   const i18nCore = globalThis.__agCsI18nCore;
   const i18nLocales = globalThis.__agCsLocales;
 
@@ -12992,6 +12993,385 @@
     };
   }
 
+  // ── Quota Exhausted Banner Auto-Retry ──────────────────────────────────
+  const QUOTA_RETRY_WRAP_CLS = quotaRetryCore?.WRAP_CLASS || 'ag-cs-quota-retry-wrap';
+  const quotaRetryEntries = new Map(); // retryBtn -> entry
+  let quotaRetryTickTimer = null;
+  let quotaRetryInternalClick = false;
+
+  function resolveQuotaRetryCascadeId(view) {
+    if (view) {
+      const attrId = normalizeCascadeId(view.getAttribute?.('data-cascade-id'));
+      if (attrId) return attrId;
+      const box = view.querySelector?.('[data-testid="agent-input-box"]');
+      if (box) {
+        const boxCid = resolveCascadeId(box, { viewScopedOnly: true });
+        if (boxCid) return boxCid;
+      }
+    }
+    return resolveActiveConversationIdForHost('', findHostReduxStore());
+  }
+
+  function isQuotaRetryNodeHidden(el) {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (typeof cur.getAttribute === 'function') {
+        if (cur.getAttribute('hidden') !== null || cur.getAttribute('aria-hidden') === 'true') {
+          return true;
+        }
+      }
+      if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) {
+        return true;
+      }
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch {}
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function isQuotaRetryConversationActive(entry) {
+    if (!entry || !entry.retryBtn?.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+      return false;
+    }
+    if (isQuotaRetryNodeHidden(entry.view) || isQuotaRetryNodeHidden(entry.banner)) {
+      return false;
+    }
+    const activeCid = resolveActiveConversationIdForHost('', findHostReduxStore());
+    const viewCid = resolveQuotaRetryCascadeId(entry.view);
+    const curPath = typeof location !== 'undefined' ? String(location.pathname || '') : '';
+    if (entry.cascadeId) {
+      if (viewCid && !sameCascadeId(viewCid, entry.cascadeId)) return false;
+      if (activeCid && !sameCascadeId(activeCid, entry.cascadeId)) return false;
+      return true;
+    }
+    if (entry.pathname && curPath && curPath !== entry.pathname) return false;
+    if (activeCid) return false;
+    return true;
+  }
+
+  function updateQuotaRetryEntryLabel(entry, nowMs = Date.now()) {
+    if (!entry || !quotaRetryCore) return;
+    const lang = getLang();
+    const strings = quotaRetryCore.getQuotaRetryStrings(lang, uiText(lang));
+    if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
+      entry.wrap.setAttribute('title', strings.tooltip);
+      entry.wrap.setAttribute('data-ag-cs-quota-retry', entry.armed ? 'armed' : 'idle');
+    }
+    if (entry.input) {
+      entry.input.checked = Boolean(entry.armed);
+    }
+    if (entry.textEl) {
+      entry.textEl.textContent = entry.armed ? strings.armed(Math.max(0, entry.targetAt - nowMs)) : strings.idle;
+    }
+  }
+
+  function stopQuotaRetryTickerIfIdle() {
+    if (quotaRetryTickTimer === null) return;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed) return;
+    }
+    clearInterval(quotaRetryTickTimer);
+    quotaRetryTickTimer = null;
+  }
+
+  function ensureQuotaRetryTicker() {
+    if (quotaRetryTickTimer !== null || destroyed || !quotaRetryCore) return;
+    let hasArmed = false;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed) {
+        hasArmed = true;
+        break;
+      }
+    }
+    if (!hasArmed) return;
+    quotaRetryTickTimer = setInterval(tickQuotaRetryEntries, quotaRetryCore.TICK_INTERVAL_MS);
+  }
+
+  function disarmQuotaRetryEntry(entry) {
+    if (!entry) return;
+    entry.armed = false;
+    entry.targetAt = 0;
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function removeQuotaRetryEntry(retryBtn) {
+    const entry = quotaRetryEntries.get(retryBtn);
+    if (!entry) return;
+    entry.armed = false;
+    entry.targetAt = 0;
+    quotaRetryEntries.delete(retryBtn);
+    try {
+      if (entry.input && entry.onChange && typeof entry.input.removeEventListener === 'function') {
+        entry.input.removeEventListener('change', entry.onChange);
+      }
+      if (entry.wrap && entry.onWrapClick && typeof entry.wrap.removeEventListener === 'function') {
+        entry.wrap.removeEventListener('click', entry.onWrapClick);
+      }
+      if (entry.wrap && typeof entry.wrap.remove === 'function') {
+        entry.wrap.remove();
+      }
+    } catch {}
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function fireQuotaRetryEntry(entry, nowMs) {
+    if (!entry || !entry.armed || entry.fired || destroyed) return false;
+    const btn = entry.retryBtn;
+    const disabled =
+      Boolean(btn.disabled) ||
+      (typeof btn.getAttribute === 'function' &&
+        (btn.getAttribute('disabled') !== null || btn.getAttribute('aria-disabled') === 'true'));
+    if (!isQuotaRetryConversationActive(entry) || !entry.wrap?.isConnected || disabled) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    entry.fired = true;
+    entry.armed = false;
+    entry.targetAt = 0;
+    updateQuotaRetryEntryLabel(entry, nowMs);
+    stopQuotaRetryTickerIfIdle();
+    quotaRetryInternalClick = true;
+    try {
+      if (typeof btn.click === 'function') {
+        btn.click();
+      }
+    } finally {
+      quotaRetryInternalClick = false;
+    }
+    return true;
+  }
+
+  function tickQuotaRetryEntries() {
+    if (destroyed) {
+      teardownQuotaAutoRetry();
+      return;
+    }
+    const now = Date.now();
+    for (const [btn, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (!btn.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+        removeQuotaRetryEntry(btn);
+        continue;
+      }
+      if (!entry.armed) continue;
+      if (!isQuotaRetryConversationActive(entry)) {
+        disarmQuotaRetryEntry(entry);
+        continue;
+      }
+      if (now >= entry.targetAt) {
+        fireQuotaRetryEntry(entry, now);
+        continue;
+      }
+      updateQuotaRetryEntryLabel(entry, now);
+    }
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function checkQuotaRetryConversationSwitches() {
+    if (!quotaRetryEntries.size) return;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed && !isQuotaRetryConversationActive(entry)) {
+        disarmQuotaRetryEntry(entry);
+      }
+    }
+  }
+
+  function cancelQuotaRetryForComposer(sourceEl) {
+    if (!quotaRetryEntries.size) return;
+    const sourceView = sourceEl?.closest ? sourceEl.closest('[data-testid="conversation-view"]') : null;
+    const sourceCid = sourceView
+      ? resolveQuotaRetryCascadeId(sourceView)
+      : resolveActiveConversationIdForHost('', findHostReduxStore());
+    for (const entry of quotaRetryEntries.values()) {
+      if (!entry.armed) continue;
+      if (
+        !sourceView ||
+        entry.view === sourceView ||
+        (sourceCid && entry.cascadeId && sameCascadeId(sourceCid, entry.cascadeId))
+      ) {
+        disarmQuotaRetryEntry(entry);
+      }
+    }
+  }
+
+  function attachQuotaRetryWrapNextToButton(retryBtn, wrap) {
+    const parent = retryBtn?.parentElement;
+    if (!parent || !wrap) return false;
+    if (retryBtn.nextSibling && typeof parent.insertBefore === 'function') {
+      parent.insertBefore(wrap, retryBtn.nextSibling);
+    } else if (typeof parent.appendChild === 'function') {
+      parent.appendChild(wrap);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  function mountQuotaRetryWidget(view, banner, retryBtn, durationMs) {
+    if (!quotaRetryCore || !retryBtn?.parentElement) return null;
+    const wrap = document.createElement('label');
+    wrap.className = QUOTA_RETRY_WRAP_CLS;
+    wrap.setAttribute('data-ag-no-i18n', '1');
+    wrap.setAttribute('data-ag-cs-quota-retry', 'idle');
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'ag-cs-quota-retry-input';
+
+    const box = document.createElement('span');
+    box.className = 'ag-cs-quota-retry-box';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML =
+      '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.2 6.2 4.8 8.8 9.8 3.4"></polyline></svg>';
+
+    const textEl = document.createElement('span');
+    textEl.className = 'ag-cs-quota-retry-text';
+
+    wrap.appendChild(input);
+    wrap.appendChild(box);
+    wrap.appendChild(textEl);
+
+    const entry = {
+      retryBtn,
+      banner,
+      view,
+      wrap,
+      input,
+      textEl,
+      cascadeId: resolveQuotaRetryCascadeId(view),
+      pathname: typeof location !== 'undefined' ? String(location.pathname || '') : '',
+      lastParsedMs: durationMs,
+      armed: false,
+      targetAt: 0,
+      fired: false,
+      onChange: null,
+      onWrapClick: null,
+    };
+
+    entry.onWrapClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    };
+    entry.onChange = () => {
+      if (destroyed) return;
+      if (input.checked) {
+        const freshText = quotaRetryCore.extractBannerTextWithoutOwnNodes(entry.banner);
+        const freshMs = quotaRetryCore.parseResetDurationMs(freshText);
+        const effectiveMs = freshMs !== null ? freshMs : entry.lastParsedMs;
+        if (!effectiveMs || effectiveMs <= 0) {
+          disarmQuotaRetryEntry(entry);
+          return;
+        }
+        entry.lastParsedMs = effectiveMs;
+        entry.cascadeId = resolveQuotaRetryCascadeId(entry.view);
+        entry.pathname = typeof location !== 'undefined' ? String(location.pathname || '') : '';
+        const now = Date.now();
+        entry.targetAt = quotaRetryCore.computeTargetAt(now, effectiveMs, quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS);
+        entry.armed = true;
+        entry.fired = false;
+        updateQuotaRetryEntryLabel(entry, now);
+        ensureQuotaRetryTicker();
+      } else {
+        disarmQuotaRetryEntry(entry);
+      }
+    };
+
+    if (typeof wrap.addEventListener === 'function') {
+      wrap.addEventListener('click', entry.onWrapClick);
+    }
+    if (typeof input.addEventListener === 'function') {
+      input.addEventListener('change', entry.onChange);
+    }
+
+    if (!attachQuotaRetryWrapNextToButton(retryBtn, wrap)) {
+      return null;
+    }
+    quotaRetryEntries.set(retryBtn, entry);
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    return entry;
+  }
+
+  function syncQuotaAutoRetry() {
+    if (destroyed || !quotaRetryCore) return;
+    checkQuotaRetryConversationSwitches();
+    const seenButtons = new Set();
+    const views =
+      typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('[data-testid="conversation-view"]')
+        : [];
+    for (let i = 0; i < views.length; i += 1) {
+      const view = views[i];
+      if (!view || isOwnPluginNode(view)) continue;
+      const buttons = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('button') : [];
+      for (let j = 0; j < buttons.length; j += 1) {
+        const btn = buttons[j];
+        if (!btn || isOwnPluginNode(btn)) continue;
+        if (btn.closest && btn.closest('[data-testid="agent-input-box"], .surface-composer-card, pre, code')) {
+          continue;
+        }
+        if (!quotaRetryCore.isRetryButton(btn)) continue;
+        const existing = quotaRetryEntries.get(btn);
+        const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, {
+          allowZeroDuration: Boolean(existing?.armed),
+        });
+        if (!hit) continue;
+        seenButtons.add(btn);
+        if (existing) {
+          existing.view = view;
+          existing.banner = hit.banner;
+          if (!existing.wrap.isConnected && btn.parentElement) {
+            attachQuotaRetryWrapNextToButton(btn, existing.wrap);
+          }
+          if (hit.durationMs !== null && hit.durationMs !== existing.lastParsedMs) {
+            existing.lastParsedMs = hit.durationMs;
+            if (existing.armed) {
+              existing.targetAt = quotaRetryCore.reconcileTargetAt(
+                existing.targetAt,
+                Date.now(),
+                hit.durationMs,
+                quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS
+              );
+            }
+          }
+          if (existing.armed && !isQuotaRetryConversationActive(existing)) {
+            disarmQuotaRetryEntry(existing);
+          } else {
+            updateQuotaRetryEntryLabel(existing, Date.now());
+          }
+        } else if (hit.durationMs !== null) {
+          mountQuotaRetryWidget(view, hit.banner, btn, hit.durationMs);
+        }
+      }
+    }
+    for (const btn of Array.from(quotaRetryEntries.keys())) {
+      if (!seenButtons.has(btn)) {
+        removeQuotaRetryEntry(btn);
+      }
+    }
+  }
+
+  function teardownQuotaAutoRetry() {
+    if (quotaRetryTickTimer !== null) {
+      clearInterval(quotaRetryTickTimer);
+      quotaRetryTickTimer = null;
+    }
+    for (const btn of Array.from(quotaRetryEntries.keys())) {
+      removeQuotaRetryEntry(btn);
+    }
+    quotaRetryEntries.clear();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.' + QUOTA_RETRY_WRAP_CLS).forEach((el) => {
+        try {
+          el.remove();
+        } catch {}
+      });
+    }
+  }
+
   function ensureSettingsSection() {
     const legacy = document.getElementById(SETTINGS_SEC_ID);
     if (legacy) legacy.remove();
@@ -13323,7 +13703,7 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
@@ -13489,6 +13869,7 @@
     syncPluginsSubmenuPinButtons();
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
+    syncQuotaAutoRetry();
     ensureSettingsSection();
   }
 
@@ -13531,6 +13912,7 @@
   }
 
   function onStoreChanged() {
+    checkQuotaRetryConversationSwitches();
     if (sideQuestionRestoreActive) {
       const liveCid = resolveActiveConversationIdForHost('', findHostReduxStore());
       if (
@@ -13681,8 +14063,9 @@
 
   const submitSyncTimers = new Set();
 
-  function markUserSubmitted() {
+  function markUserSubmitted(sourceEl = null) {
     lastUserSubmitAt = Date.now();
+    cancelQuotaRetryForComposer(sourceEl);
     scheduleSync();
     for (const delay of [350, 1100]) {
       const id = setTimeout(() => {
@@ -13718,12 +14101,21 @@
       closeEffortPopover();
     }
     const submitBtn = ev?.target?.closest ? ev.target.closest('button') : null;
+    if (submitBtn && !quotaRetryInternalClick && quotaRetryEntries.has(submitBtn)) {
+      disarmQuotaRetryEntry(quotaRetryEntries.get(submitBtn));
+    }
     if (submitBtn && submitBtn.closest && submitBtn.closest('[data-testid="agent-input-box"]')) {
       const tid = String(submitBtn.getAttribute('data-testid') || '');
       const bType = String(submitBtn.getAttribute('type') || '');
       const aria = String(submitBtn.getAttribute('aria-label') || '');
-      if (bType === 'submit' || /send|submit/i.test(tid) || /send|submit|发送|傳送|送信/i.test(aria)) {
-        markUserSubmitted();
+      const btnText = String(submitBtn.textContent || '').trim();
+      if (
+        bType === 'submit' ||
+        /send|submit/i.test(tid) ||
+        /send|submit|发送|傳送|送信/i.test(aria) ||
+        /^(?:send|submit|发送|傳送|送信)$/i.test(btnText)
+      ) {
+        markUserSubmitted(submitBtn);
       }
     }
     if (
@@ -13786,7 +14178,7 @@
       ev.target?.closest &&
       ev.target.closest('[data-testid="agent-input-box"]')
     ) {
-      markUserSubmitted();
+      markUserSubmitted(ev.target);
     }
   }
 
@@ -14232,6 +14624,7 @@
       }
     }
     cancelSideQuestionRestore();
+    teardownQuotaAutoRetry();
     clearQuotaFeedback();
     quotaRequestGen += 1;
     cachedQuotaData = null;
@@ -14899,6 +15292,7 @@
         uninstallPdfMeasureTextGuard,
         teardownThoughtTranslate,
         teardownThoughtAutoExpand,
+        teardownQuotaAutoRetry,
         () => {
           for (const unsub of Array.from(lexCompactUnsubs)) {
             try {
@@ -14975,7 +15369,7 @@
       document.getElementById(PERIODIC_DYNAMIC_STYLE_ID)?.remove();
       document
         .querySelectorAll(
-          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
             SETTINGS_SEC_ID
         )
         .forEach((el) => el.remove());

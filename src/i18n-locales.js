@@ -411,6 +411,22 @@
     fileMenuActionUnavailable: ['文件操作暂不可用', '檔案操作暫不可用', '檔案操作暫不可用', 'File action unavailable', 'ファイル操作を利用できません'],
     fileMenuCopyFailed: ['复制失败', '複製失敗', '複製失敗', 'Could not copy the path', 'パスをコピーできませんでした'],
     fileMenuCopied: ['已复制完整路径', '已複製完整路徑', '已複製完整路徑', 'Full path copied', 'フルパスをコピーしました'],
+
+    // ── Quota Exhausted Auto-Retry ───────────────────────────────────────────
+    quotaAutoRetryLabel: [
+      '额度恢复后自动重试',
+      '額度恢復後自動重試',
+      '額度恢復後自動重試',
+      'Auto-retry when quota resets',
+      'クォータ回復後に自動再試行',
+    ],
+    quotaAutoRetryTooltip: [
+      '勾选后将在额度重置倒计时结束时自动点击重试（含 5 秒缓冲）',
+      '勾選後將在額度重設倒數結束時自動點擊重試（含 5 秒緩衝）',
+      '剔咗之後會喺額度重設倒數完嗰陣自動撳重試（包 5 秒緩衝）',
+      'Automatically clicks Retry after the reset countdown finishes (includes a 5s buffer)',
+      'チェックするとリセット待機終了後に自動で再試行します（5秒の余裕を含みます）',
+    ],
   };
 
   function getUiStrings(lang) {
@@ -418,6 +434,14 @@
     for (const key in UI_TABLE) {
       out[key] = pick(lang, UI_TABLE[key]);
     }
+    out.quotaAutoRetryArmed = (countdown) =>
+      lang === 'zh-CN'
+        ? `将于 ${countdown} 后自动重试`
+        : lang === 'zh-TW' || lang === 'yue'
+        ? `將於 ${countdown} 後自動重試`
+        : lang === 'ja'
+        ? `${countdown} 後に自動再試行`
+        : `Retrying in ${countdown}`;
     out.showMoreN = (n) =>
       lang === 'zh-CN'
         ? `再显示 ${n} 个`
