@@ -8594,19 +8594,104 @@
     return Math.max(DOCK_MIN_WIDTH, Math.min(maxAllowed, Math.round(rawWidth || DOCK_DEFAULT_WIDTH)));
   }
 
+  function findFloatingTopRightCluster(scope = null) {
+    const root = scope && typeof scope.querySelector === 'function' ? scope : document;
+    const toggleBtn = root.querySelector('[data-testid="toggle-aux-sidebar"]');
+    const winControls = root.querySelector('[data-testid="window-controls-reserve"]');
+    const anchor = toggleBtn || winControls;
+    if (!anchor) return null;
+    let cluster = anchor.parentElement;
+    let cur = cluster;
+    for (let i = 0; i < 4 && cur && cur !== document.body && cur !== document.documentElement; i += 1) {
+      const cls = String(cur.className || '');
+      if (/\babsolute\b/.test(cls) && /\bright-0\b/.test(cls)) {
+        return cur;
+      }
+      if (/\babsolute\b/.test(cls)) {
+        cluster = cur;
+      }
+      cur = cur.parentElement;
+    }
+    return cluster || anchor;
+  }
+
   function measureSoloHeadRightPadding() {
     const toggleBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
-    if (!toggleBtn) return 44;
-    let cluster = toggleBtn.parentElement;
-    if (cluster && cluster.parentElement && /\babsolute\b/.test(String(cluster.parentElement.className || ''))) {
-      cluster = cluster.parentElement;
-    }
+    const winControls = document.querySelector('[data-testid="window-controls-reserve"]');
+    if (!toggleBtn && !winControls) return 44;
+    const cluster = findFloatingTopRightCluster(document);
     const r = typeof cluster?.getBoundingClientRect === 'function' ? cluster.getBoundingClientRect() : null;
     if (r && r.width > 0) {
-      return Math.max(40, Math.min(112, Math.ceil(r.width) + 8));
+      return Math.max(40, Math.min(260, Math.ceil(r.width) + 8));
     }
     const hasMaximize = Boolean(document.querySelector('[data-testid="toggle-maximize-pane"]'));
+    if (winControls) return hasMaximize ? 214 : 182;
     return hasMaximize ? 76 : 44;
+  }
+
+  function measureDockInsetTop(split) {
+    if (!split) return 0;
+    const insetShell =
+      typeof split.closest === 'function'
+        ? split.closest('.agy-inset-shell') || split.closest('.agy-sheet[data-sheet-inset="true"]')
+        : null;
+    const winControls =
+      (insetShell && typeof insetShell.querySelector === 'function'
+        ? insetShell.querySelector('[data-testid="window-controls-reserve"]')
+        : null) || document.querySelector('[data-testid="window-controls-reserve"]');
+    const cluster = (insetShell && findFloatingTopRightCluster(insetShell)) || findFloatingTopRightCluster(document);
+    const clusterCls = String(cluster?.className || '');
+    const isFloatingCluster = Boolean(cluster && /\babsolute\b/.test(clusterCls));
+    const probeEl = winControls ? (isFloatingCluster ? cluster : winControls) : insetShell && isFloatingCluster ? cluster : null;
+    if (!insetShell && !winControls) return 0;
+
+    const splitRect = typeof split.getBoundingClientRect === 'function' ? split.getBoundingClientRect() : null;
+    const probeRect = probeEl && typeof probeEl.getBoundingClientRect === 'function' ? probeEl.getBoundingClientRect() : null;
+    if (
+      splitRect &&
+      probeRect &&
+      splitRect.width > 0 &&
+      splitRect.height > 0 &&
+      probeRect.width > 0 &&
+      probeRect.height > 0
+    ) {
+      const overlapsX = probeRect.right > splitRect.left && probeRect.left < splitRect.right;
+      const overlapsY = probeRect.bottom > splitRect.top && probeRect.top < splitRect.top + 80;
+      if (overlapsX && overlapsY) {
+        return Math.max(32, Math.min(72, Math.round(probeRect.bottom - splitRect.top)));
+      }
+      return 0;
+    }
+    if (insetShell && (winControls || isFloatingCluster)) {
+      return 46;
+    }
+    return 0;
+  }
+
+  function syncDockSplitMetrics(split) {
+    if (!split) return { splitW: 0, insetTop: 0, insetChanged: false };
+    const splitRect = typeof split.getBoundingClientRect === 'function' ? split.getBoundingClientRect() : null;
+    const splitW = splitRect && Number.isFinite(splitRect.width) && splitRect.width > 0 ? Math.round(splitRect.width) : 0;
+    const insetTop = measureDockInsetTop(split);
+    const wasInset = split.getAttribute?.('data-ag-cs-dock-inset') === '1';
+    const prevInsetVal = split.style?.getPropertyValue?.('--ag-cs-dock-inset-top') || '';
+    if (insetTop > 0) {
+      if (!wasInset) split.setAttribute('data-ag-cs-dock-inset', '1');
+      setStylePropIfChanged(split.style, '--ag-cs-dock-inset-top', `${insetTop}px`);
+    } else {
+      if (wasInset) split.removeAttribute('data-ag-cs-dock-inset');
+      if (prevInsetVal) split.style?.removeProperty?.('--ag-cs-dock-inset-top');
+    }
+    setStylePropIfChanged(split.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
+    if (splitW > 0) {
+      setStylePropIfChanged(split.style, '--ag-cs-split-w', `${splitW}px`);
+    }
+    const nextInsetVal = insetTop > 0 ? `${insetTop}px` : '';
+    return {
+      splitW,
+      insetTop,
+      insetChanged: wasInset !== (insetTop > 0) || prevInsetVal !== nextInsetVal,
+    };
   }
 
   function findNonStudioTabButton(strip, preferredTabId) {
@@ -8756,8 +8841,11 @@
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-open');
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-solo');
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-aux-max');
+        pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-inset');
         pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-w');
         pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-solo-pr');
+        pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-inset-top');
+        pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-split-w');
       } catch {}
       pinnedDock.splitEl = null;
     }
@@ -8805,6 +8893,13 @@
   }
 
   function teardownPinnedStudioDock() {
+    const shouldNotifyAux = Boolean(
+      !destroyed &&
+        pinnedDock.splitEl &&
+        pinnedDock.splitEl.getAttribute?.('data-ag-cs-dock-open') === '1' &&
+        !pinnedDock.soloMode &&
+        !pinnedDock.auxMaximized
+    );
     stopDockDrag();
     stopDockTracking();
     releaseDockedStudioSlot();
@@ -8825,6 +8920,9 @@
       try {
         pinnedDock.el.remove();
       } catch {}
+    }
+    if (shouldNotifyAux) {
+      notifyHostAuxReposition();
     }
   }
 
@@ -9006,8 +9104,8 @@
 
   function syncPinnedStudioDockPosition(preFound = null) {
     if (destroyed || !pinnedDock.el || !pinnedDock.el.isConnected) return;
-    if (pinnedDock.splitEl?.style) {
-      setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
+    if (pinnedDock.splitEl) {
+      syncDockSplitMetrics(pinnedDock.splitEl);
     }
     if (pinnedDock.collapsed || pinnedDock.auxMaximized || isAuxPaneMaximized(pinnedDock.splitEl)) {
       releaseDockedStudioSlot({ keepHidden: true });
@@ -9041,10 +9139,14 @@
       releaseDockedStudioSlot();
       return;
     }
-    const left = Math.round(bodyRect.left - overlayRect.left);
-    const top = Math.round(bodyRect.top - overlayRect.top);
-    const width = Math.round(bodyRect.width);
-    const height = Math.round(bodyRect.height);
+    const borderLeft = Number(pinnedDock.bodyEl?.clientLeft || 0);
+    const borderTop = Number(pinnedDock.bodyEl?.clientTop || 0);
+    const innerWidth = Number(pinnedDock.bodyEl?.clientWidth || 0);
+    const innerHeight = Number(pinnedDock.bodyEl?.clientHeight || 0);
+    const left = Math.round(bodyRect.left - overlayRect.left + (Number.isFinite(borderLeft) ? borderLeft : 0));
+    const top = Math.round(bodyRect.top - overlayRect.top + (Number.isFinite(borderTop) ? borderTop : 0));
+    const width = Math.round(innerWidth >= 40 ? innerWidth : bodyRect.width);
+    const height = Math.round(innerHeight >= 40 ? innerHeight : bodyRect.height);
     if (found.overlay.style?.setProperty) {
       setStylePropIfChanged(found.overlay.style, '--ag-cs-dock-slot-left', `${left}px`);
       setStylePropIfChanged(found.overlay.style, '--ag-cs-dock-slot-top', `${top}px`);
@@ -9136,7 +9238,9 @@
   }
 
   function syncDockToolbarButton(split) {
-    const studioPinnedInToolbar = isToolbarPluginPinned(RIGHT_PANE_TARGETS.studio.sidecarId);
+    const studioPinnedInToolbar =
+      isToolbarPluginPinned(RIGHT_PANE_TARGETS.studio.sidecarId) &&
+      isToolbarPluginVisibleInHost(RIGHT_PANE_TARGETS.studio.sidecarId);
     if (!split || !pinnedDock.collapsed) {
       if (pinnedDock.toolbarBtn && pinnedDock.toolbarBtn.parentElement) {
         try {
@@ -9195,7 +9299,27 @@
   const toolbarPluginIcons = new Map();
   const toolbarPluginMeta = new Map();
   let toolbarPinGroupEl = null;
-  let hostSidecarPluginsCache = { at: 0, map: new Map() };
+  const HOST_SIDECAR_CACHE_TTL_MS = 1000;
+  let hostSidecarPluginsCache = { at: 0, map: new Map(), discovered: false };
+
+  function invalidateHostSidecarPluginsCache() {
+    hostSidecarPluginsCache.at = 0;
+  }
+
+  function isLikelyHostPluginsContext(val) {
+    if (!val || typeof val !== 'object' || !Array.isArray(val.plugins)) return false;
+    const keys = Object.keys(val);
+    if (
+      keys.some((k) =>
+        /^(?:sidecars|reloadPlugins|refreshPlugins|installPlugin|uninstallPlugin|togglePlugin|enablePlugin|disablePlugin|setPluginEnabled|installedPlugins|marketplacePlugins|pluginsLoading|isLoadingPlugins)$/i.test(
+          k
+        )
+      )
+    ) {
+      return true;
+    }
+    return keys.length === 1 && keys[0] === 'plugins';
+  }
 
   function getToolbarPinCopy(lang) {
     if (lang === 'en') {
@@ -9301,10 +9425,11 @@
 
   function discoverHostSidecarPlugins(force = false) {
     const now = Date.now();
-    if (!force && hostSidecarPluginsCache.at && now - hostSidecarPluginsCache.at < 3000) {
-      return hostSidecarPluginsCache.map;
+    if (!force && hostSidecarPluginsCache.at && now - hostSidecarPluginsCache.at < HOST_SIDECAR_CACHE_TTL_MS) {
+      return hostSidecarPluginsCache;
     }
     const found = new Map();
+    let discovered = false;
     try {
       const rootEl = document.getElementById('root') || document.body?.firstElementChild;
       if (rootEl) {
@@ -9317,7 +9442,7 @@
             const f = queue.shift();
             visited += 1;
             const val = f?.memoizedProps?.value;
-            if (val && typeof val === 'object' && Array.isArray(val.plugins) && val.plugins.length > 0) {
+            if (val && typeof val === 'object' && Array.isArray(val.plugins)) {
               let matched = false;
               for (const p of val.plugins) {
                 if (!p || typeof p !== 'object' || !Array.isArray(p.sidecars)) continue;
@@ -9346,7 +9471,18 @@
                   toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
                 }
               }
-              if (matched) break;
+              if (!matched && isLikelyHostPluginsContext(val)) {
+                if (
+                  val.plugins.length === 0 ||
+                  val.plugins.every((p) => p && typeof p === 'object' && (typeof p.name === 'string' || typeof p.id === 'string'))
+                ) {
+                  matched = true;
+                }
+              }
+              if (matched) {
+                discovered = true;
+                break;
+              }
             }
             if (f?.child) queue.push(f.child);
             if (f?.sibling) queue.push(f.sibling);
@@ -9354,8 +9490,15 @@
         }
       }
     } catch {}
-    hostSidecarPluginsCache = { at: now, map: found };
-    return found;
+    hostSidecarPluginsCache = { at: now, map: found, discovered };
+    return hostSidecarPluginsCache;
+  }
+
+  function isToolbarPluginVisibleInHost(sidecarId, hostDiscovery = null) {
+    const id = normalizeToolbarSidecarId(sidecarId);
+    if (!id) return false;
+    const info = hostDiscovery || discoverHostSidecarPlugins();
+    return !info.discovered || info.map.has(id);
   }
 
   function extractSidecarIdFromReactChildren(node, depth = 5) {
@@ -9530,7 +9673,7 @@
 
     const bridge = findSidecarLinkBridge();
     if (bridge) {
-      const meta = toolbarPluginMeta.get(id) || discoverHostSidecarPlugins().get(id) || null;
+      const meta = toolbarPluginMeta.get(id) || discoverHostSidecarPlugins().map.get(id) || null;
       const primaryTarget = meta?.targetPath || `${id}/`;
       const fallbackTarget = id;
       let targetToOpen = primaryTarget;
@@ -9732,7 +9875,7 @@
     });
   }
 
-  function syncToolbarPinnedPlugins() {
+  function syncToolbarPinnedPlugins(opts = {}) {
     if (destroyed) return;
     if (!isToolbarPluginPinEnabled()) {
       if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
@@ -9761,7 +9904,17 @@
       return;
     }
 
-    const hostMap = discoverHostSidecarPlugins();
+    const hostDiscovery = discoverHostSidecarPlugins(Boolean(opts?.forceDiscover));
+    const hostMap = hostDiscovery.map;
+    const visiblePinned = hostDiscovery.discovered ? pinned.filter((id) => hostMap.has(id)) : pinned;
+    if (!visiblePinned.length) {
+      if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
+        try {
+          toolbarPinGroupEl.remove();
+        } catch {}
+      }
+      return;
+    }
 
     if (!toolbarPinGroupEl) {
       toolbarPinGroupEl = document.createElement('div');
@@ -9776,7 +9929,7 @@
       if (sid) existingBtns.set(sid, ch);
     }
 
-    const wantedSet = new Set(pinned);
+    const wantedSet = new Set(visiblePinned);
     for (const [sid, btn] of existingBtns.entries()) {
       if (!wantedSet.has(sid)) {
         btn.remove();
@@ -9785,7 +9938,7 @@
     }
 
     let cursor = toolbarPinGroupEl.firstElementChild;
-    for (const sidecarId of pinned) {
+    for (const sidecarId of visiblePinned) {
       let btn = existingBtns.get(sidecarId);
       if (!btn) {
         btn = document.createElement('button');
@@ -9855,10 +10008,7 @@
 
   function applyPinnedDockStateToDom(opts = {}) {
     if (!pinnedDock.el || !pinnedDock.splitEl) return;
-    const splitRect = typeof pinnedDock.splitEl.getBoundingClientRect === 'function'
-      ? pinnedDock.splitEl.getBoundingClientRect()
-      : null;
-    const splitW = splitRect?.width || 0;
+    const { splitW, insetChanged } = syncDockSplitMetrics(pinnedDock.splitEl);
     const useToolbarCollapsed = syncDockToolbarButton(pinnedDock.splitEl);
     pinnedDock.toolbarCollapsed = Boolean(pinnedDock.collapsed && useToolbarCollapsed);
     const activeWidth = pinnedDock.collapsed
@@ -9893,7 +10043,6 @@
     } else if (wasSolo) {
       pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-solo');
     }
-    setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
     const widthChanged = setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-w', nextDockW) || prevDockW !== nextDockW;
     const stateChanged =
       Boolean(opts.forceTrack) ||
@@ -9901,6 +10050,7 @@
       wasSolo !== Boolean(pinnedDock.soloMode) ||
       wasAuxMax !== Boolean(pinnedDock.auxMaximized) ||
       wasCollapsed !== Boolean(pinnedDock.collapsed) ||
+      insetChanged ||
       widthChanged;
 
     const lang = getLang();
@@ -10240,14 +10390,20 @@
         if (isDirectSplitLayoutTransition(ev)) trackDockTransition(650);
       };
       pinnedDock.splitTransitionEnd = (ev) => {
-        if (isDirectSplitLayoutTransition(ev)) scheduleDockPositionSync();
+        if (isDirectSplitLayoutTransition(ev)) {
+          scheduleDockPositionSync();
+          if (!pinnedDock.soloMode && !pinnedDock.auxMaximized) notifyHostAuxReposition();
+        }
       };
       split.addEventListener?.('transitionstart', pinnedDock.splitTransitionStart, true);
       split.addEventListener?.('transitionend', pinnedDock.splitTransitionEnd, true);
 
       if (typeof ResizeObserver === 'function') {
         try {
-          const ro = new ResizeObserver(() => scheduleDockPositionSync());
+          const ro = new ResizeObserver(() => {
+            if (pinnedDock.splitEl) syncDockSplitMetrics(pinnedDock.splitEl);
+            scheduleDockPositionSync();
+          });
           ro.observe(split);
           if (split.firstElementChild) ro.observe(split.firstElementChild);
           ro.observe(pinnedDock.bodyEl);
@@ -13937,15 +14093,44 @@
     }
   }
 
+  function isPluginUiMutation(m) {
+    if (!m || m.type === 'characterData') return false;
+    const sel = '[role="menu"], [role="dialog"], [role="switch"], [data-testid*="plugin"]';
+    const checkNode = (n) => {
+      if (!n || n.nodeType !== 1) return false;
+      try {
+        if (typeof n.matches === 'function' && n.matches(sel)) return true;
+        if (typeof n.closest === 'function' && n.closest(sel)) return true;
+      } catch {}
+      return false;
+    };
+    if (checkNode(m.target)) return true;
+    if (m.type === 'childList') {
+      const lists = [m.addedNodes, m.removedNodes];
+      for (const list of lists) {
+        if (!list) continue;
+        const cap = Math.min(list.length || 0, 8);
+        for (let i = 0; i < cap; i += 1) {
+          if (checkNode(list[i])) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   let charDataThrottleTimer = null;
   const observer = new MutationObserver((mutations) => {
     if (mutations.length === 0) return;
     let hasRelevant = false;
     let hasNonCharData = false;
     let hasDockAttrOnly = false;
+    let shouldInvalidatePluginCache = false;
     for (let i = 0; i < mutations.length; i += 1) {
       const m = mutations[i];
       if (isIgnorableMutation(m)) continue;
+      if (!shouldInvalidatePluginCache && isPluginUiMutation(m)) {
+        shouldInvalidatePluginCache = true;
+      }
       if (isDockStateAttrMutation(m)) {
         hasDockAttrOnly = true;
         if (sideQuestionRestoreActive && m.target) {
@@ -13968,8 +14153,11 @@
       hasRelevant = true;
       if (m.type !== 'characterData') {
         hasNonCharData = true;
-        break;
+        if (shouldInvalidatePluginCache) break;
       }
+    }
+    if (shouldInvalidatePluginCache) {
+      invalidateHostSidecarPluginsCache();
     }
     if (hasRelevant && hasNonCharData) {
       cancelScheduledDockSync();
@@ -14179,6 +14367,8 @@
       }
       if (document.querySelector('[data-testid="conversation-view"], [data-testid="agent-input-box"]')) {
         scheduleSync();
+      } else if (toolbarPinGroupEl && toolbarPinGroupEl.isConnected) {
+        syncToolbarPinnedPlugins();
       }
     }, Math.max(1000, Number(cfg.pollIntervalMs) || 2500));
 
@@ -14591,6 +14781,9 @@
       }
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
         teardownToolbarPinnedPlugins();
+      }
+      if (typeof invalidateHostSidecarPluginsCache === 'function') {
+        invalidateHostSidecarPluginsCache();
       }
       refreshOpenEffortPopover();
       refreshOpenPeriodicSelector();
