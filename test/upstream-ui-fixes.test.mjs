@@ -576,10 +576,10 @@ test('P1-1, P1-3, P2-3, P2-5, P2-8: CSS contract for floating pill, overlay-scro
   assert.match(STYLE_CSS, /flex-direction:\s*row\s*!important/);
   assert.match(STYLE_CSS, /border-radius:\s*21px\s*!important/);
 
-  // P1-3: Host .overflow-* scrollbar-width: thin gated on :not(.overlay-scrollbars)
+  // P1-3: Host .overflow-* scrollbar-width: thin gated on :not([data-ag-cs-palette="host"]):not(.overlay-scrollbars)
   assert.match(
     STYLE_CSS,
-    /html\[data-ag-cs-style\]:not\(\.overlay-scrollbars\)\s*:is\(\.overflow-y-auto,\s*\.overflow-x-auto,\s*\.overflow-auto\)/
+    /html\[data-ag-cs-style\]:not\(\[data-ag-cs-palette="host"\]\):not\(\.overlay-scrollbars\)\s*:is\(\.overflow-y-auto,\s*\.overflow-x-auto,\s*\.overflow-auto\)/
   );
   assert.match(
     STYLE_CSS,
@@ -594,7 +594,7 @@ test('P1-1, P1-3, P2-3, P2-5, P2-8: CSS contract for floating pill, overlay-scro
   assert.doesNotMatch(navBlock[0], /font-size\s*:/);
 
   // P2-5: Wide Markdown tables do not clip with overflow: hidden
-  const tableBlock = STYLE_CSS.match(/html\[data-ag-cs-style\]\s*\[data-testid="planner-response-text"\]\s*table\s*\{[^}]*\}/);
+  const tableBlock = STYLE_CSS.match(/html\[data-ag-cs-style\]:not\(\[data-ag-cs-palette="host"\]\)\s*\[data-testid="planner-response-text"\]\s*table\s*\{[^}]*\}/);
   assert.ok(tableBlock, 'expected planner-response-text table rule');
   assert.doesNotMatch(tableBlock[0], /overflow\s*:\s*hidden/);
   assert.match(STYLE_CSS, /\[data-testid="planner-response-text"\]\s*table\s+thead\s+tr:first-child\s*>\s*:first-child/);
@@ -943,8 +943,8 @@ test('Dual-Review Regressions: browser-hole transparent body never paints #00000
   const pillResetIdx = STYLE_CSS.indexOf('.agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:focus-within');
   assert.ok(glassIdx > 0 && pillResetIdx > glassIdx, 'floating pill inner reset must appear after Section 13 glass rules');
 
-  // 2. ::-webkit-scrollbar is gated on :not(.overlay-scrollbars) for host scrollbars
-  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]:not\(\.overlay-scrollbars\)\s+::-webkit-scrollbar/);
+  // 2. ::-webkit-scrollbar is gated on :not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) for host scrollbars
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]:not\(\[data-ag-cs-palette="host"\]\):not\(\.overlay-scrollbars\)\s+::-webkit-scrollbar/);
 
   // 3. Effort sliders check pointerup before committing (lostpointercapture / pointercancel cancel cleanly)
   assert.match(UI_RUNTIME_JS, /const isCommit = !ev \|\| ev\.type === 'pointerup';[\s\S]{0,220}setTarget\(effortCore\.codexPctFromIndex\(currentIdx, count\), currentIdx, false\)/);

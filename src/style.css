@@ -738,7 +738,7 @@ html[data-ag-cs-style] [data-browser-hole]:not([data-browser-hole="false"]):not(
   background-image: none !important;
 }
 
-html[data-ag-cs-style] [data-testid="sidebar-split"] > div:nth-child(2) {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="sidebar-split"] > div:nth-child(2) {
   background-color: var(--ag-cs-border-1) !important;
   width: 0.5px !important;
 }
@@ -746,66 +746,66 @@ html[data-ag-cs-style] [data-testid="sidebar-split"] > div:nth-child(2) {
 /* Scope standard scrollbar styling to scroll containers (never universal `*`, which forces
    Blink RecalcStyle across thousands of PDF.js text-layer spans and inline nodes). */
 html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element),
-html[data-ag-cs-style]:not(.overlay-scrollbars) :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
-  /* Host containers are skipped under `html.overlay-scrollbars`: the standard `scrollbar-width`
-     property would re-enable a native Windows scrollbar (with arrow steppers) beneath the host's
-     own overlay scrollbar. */
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
+  /* Host containers are skipped under `html.overlay-scrollbars` or `palette="host"`: the standard
+     `scrollbar-width` property would re-enable a native Windows scrollbar beneath the host's own
+     overlay scrollbar or override native styling when following the host theme. */
   scrollbar-width: thin;
   scrollbar-color: var(--ag-cs-scroll) transparent;
 }
-html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) ::-webkit-scrollbar,
 html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
-html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-track,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) ::-webkit-scrollbar-track,
 html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-track {
   background: transparent;
 }
-html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) ::-webkit-scrollbar-thumb,
 html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb {
   background: var(--ag-cs-scroll);
   border-radius: 9999px;
 }
-html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb:hover,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]):not(.overlay-scrollbars) ::-webkit-scrollbar-thumb:hover,
 html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb:hover {
   background: var(--ag-cs-scroll-hover);
 }
 /* Respect host hidden-scrollbar contracts (notably PDF.js .pdf-viewport ResizeObserver fit-to-width) */
-html[data-ag-cs-style] .pdf-viewport,
-html[data-ag-cs-style] [data-testid="pdf-viewport"],
-html[data-ag-cs-style] .pdf-sdk-root .scrollbar-none,
-html[data-ag-cs-style] .scrollbar-none,
-html[data-ag-cs-style] .jetski-scrollable-element {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-viewport,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="pdf-viewport"],
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-sdk-root .scrollbar-none,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .scrollbar-none,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .jetski-scrollable-element {
   scrollbar-width: none;
 }
-html[data-ag-cs-style] .pdf-viewport::-webkit-scrollbar,
-html[data-ag-cs-style] [data-testid="pdf-viewport"]::-webkit-scrollbar,
-html[data-ag-cs-style] .pdf-sdk-root .scrollbar-none::-webkit-scrollbar,
-html[data-ag-cs-style] .scrollbar-none::-webkit-scrollbar,
-html[data-ag-cs-style] .jetski-scrollable-element::-webkit-scrollbar {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-viewport::-webkit-scrollbar,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="pdf-viewport"]::-webkit-scrollbar,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-sdk-root .scrollbar-none::-webkit-scrollbar,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .scrollbar-none::-webkit-scrollbar,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .jetski-scrollable-element::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
 }
 
 /* Topbar & Header icon plates (28px, radius 8px) */
-html[data-ag-cs-style] [data-testid="pane-titlebar-toolbar"] button,
-html[data-ag-cs-style] [data-testid="toggle-aux-sidebar"],
-html[data-ag-cs-style] [data-testid="toggle-maximize-pane"],
-html[data-ag-cs-style] [data-testid="title-menu-bar"] button {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="pane-titlebar-toolbar"] button,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="toggle-aux-sidebar"],
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="toggle-maximize-pane"],
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="title-menu-bar"] button {
   border-radius: 8px !important;
 }
 
 /* ── 3. Interactive Home ASCII Matrix Ripple Field ──────────────────────── */
-html[data-ag-cs-style] .agy-home {
+html[data-ag-cs-style]:is(:not([data-ag-cs-palette="host"]), [data-ag-cs-home="studio"], [data-ag-cs-home="classic"], [data-ag-cs-home-ripple="on"]) .agy-home {
   position: relative !important;
   isolation: isolate !important;
   background: transparent !important;
 }
 
-html[data-ag-cs-style] .agy-home::before,
-html[data-ag-cs-style] .agy-home::after {
+html[data-ag-cs-style]:is(:not([data-ag-cs-palette="host"]), [data-ag-cs-home="studio"], [data-ag-cs-home="classic"], [data-ag-cs-home-ripple="on"]) .agy-home::before,
+html[data-ag-cs-style]:is(:not([data-ag-cs-palette="host"]), [data-ag-cs-home="studio"], [data-ag-cs-home="classic"], [data-ag-cs-home-ripple="on"]) .agy-home::after {
   background: none !important;
 }
 
@@ -825,7 +825,7 @@ html[data-ag-cs-style] .ag-cs-ripple-canvas {
   pointer-events: none;
 }
 
-html[data-ag-cs-style] .agy-home > :not(.ag-cs-ripple-host) {
+html[data-ag-cs-style][data-ag-cs-home-ripple="on"] .agy-home > :not(.ag-cs-ripple-host) {
   position: relative;
   z-index: 1;
 }
@@ -894,7 +894,7 @@ html[data-ag-cs-style][data-ag-cs-logo-ink="foreground"] [data-testid="app-icon-
 html[data-ag-cs-style][data-ag-cs-home="studio"][data-ag-cs-logo-ink="foreground"] .agy-home [data-testid="home-greeting"] .home-greeting-mark {
   color: var(--foreground) !important;
 }
-html[data-ag-cs-style][data-ag-cs-logo-ink] [data-testid="app-icon-new-conversation-button"] svg path {
+html[data-ag-cs-style]:is([data-ag-cs-logo-ink="accent"], [data-ag-cs-logo-ink="foreground"]) [data-testid="app-icon-new-conversation-button"] svg path {
   fill: currentColor !important;
   transition: fill 150ms ease, color 150ms ease !important;
 }
@@ -2155,20 +2155,20 @@ html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="section-header"] h
   color: var(--muted-foreground) !important;
 }
 
-/* Conversation user bubble, process rows & prose polish */
-html[data-ag-cs-style] [data-testid="user-input-step"] {
+/* Conversation user bubble, process rows & prose polish (active only with a Claude/Obsidian palette) */
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="user-input-step"] {
   --card: var(--ag-cs-bubble) !important;
   --color-card: var(--ag-cs-bubble) !important;
   --card-border: transparent !important;
   --color-card-border: transparent !important;
 }
-html[data-ag-cs-style] .agy-user-bubble-frame {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-user-bubble-frame {
   background: transparent !important;
   padding: 0 !important;
   box-shadow: none !important;
 }
-html[data-ag-cs-style] [data-testid="user-message-bubble"],
-html[data-ag-cs-style] .agy-user-bubble {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="user-message-bubble"],
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-user-bubble {
   background-color: var(--ag-cs-bubble) !important;
   border: none !important;
   border-color: transparent !important;
@@ -2176,19 +2176,19 @@ html[data-ag-cs-style] .agy-user-bubble {
   border-radius: 14px !important;
 }
 
-html[data-ag-cs-style] [data-testid="worked-for-collapsible"],
-html[data-ag-cs-style] [data-testid="thinking-collapsible-trigger"] {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="worked-for-collapsible"],
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="thinking-collapsible-trigger"] {
   color: var(--muted-foreground) !important;
   border-radius: 8px !important;
   transition: color 120ms ease, background-color 120ms ease !important;
 }
-html[data-ag-cs-style] [data-testid="worked-for-collapsible"]:hover,
-html[data-ag-cs-style] [data-testid="thinking-collapsible-trigger"]:hover {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="worked-for-collapsible"]:hover,
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="thinking-collapsible-trigger"]:hover {
   color: var(--foreground) !important;
   background-color: var(--ag-cs-hover-wash) !important;
 }
 
-html[data-ag-cs-style] [data-testid="planner-response-text"] table {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] table {
   border-collapse: separate !important;
   border-spacing: 0 !important;
   border: 1px solid var(--ag-cs-border-1) !important;
@@ -2196,20 +2196,20 @@ html[data-ag-cs-style] [data-testid="planner-response-text"] table {
 }
 /* Round the outer corner cells instead of `overflow: hidden` on the table, so wide Markdown
    tables keep scrolling horizontally inside the host's wrapper without clipping columns. */
-html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :first-child {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] table thead tr:first-child > :first-child {
   border-top-left-radius: 9px;
 }
-html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :last-child {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] table thead tr:first-child > :last-child {
   border-top-right-radius: 9px;
 }
-html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :first-child {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] table tbody tr:last-child > :first-child {
   border-bottom-left-radius: 9px;
 }
-html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :last-child {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] table tbody tr:last-child > :last-child {
   border-bottom-right-radius: 9px;
 }
 
-html[data-ag-cs-style] [data-testid="planner-response-text"] a {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) [data-testid="planner-response-text"] a {
   color: var(--link) !important;
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--link) 55%, transparent);
