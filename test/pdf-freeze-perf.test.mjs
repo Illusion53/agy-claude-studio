@@ -261,8 +261,8 @@ test('style.css eliminates document-wide expensive :has() rules, universal * scr
   assert.match(cssNoComments, /html\[data-ag-cs-style\]\[data-ag-cs-glass="on"\]\s+\.ag-cs-script-chat-card\s*\{[^}]*backdrop-filter:/);
   assert.ok(css.includes('[data-ag-cs-glass-search="1"]'), 'uses JS-tagged glass search host instead of div:has()');
   assert.ok(css.includes('html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet[data-ag-cs-home-sheet="1"]'), 'scopes home sheet styling strictly to the sheet hosting .agy-home');
-  assert.ok(css.includes('html[data-ag-cs-style] .pdf-viewport,'), 'preserves .pdf-viewport scrollbar-width: none');
-  assert.ok(css.includes('html[data-ag-cs-style] .pdf-viewport::-webkit-scrollbar,'), 'preserves .pdf-viewport hidden webkit scrollbar');
+  assert.ok(css.includes('html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-viewport,'), 'preserves .pdf-viewport scrollbar-width: none');
+  assert.ok(css.includes('html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .pdf-viewport::-webkit-scrollbar,'), 'preserves .pdf-viewport hidden webkit scrollbar');
   assert.match(css, /\.ag-cs-crab-sprite\s*\{[^}]*contain:\s*strict;/);
   assert.match(css, /\.ag-cs-crab-strip\s*\{[^}]*will-change:\s*transform;/);
 });

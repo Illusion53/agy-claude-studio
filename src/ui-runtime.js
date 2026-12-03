@@ -583,6 +583,7 @@
 
   let lastTitleBarOverlayKey = '';
   let titleBarResizeTimer = null;
+  let titleBarOverlayModifiedByPlugin = false;
 
   function parseOverlayCssColor(raw) {
     const s = String(raw || '').trim().toLowerCase();
@@ -643,6 +644,9 @@
         ? window.electronNative.setTitleBarOverlay
         : null;
     if (!setOverlay || typeof getComputedStyle !== 'function') return;
+    if (destroyed && !force) return;
+    const paletteIsHost = !destroyed && getEffectivePalette() === 'host';
+    if ((paletteIsHost || destroyed) && !titleBarOverlayModifiedByPlugin) return;
     const root = document.body || document.documentElement;
     if (!root) return;
     try {
@@ -697,9 +701,10 @@
       const color = toHex6Color(bg);
       const symbolColor = toHex6Color(fg);
       const key = `${color}|${symbolColor}`;
-      if (!force && key === lastTitleBarOverlayKey) return;
+      if (!force && !paletteIsHost && !destroyed && key === lastTitleBarOverlayKey) return;
       lastTitleBarOverlayKey = key;
       setOverlay.call(window.electronNative, { color, symbolColor });
+      titleBarOverlayModifiedByPlugin = !destroyed && !paletteIsHost;
     } catch {}
   }
 
@@ -733,8 +738,9 @@
     setHtmlAttr('data-ag-cs-host-theme', detectHostTheme());
     setHtmlAttr('data-ag-cs-glass', cfg.glassEffect === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-home', cfg.homeLayout === 'classic' ? 'classic' : cfg.homeLayout === 'off' ? 'off' : 'studio');
+    setHtmlAttr('data-ag-cs-home-ripple', cfg.homeRipple !== false && cfg.homeLayout !== 'off' ? 'on' : 'off');
     setHtmlAttr('data-ag-cs-composer', cfg.composerRestyle === false ? 'off' : 'on');
-    setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
+    setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar-compact', cfg.sidebarCompact === true ? 'on' : 'off');
@@ -2969,8 +2975,28 @@
     if (old) old.remove();
   }
 
+  function teardownCompactGuideHints() {
+    for (const unsub of Array.from(lexCompactUnsubs)) {
+      try {
+        if (typeof unsub === 'function') unsub();
+      } catch {}
+    }
+    lexCompactUnsubs.clear();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.ag-cs-compact-hint').forEach((el) => {
+        try {
+          el.remove();
+        } catch {}
+      });
+    }
+  }
+
   function syncCompactGuideHint(card, ui) {
     if (!card || destroyed) return;
+    if (cfg.compactEnhance === false) {
+      teardownCompactGuideHints();
+      return;
+    }
     const ed = card.querySelector('[contenteditable="true"]');
     const wrap = ed?.parentElement || null;
     if (!ed || !wrap) return;
@@ -3164,6 +3190,7 @@
   }
 
   function resolveCompactPresetText(ui) {
+    if (cfg?.compactEnhance === false) return '';
     const mode = cfg?.compactPreset || 'clean';
     if (mode === 'clean') {
       return String(
@@ -7303,7 +7330,9 @@
       fp.selectedModel,
       lastStandardModelMeta?.effortId || ''
     );
-    syncOrRestoreOrchestratorPlanner(fp, state);
+    if (cfg.orchestratorSwitch !== false || cfg.periodicSelector !== false || isEffortSliderEnabled()) {
+      syncOrRestoreOrchestratorPlanner(fp, state);
+    }
 
     if (cfg.orchestratorSwitch === false || !state.available) {
       if (existing) existing.remove();
@@ -10796,6 +10825,7 @@
   }
 
   function syncComposers() {
+    if (cfg.compactEnhance === false) teardownCompactGuideHints();
     const cards = Array.from(document.querySelectorAll('[data-testid="agent-input-box"] .surface-composer-card'));
     const lang = getLang();
     const ui = uiText(lang);
@@ -13644,6 +13674,10 @@
 
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
+    if (cfg.quotaAutoRetry === false) {
+      teardownQuotaAutoRetry();
+      return;
+    }
     checkQuotaRetryConversationSwitches();
     const seenButtons = new Set();
     const views =
@@ -14138,6 +14172,15 @@
   // never needs a `:has([data-project-glyph])` re-evaluated on every recycled row.
   const taggedGlyphRows = new Set();
   function syncSidebarGlyphRows() {
+    if (cfg.sidebarRestyle === false) {
+      for (const row of Array.from(taggedGlyphRows)) {
+        try {
+          row.removeAttribute('data-ag-cs-has-glyph');
+        } catch {}
+        taggedGlyphRows.delete(row);
+      }
+      return;
+    }
     if (typeof document.querySelectorAll !== 'function') return;
     const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
     const seen = new Set();
@@ -14165,7 +14208,8 @@
   function syncHomeSheetAttr() {
     const nextSheets = new Set();
     const nextCrabTips = new Set();
-    if (typeof document.querySelectorAll === 'function') {
+    const needHomeSheet = getEffectivePalette() !== 'host' || cfg.homeLayout !== 'off';
+    if (needHomeSheet && typeof document.querySelectorAll === 'function') {
       const homes = document.querySelectorAll('.agy-home');
       for (let i = 0; i < homes.length; i += 1) {
         const home = homes[i];
@@ -15800,6 +15844,7 @@
           'data-ag-cs-host-theme',
           'data-ag-cs-glass',
           'data-ag-cs-home',
+          'data-ag-cs-home-ripple',
           'data-ag-cs-in-home',
           'data-ag-cs-composer',
           'data-ag-cs-logo-ink',

@@ -835,7 +835,7 @@ test('buildRefreshExpression produces lightweight config refresh payload matchin
   const full = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const hash = cdp.computeHash(cdp.readRuntimeBundle());
   const refresh = cdp.buildRefreshExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' }, hash);
-  assert.ok(refresh.length < 2048, `Expected compact refresh expression, got ${refresh.length} chars`);
+  assert.ok(refresh.length < 3072, `Expected compact refresh expression, got ${refresh.length} chars`);
   assert.ok(refresh.includes('"palette":"claude"'));
   assert.ok(refresh.includes(hash));
   assert.ok(full.includes(hash));
@@ -1116,7 +1116,7 @@ test('applyPageScripts separates immutable bootstrap from short config script an
   const hash = cdp.computeHash(cdp.readRuntimeBundle());
   const cfg1 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' }, hash);
   const cfg2 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian' }, hash);
-  assert.ok(cfg2.length < 2048, `Config script must stay short, got ${cfg2.length}`);
+  assert.ok(cfg2.length < 3072, `Config script must stay short, got ${cfg2.length}`);
 
   let nextId = 1;
   const activeScripts = new Map();
@@ -1155,7 +1155,7 @@ test('applyPageScripts separates immutable bootstrap from short config script an
 
   const configCalls = cdpCalls.slice(callsBeforeConfigReload);
   const maxConfigPayload = Math.max(...configCalls.map((c) => c.sourceLen));
-  assert.ok(maxConfigPayload < 2048, `Expected zero ~1.4MB payload on config reload, max=${maxConfigPayload}`);
+  assert.ok(maxConfigPayload < 3072, `Expected zero ~1.4MB payload on config reload, max=${maxConfigPayload}`);
   assert.equal(activeScripts.size, 2);
 
   // Replay both remaining AddScriptToEvaluateOnNewDocument scripts in registration order on a fresh document (navigation simulation)

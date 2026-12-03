@@ -5421,7 +5421,11 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
     assert.ok(!byId.appearance.includes(k), `${k} must no longer be in appearance`);
     assert.ok(!byId.efficiency.includes(k), `${k} must no longer be in efficiency`);
   }
-  for (const k of ['periodicSelector', 'orchestratorSwitch', 'effortSliderStyle', 'effortAccent', 'toolbarPluginPin', 'fileLinkContextMenu', 'compactPreset']) {
+  for (const k of ['periodicSelector', 'effortSliderStyle', 'effortAccent']) {
+    assert.ok(byId.appearance.includes(k), `${k} must be in appearance`);
+    assert.ok(!byId.efficiency.includes(k), `${k} must no longer be in efficiency`);
+  }
+  for (const k of ['orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'quotaAutoRetry', 'compactEnhance', 'compactPreset']) {
     assert.ok(byId.efficiency.includes(k), `${k} must be in efficiency`);
   }
 

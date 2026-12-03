@@ -162,6 +162,7 @@ const DEFAULT_CONFIG = {
   sidebarRestyle: true,
   sidebarCompact: true,
   placeholderStyle: 'studio',
+  compactEnhance: true,
   compactPreset: 'clean',
   compactCustomText: '',
   periodicSelector: true,
@@ -172,6 +173,7 @@ const DEFAULT_CONFIG = {
   thoughtAutoTranslate: false,
   thoughtAutoExpand: false,
   toolbarPluginPin: true,
+  quotaAutoRetry: true,
   geminiLoader: true,
   receivePrerelease: false,
   i18nIgnoreSelectors: [],
@@ -190,7 +192,7 @@ const CONFIG_VALIDATORS = {
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
   mascot: ['crab', 'off'],
-  logoInk: ['accent', 'foreground'],
+  logoInk: ['accent', 'foreground', 'host'],
   pinRightPane: ['off', 'studio'],
   usageStatsEnabled: 'boolean',
   inlineStats: 'boolean',
@@ -206,6 +208,7 @@ const CONFIG_VALIDATORS = {
   sidebarRestyle: 'boolean',
   sidebarCompact: 'boolean',
   placeholderStyle: ['studio', 'host'],
+  compactEnhance: 'boolean',
   compactPreset: ['empty', 'clean', 'dev', 'continue', 'custom'],
   periodicSelector: 'boolean',
   orchestratorSwitch: 'boolean',
@@ -215,6 +218,7 @@ const CONFIG_VALIDATORS = {
   thoughtAutoTranslate: 'boolean',
   thoughtAutoExpand: 'boolean',
   toolbarPluginPin: 'boolean',
+  quotaAutoRetry: 'boolean',
   geminiLoader: 'boolean',
   receivePrerelease: 'boolean',
   autoRelaunchWithCdp: 'boolean',
@@ -1199,6 +1203,7 @@ const REMOVE_EXPRESSION = `(() => {
     root.removeAttribute('data-ag-cs-periodic');
     root.removeAttribute('data-ag-cs-host-theme');
     root.removeAttribute('data-ag-cs-glass');
+    root.removeAttribute('data-ag-cs-home-ripple');
     root.removeAttribute('data-ag-cs-in-home');
     root.removeAttribute('data-ag-cs-fx-glass');
     root.removeAttribute('data-ag-cs-fx-scrollbar');

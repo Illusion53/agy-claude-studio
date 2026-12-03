@@ -608,13 +608,16 @@ test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option 
   assert.ok(topBarIdx >= 0);
   assert.equal(telemetry.keys[topBarIdx + 1], 'hudTopBarMode', 'hudTopBarMode must sit immediately beneath hudTopBar');
   assert.equal(api.HUD_CHILD_KEYS.has('hudTopBarMode'), true);
-  assert.equal(api.SUB_ROW_KEYS.has('hudTopBarMode'), true);
+  assert.equal(api.SUB_ROW_KEYS.has('hudTopBarMode'), false, 'hudTopBarMode must use flat full-width Claude style like ringMode (no indented left border)');
+  assert.equal(html.includes('.row.is-sub-row'), false, 'indented .row.is-sub-row styling must be removed');
 
   assert.equal(api.isRowDimmed('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: true }), false);
   assert.equal(api.isRowDimmed('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: false }), true);
   assert.equal(api.isRowDimmed('hudTopBarMode', { usageStatsEnabled: false, hudTopBar: true }), true);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: true }), false);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: false }), true);
+  assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
+  assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: false, thoughtAutoTranslate: false }), true);
   assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: false }), true);
   assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: false, thoughtAutoTranslate: true }), true);
