@@ -976,3 +976,60 @@ test('Dual-Review Regressions: browser-hole transparent body never paints #00000
   assert.equal(last.color, '#18181b', 'destroy() fallback must use detectHostTheme() rather than stale cfg.palette');
   assert.equal(last.symbolColor, '#eceef2');
 });
+
+test('Titlebar inset-shell sampling, oklab/srgb scrim parsing, and media-modal / cross-theme glass polish', () => {
+  // 1. CSS contracts: centered media-modal header, borderless 32px action buttons, dark glass border, frosted modal backdrop, cross-theme inset-shell edge tokens
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]\[data-ag-cs-glass="on"\]\s+\[data-testid="modal-backdrop"\]\s*\{[^}]*backdrop-filter:\s*blur\(8px\)\s*!important/);
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]\[data-ag-cs-glass="on"\]\s+\[data-testid="media-modal-header"\]\s*\{[^}]*padding:\s*0\s*!important/);
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]\[data-ag-cs-glass="on"\]\s+\[data-testid="media-modal-header"\]\s+button\s*\{[^}]*width:\s*32px\s*!important;[^}]*height:\s*32px\s*!important;[^}]*background:\s*transparent\s*!important;[^}]*border:\s*none\s*!important/);
+  assert.match(STYLE_CSS, /\[data-ag-cs-palette\$="-dark"\]\s+\[data-testid="media-modal-header"\]\s*>\s*div[\s\S]{0,500}border:\s*1px solid rgba\(255,\s*255,\s*255,\s*0\.12\)\s*!important/);
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]\[data-ag-cs-palette\$="-dark"\]\s+\.agy-inset-shell\s*\{[^}]*--card-edge:\s*rgb\(255 255 255 \/ 0\.1\)\s*!important/);
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]\[data-ag-cs-palette="claude"\]\s+\.agy-inset-shell[\s\S]{0,160}--card-edge:\s*rgb\(0 0 0 \/ 0\.10\)\s*!important/);
+
+  // 2. Runtime: window-controls-reserve / .agy-inset-shell overrides mismatched body --shell-canvas, and oklab/color(srgb) scrims composite cleanly
+  const calls = [];
+  const dom = createDomSandbox({
+    electronNative: { setTitleBarOverlay(opts) { calls.push(opts); } },
+    getComputedStyle(el) {
+      if (el?.getAttribute?.('data-testid') === 'window-controls-reserve') {
+        return { backgroundColor: 'rgb(25, 25, 25)', getPropertyValue: () => '' };
+      }
+      if (el?.classList?.contains?.('agy-inset-shell')) {
+        return { backgroundColor: 'rgb(25, 25, 25)', getPropertyValue: (n) => (n === '--shell-canvas' ? '#191919' : '') };
+      }
+      if (el?.getAttribute?.('data-testid') === 'modal-backdrop') {
+        return { display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'oklab(0 0 0 / 0.5)', getPropertyValue: () => '' };
+      }
+      return {
+        backgroundColor: 'rgb(31, 31, 31)',
+        color: 'rgb(236, 238, 242)',
+        getPropertyValue: (n) => {
+          if (n === '--shell-canvas') return '#1f1f1f';
+          if (n === '--secondary-foreground') return '#beb6b8';
+          return '';
+        },
+      };
+    },
+  });
+
+  const shell = dom.document.createElement('div');
+  shell.className = 'agy-inset-shell';
+  const reserve = dom.document.createElement('div');
+  reserve.setAttribute('data-testid', 'window-controls-reserve');
+  shell.appendChild(reserve);
+  dom.body.appendChild(shell);
+
+  vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude-dark' }), dom.sandbox);
+  assert.ok(calls.length >= 1, 'expected initial setTitleBarOverlay call');
+  assert.equal(calls[calls.length - 1].color, '#191919', 'must sample actual window-controls-reserve / inset-shell color instead of body #1f1f1f');
+  assert.equal(calls[calls.length - 1].symbolColor, '#beb6b8');
+
+  // Opening a Tailwind v4 oklab(0 0 0 / 0.5) modal backdrop should darken #191919 (25) -> ~13 (#0d0d0d)
+  const backdrop = dom.document.createElement('div');
+  backdrop.setAttribute('data-testid', 'modal-backdrop');
+  dom.body.appendChild(backdrop);
+  dom.window.dispatchEvent({ type: 'focus' });
+  assert.equal(calls[calls.length - 1].color, '#0d0d0d', 'oklab(0 0 0 / 0.5) scrim must composite over #191919');
+
+  dom.window.__agClaudeStudio.destroy();
+});
