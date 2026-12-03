@@ -96,7 +96,7 @@
     /^(?:view\s+plans?|enable\s+(?:ai\s+credit\s+)?overages?|查看套餐|檢視方案|睇下方案|プランを見る|允许超额|允许\s*AI\s*额度超额|啟用超額使用|啟用\s*AI\s*點數超額使用|准許超額|准許超額用\s*AI\s*額度|超過使用を有効化|AI\s*クレジット超過使用を許可)$/i;
 
   const QUOTA_CLOSE_BUTTON_RE =
-    /^(?:×|✕|✖|x|close|dismiss|关闭|關閉|閉じる)$/i;
+    /^(?:(?:×|✕|✖|x|关闭|關閉|閉じる)$|(?:close|dismiss)\b)/i;
 
   const EXCLUDED_CONTEXT_SELECTOR =
     '.surface-composer-card, [data-testid="agent-response"], [data-testid="user-message"], [data-testid="user-input-step"], [data-step-rows="true"], pre, code, textarea, [contenteditable="true"], [data-lexical-editor="true"], .planner-response-text, .markdown-body, .pdfViewer, .file-viewer-root, .code-line, [data-ag-i18n-opt-out], [data-ag-cs-opt-out], .ag-cs-opt-out';
@@ -340,6 +340,28 @@
     return dt.getTime();
   }
 
+  function buildValidatedUtcMs(year, month, day, hour, minute, second) {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) return null;
+    if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+    if (!Number.isInteger(day) || day < 1 || day > 31) return null;
+    if (!Number.isInteger(hour) || !Number.isInteger(minute) || !Number.isInteger(second)) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return null;
+    const ms = Date.UTC(year, month - 1, day, hour, minute, second, 0);
+    if (Number.isNaN(ms)) return null;
+    const dt = new Date(ms);
+    if (
+      dt.getUTCFullYear() !== year ||
+      dt.getUTCMonth() !== month - 1 ||
+      dt.getUTCDate() !== day ||
+      dt.getUTCHours() !== hour ||
+      dt.getUTCMinutes() !== minute ||
+      dt.getUTCSeconds() !== second
+    ) {
+      return null;
+    }
+    return ms;
+  }
+
   function validateAbsoluteBounds(targetMs, nowMs, pastGraceMs = PAST_GRACE_MS) {
     if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return null;
     const diff = targetMs - nowMs;
@@ -369,7 +391,7 @@
       const hour = Number(isoM[4]);
       const minute = Number(isoM[5]);
       const second = isoM[6] !== undefined ? Number(isoM[6]) : 0;
-      if (buildValidatedLocalMs(year, month, day, hour, minute, second, '') !== null) {
+      if (buildValidatedUtcMs(year, month, day, hour, minute, second) !== null) {
         const parsed = Date.parse(isoM[0].replace(' ', 'T'));
         const bounded = validateAbsoluteBounds(parsed, now);
         if (bounded !== null) return bounded;
@@ -599,7 +621,8 @@
     const aria = typeof btn.getAttribute === 'function' ? String(btn.getAttribute('aria-label') || '').trim() : '';
     const title = typeof btn.getAttribute === 'function' ? String(btn.getAttribute('title') || '').trim() : '';
     const tid = typeof btn.getAttribute === 'function' ? String(btn.getAttribute('data-testid') || '').trim() : '';
-    if (QUOTA_CLOSE_BUTTON_RE.test(label) || QUOTA_CLOSE_BUTTON_RE.test(aria) || QUOTA_CLOSE_BUTTON_RE.test(title)) {
+    const matchesClose = (s) => Boolean(s && s.length <= 48 && QUOTA_CLOSE_BUTTON_RE.test(s));
+    if (matchesClose(label) || matchesClose(aria) || matchesClose(title)) {
       return true;
     }
     if (/close|dismiss/i.test(tid)) return true;
