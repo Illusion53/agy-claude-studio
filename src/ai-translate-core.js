@@ -439,8 +439,17 @@ function splitTextForGoogleGtx(text, maxChars = GTX_MAX_CHUNK_CHARS) {
         chunks.push(cur);
         cur = '';
       }
-      for (let i = 0; i < p.length; i += maxChars) {
-        chunks.push(p.slice(i, i + maxChars));
+      let i = 0;
+      while (i < p.length) {
+        let end = Math.min(i + maxChars, p.length);
+        if (end < p.length && end - 1 > i) {
+          const hi = p.charCodeAt(end - 1);
+          const lo = p.charCodeAt(end);
+          // Never cut an astral character (UTF-16 surrogate pair) in half.
+          if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) end -= 1;
+        }
+        chunks.push(p.slice(i, end));
+        i = end;
       }
       return;
     }
@@ -681,4 +690,5 @@ module.exports = {
   buildTranslationPrompt,
   clearTranslateCache,
   translateText,
+  splitTextForGoogleGtx,
 };

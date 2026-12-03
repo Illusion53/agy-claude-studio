@@ -741,6 +741,11 @@
     );
   }
 
+  function isChatContextMessageKind(kind) {
+    const k = String(kind || '').trim().toUpperCase();
+    return k === 'USER_INPUT' || k === 'PLANNER_RESPONSE' || k === 'CHECKPOINT' || k === 'SYSTEM_MESSAGE';
+  }
+
   function isUserTurnBoundary(step) {
     if (!step || typeof step !== 'object') return false;
     if (step?.step?.case === 'userInput') return true;
@@ -911,6 +916,7 @@
     let latestModelInfoMaxTokens = 0;
     let latestChatStart = null;
     let latestBreakdown = null;
+    let latestBreakdownCheckpointIdx = -1;
     let latestBudgets = null;
     let lastSpeed = 0;
     let lastTtft = 0;
@@ -953,8 +959,10 @@
       if (cwMeta && (cwMeta.estimatedTokensUsed || cwMeta.maxContextTokens || cwMeta.truncationReason)) {
         latestCw = cwMeta;
       }
-      if (cwMeta?.tokenBreakdown?.groups?.length) {
+      const hasFreshBreakdown = Boolean(cwMeta?.tokenBreakdown?.groups?.length);
+      if (hasFreshBreakdown) {
         latestBreakdown = cwMeta.tokenBreakdown;
+        latestBreakdownCheckpointIdx = Number(cs?.checkpointIndex ?? -1);
       }
       if (val.customizationTokenBudget || val.rulesTokenBudget) {
         latestBudgets = {
@@ -989,6 +997,11 @@
         Number(cwMeta?.truncationReason || 0) > 0 ||
         checkpointBetween;
       if (csCheckpointIdx >= 0) prevCheckpointIdx = csCheckpointIdx;
+      // A compaction invalidates the pre-compact breakdown; never let it leak into the new window.
+      if (checkpointOccurred && !hasFreshBreakdown) {
+        latestBreakdown = null;
+        latestBreakdownCheckpointIdx = -1;
+      }
 
       if (callCtxUsed > 0) {
         if (
@@ -1058,6 +1071,20 @@
       };
       callList.push(callObj);
       if (arrIndices.length > 0) callArrIndicesMap.set(callObj, arrIndices);
+    }
+
+    const resolveEffectiveCheckpointIdx = (raw) => {
+      const n = Number(raw ?? -1);
+      if (!Number.isFinite(n) || n < 0) return -1;
+      if (n === 0) {
+        const arr0 = resolveArrIdx(0);
+        return arr0 >= 0 && steps[arr0]?.step?.case === 'checkpoint' ? 0 : -1;
+      }
+      return n;
+    };
+    const effectiveFinalCheckpointIdx = resolveEffectiveCheckpointIdx(latestChatStart?.checkpointIndex);
+    if (latestBreakdown && latestBreakdownCheckpointIdx >= 0 && effectiveFinalCheckpointIdx > latestBreakdownCheckpointIdx) {
+      latestBreakdown = null;
     }
 
     // Ingest AgentState.contextWindowUsage if present (live stream or remote future support)
@@ -1274,6 +1301,7 @@
     let userMsgTokens = 0;
     let botMsgTokens = 0;
     let toolIoTokens = 0;
+    let ctxMarkerTokens = 0;
     let maxBreakdownArrIdx = -1;
 
     if (latestBreakdown && Array.isArray(latestBreakdown.groups)) {
@@ -1305,8 +1333,10 @@
             if (aIdx > maxBreakdownArrIdx) maxBreakdownArrIdx = aIdx;
             const kind = m ? m[2] : c.name;
             const sInfo = sIdx >= 0 ? stepInfoMap.get(sIdx) : null;
-            if (kind === 'USER_INPUT') userMsgTokens += c.tokens;
-            else if (kind === 'PLANNER_RESPONSE') botMsgTokens += c.tokens;
+            const kindUpper = String(kind || '').toUpperCase();
+            if (kindUpper === 'USER_INPUT') userMsgTokens += c.tokens;
+            else if (kindUpper === 'PLANNER_RESPONSE') botMsgTokens += c.tokens;
+            else if (isChatContextMessageKind(kind)) ctxMarkerTokens += c.tokens;
             else toolIoTokens += c.tokens;
             const label =
               sInfo && sInfo.toolName
@@ -1387,7 +1417,10 @@
       let postUserWeight = 0;
       let postToolWeight = 0;
       const postToolSteps = [];
-      for (let idx = maxBreakdownArrIdx + 1; idx < steps.length; idx++) {
+      // Steps at or before the latest real checkpoint are already compacted away.
+      // Proto3 default checkpointIndex: 0 is ignored unless step 0 is actually a checkpoint.
+      const scanCheckpointArrIdx = effectiveFinalCheckpointIdx >= 0 ? resolveArrIdx(effectiveFinalCheckpointIdx) : -1;
+      for (let idx = Math.max(maxBreakdownArrIdx, scanCheckpointArrIdx) + 1; idx < steps.length; idx++) {
         const st = steps[idx];
         if (!st) continue;
         const sc = st.step?.case || '';
@@ -1804,7 +1837,7 @@
 
     const toolMap = new Map();
     for (const mc of msgChildren) {
-      if (mc.kind === 'USER_INPUT' || mc.kind === 'PLANNER_RESPONSE') continue;
+      if (isChatContextMessageKind(mc.kind)) continue;
       const rawTool = mc.toolName ? mc.toolName.split(':')[0].trim() : mc.kind || 'tool';
       const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
       entry.count += 1;
@@ -1812,8 +1845,9 @@
       toolMap.set(rawTool, entry);
     }
     if (toolMap.size === 0 && stepInfoMap.size > 0) {
-      for (const [, sInfo] of stepInfoMap.entries()) {
+      for (const [sKey, sInfo] of stepInfoMap.entries()) {
         if (!sInfo.toolName) continue;
+        if (effectiveFinalCheckpointIdx >= 0 && !(Number(sKey) > effectiveFinalCheckpointIdx)) continue;
         const rawTool = sInfo.toolName.split(':')[0].trim();
         const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
         entry.count += 1;
@@ -1865,6 +1899,7 @@
       userMsgTokens,
       botMsgTokens,
       toolIoTokens,
+      ctxMarkerTokens,
       sumInput,
       sumCacheRead,
       sumCacheWrite,
@@ -2509,6 +2544,7 @@
   }
 
   return {
+    isChatContextMessageKind,
     HOME_HEAT_WEEKS,
     HOME_HEAT_RAMP,
     HOME_HEAT_STEPS,

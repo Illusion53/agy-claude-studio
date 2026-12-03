@@ -13,6 +13,10 @@ const STARTUP_GRACE_SECONDS = 90;
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 
+function parseJsonText(raw) {
+  return JSON.parse(String(raw).replace(/^\uFEFF/, ''));
+}
+
 function resolveHostPluginConfigPath({ env = process.env, homeDir = os.homedir() } = {}) {
   const override = String(env.AGY_CLAUDE_STUDIO_ANTIGRAVITY_CONFIG || env.AGY_CLAUDE_STYLE_ANTIGRAVITY_CONFIG || '').trim();
   return override ? path.resolve(override) : path.join(homeDir, '.gemini', 'config', 'config.json');
@@ -23,7 +27,7 @@ function createWatcherEnabledReader(configPath = resolveHostPluginConfigPath()) 
   return () => {
     if (!configPath) return true;
     try {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
+      const config = parseJsonText(fs.readFileSync(configPath, 'utf8'));
       if (config && typeof config === 'object' && !Array.isArray(config)) {
         enabled = config.plugins?.['agy-claude-studio']?.enabled !== false;
       }
@@ -390,7 +394,7 @@ function readI18nCompatData(pluginDataDir = PLUGIN_DATA_DIR) {
   let bundled = { version: 1, updatedAt: '', protocol: [], plugins: [] };
   try {
     if (fs.existsSync(I18N_COMPAT_FILE)) {
-      const parsed = parseI18nCompatJson(JSON.parse(fs.readFileSync(I18N_COMPAT_FILE, 'utf8')));
+      const parsed = parseI18nCompatJson(parseJsonText(fs.readFileSync(I18N_COMPAT_FILE, 'utf8')));
       if (parsed) bundled = parsed;
     }
   } catch {}
@@ -399,7 +403,7 @@ function readI18nCompatData(pluginDataDir = PLUGIN_DATA_DIR) {
   const remoteFile = pluginDataDir ? path.join(pluginDataDir, 'i18n-compat-remote.json') : '';
   try {
     if (remoteFile && fs.existsSync(remoteFile)) {
-      remote = parseI18nCompatJson(JSON.parse(fs.readFileSync(remoteFile, 'utf8')));
+      remote = parseI18nCompatJson(parseJsonText(fs.readFileSync(remoteFile, 'utf8')));
     }
   } catch {}
 
@@ -521,7 +525,7 @@ function ensureMigratedPluginConfig({
     try {
       if (!fs.existsSync(cand)) continue;
       const raw = fs.readFileSync(cand, 'utf8');
-      const { config: upgraded } = upgradePersistedConfig(JSON.parse(raw));
+      const { config: upgraded } = upgradePersistedConfig(parseJsonText(raw));
       atomicWriteFileSync(configFile, JSON.stringify(upgraded, null, 2) + '\n');
       return true;
     } catch {
@@ -536,7 +540,7 @@ function readConfig(configPath = CONFIG_FILE) {
     ensureMigratedPluginConfig();
   }
   try {
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const raw = parseJsonText(fs.readFileSync(configPath, 'utf8'));
     const { config, migrated } = upgradePersistedConfig(raw);
     if (migrated) {
       try {
@@ -551,14 +555,69 @@ function readConfig(configPath = CONFIG_FILE) {
   }
 }
 
+function backupCorruptConfig(configPath) {
+  try {
+    const raw = fs.readFileSync(configPath, 'utf8');
+    if (!raw.trim()) return false;
+    try {
+      parseJsonText(raw);
+      return false;
+    } catch {
+      fs.writeFileSync(configPath + '.corrupt.bak', raw);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+}
+
 function updateConfigSetting(key, value, configPath = CONFIG_FILE) {
   if (!validateConfigSetting(key, value)) return false;
   if (path.resolve(configPath) === path.resolve(CONFIG_FILE)) {
     ensureMigratedPluginConfig();
   }
+  backupCorruptConfig(configPath);
   const next = { ...readConfig(configPath), [key]: value };
   writeFileAtomic(configPath, JSON.stringify(next, null, 2) + '\n');
   return true;
+}
+
+const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+// Append missing loopback hosts to NO_PROXY / no_proxy without clobbering user entries.
+function ensureLoopbackNoProxy(env = process.env) {
+  for (const key of ['NO_PROXY', 'no_proxy']) {
+    const current = String(env[key] || '');
+    const have = new Set(current.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+    const missing = LOOPBACK_NO_PROXY_ENTRIES.filter((h) => !have.has(h));
+    if (missing.length === 0) continue;
+    const base = current.replace(/[\s,]+$/, '');
+    env[key] = base ? base + ',' + missing.join(',') : missing.join(',');
+  }
+  return env;
+}
+
+// Long-running background processes must not pin the plugin directory as their cwd
+// (a locked cwd blocks in-place upgrades on Windows). Call from entrypoints only.
+function prepareBackgroundProcess({ stateDir = STATE_DIR, env = process.env, chdir = process.chdir.bind(process), createDir = true, fallbackDir = os.tmpdir() } = {}) {
+  let changedDir = false;
+  try {
+    const resolvedRoot = path.resolve(ROOT_DIR);
+    let targetDir = '';
+    if (stateDir && path.resolve(stateDir) !== resolvedRoot) {
+      if (createDir) fs.mkdirSync(stateDir, { recursive: true });
+      if (fs.existsSync(stateDir)) targetDir = stateDir;
+    }
+    if (!targetDir && fallbackDir && path.resolve(fallbackDir) !== resolvedRoot && fs.existsSync(fallbackDir)) {
+      targetDir = fallbackDir;
+    }
+    if (targetDir) {
+      chdir(targetDir);
+      changedDir = true;
+    }
+  } catch {}
+  ensureLoopbackNoProxy(env);
+  return { changedDir };
 }
 
 function resolvePortCandidates() {
@@ -641,8 +700,9 @@ function isAntigravityPageTarget(t) {
   const url = String(t.url || '').trim();
   const title = String(t.title || '').trim();
   if (!url) return false;
-  if (/^(?:devtools|chrome|chrome-extension|data|about|vscode-webview|plugin|agy-favicon):/i.test(url)) return false;
+  if (/^(?:devtools|chrome|chrome-extension|data|about|blob|view-source|vscode-webview|plugin|agy-favicon|agy-browser):/i.test(url)) return false;
   if (/sharedProcess\.html/i.test(url)) return false;
+  if (/(?:^|[/?#&=._-])wcvbrowser(?:[/?#&=._-]|$)/i.test(url) || /\bwcvbrowser\b/i.test(title)) return false;
   let pathname = url;
   try {
     pathname = new URL(url).pathname || '';
@@ -811,7 +871,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'quota-retry-core.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
@@ -862,7 +922,7 @@ function readPluginLogoDataUri(pluginName, { pluginRoots } = {}) {
     try {
       const manifestPath = path.join(realPluginDir, 'plugin.json');
       if (fs.existsSync(manifestPath)) {
-        const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const parsed = parseJsonText(fs.readFileSync(manifestPath, 'utf8'));
         if (typeof parsed?.logo === 'string' && parsed.logo.trim()) {
           logoRel = parsed.logo.trim();
         }
@@ -1128,6 +1188,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsEffortCore;
   delete globalThis.__agCsCustomThemes;
   delete globalThis.__agCsPeriodicCore;
+  delete globalThis.__agCsQuotaRetryCore;
   delete globalThis.__agCsI18nCore;
   delete globalThis.__agCsSidecarCore;
   delete globalThis.__agCsLocales;
@@ -1192,12 +1253,15 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
     el.removeAttribute('data-ag-cs-convo-crab');
   });
-  document.querySelectorAll('[data-ag-cs-dock-open], [data-ag-cs-dock-solo], [data-ag-cs-dock-aux-max]').forEach((el) => {
+  document.querySelectorAll('[data-ag-cs-dock-open], [data-ag-cs-dock-solo], [data-ag-cs-dock-aux-max], [data-ag-cs-dock-inset]').forEach((el) => {
     el.removeAttribute('data-ag-cs-dock-open');
     el.removeAttribute('data-ag-cs-dock-solo');
     el.removeAttribute('data-ag-cs-dock-aux-max');
+    el.removeAttribute('data-ag-cs-dock-inset');
     el.style?.removeProperty?.('--ag-cs-dock-w');
     el.style?.removeProperty?.('--ag-cs-dock-solo-pr');
+    el.style?.removeProperty?.('--ag-cs-dock-inset-top');
+    el.style?.removeProperty?.('--ag-cs-split-w');
   });
   document.querySelectorAll('[data-ag-cs-docked-slot], [data-ag-cs-dock-hidden]').forEach((slot) => {
     slot.removeAttribute('data-ag-cs-docked-slot');
@@ -1216,8 +1280,11 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-thought-scroll]').forEach((el) => {
     el.removeAttribute('data-ag-cs-thought-scroll');
   });
+  document.querySelectorAll('[data-ag-cs-has-glyph]').forEach((el) => {
+    el.removeAttribute('data-ag-cs-has-glyph');
+  });
   const nodes = document.querySelectorAll(
-    'style#${STYLE_ID}, style#${LEGACY_STYLE_ID}, style#ag-cs-aurora-theme-css, style#ag-token-hud-style, .ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
+    'style#${STYLE_ID}, style#${LEGACY_STYLE_ID}, style#ag-cs-aurora-theme-css, style#ag-token-hud-style, .ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
   );
   nodes.forEach((n) => n.remove());
   try {
@@ -1955,6 +2022,28 @@ async function ensureAntigravityWithCdp(opts = {}) {
   return { ok: false, action: 'executable-not-found' };
 }
 
+// Ask the browser itself to exit over loopback CDP. Unlike a window-close request,
+// Browser.close also works when Antigravity keeps running in the background.
+async function closeBrowserViaCdp(port, { timeoutMs = 2500, fetchFn = fetch, connect = CdpSession.connect } = {}) {
+  if (!Number.isInteger(port) || port <= 0) return false;
+  try {
+    const res = await fetchFn(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
+    const info = await res.json();
+    const wsUrl = String(info && info.webSocketDebuggerUrl || '');
+    if (!/^wss?:\/\//i.test(wsUrl) || !LOOPBACK_HOSTS.has(new URL(wsUrl.replace(/^ws/i, 'http')).hostname.toLowerCase())) return false;
+    const session = await connect(wsUrl, timeoutMs);
+    try {
+      await session.send('Browser.close', {}, timeoutMs);
+    } catch {
+      // The socket usually drops while the browser is exiting.
+    }
+    try { session.close(); } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function relaunchAntigravityWithCdp(opts = {}) {
   const waitMs = Number.isInteger(opts.waitMs) && opts.waitMs > 0 ? opts.waitMs : 8000;
   const detectFn = typeof opts.detectProcess === 'function' ? opts.detectProcess : detectAntigravityProcess;
@@ -2008,8 +2097,28 @@ async function relaunchAntigravityWithCdp(opts = {}) {
     return { relaunched: false, reason: 'executable-not-found' };
   }
 
+  const closeBrowserFn =
+    typeof opts.closeBrowser === 'function'
+      ? opts.closeBrowser
+      : typeof opts.terminate === 'function'
+      ? null
+      : closeBrowserViaCdp;
+  let closedGracefully = false;
+  if (closeBrowserFn && initialProc && initialProc.running !== false) {
+    try {
+      const activePort = typeof opts.readPort === 'function' ? opts.readPort() : readPort();
+      if (activePort && (await closeBrowserFn(activePort))) {
+        const closeDeadline = Date.now() + Math.min(waitMs, 3000);
+        while (Date.now() < closeDeadline && detectFn().running) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        closedGracefully = !detectFn().running;
+      }
+    } catch {}
+  }
+
   try {
-    killFn(initialPids);
+    if (!closedGracefully) killFn(initialPids);
   } catch {}
 
   const deadline = Date.now() + waitMs;
@@ -2391,6 +2500,10 @@ module.exports = {
   activateAntigravityWindow,
   launchAntigravityWithCdp,
   relaunchAntigravityWithCdp,
+  closeBrowserViaCdp,
+  parseJsonText,
+  ensureLoopbackNoProxy,
+  prepareBackgroundProcess,
   ensureAntigravityWithCdp,
   formatCdpUnavailableMessage,
   SAFE_OPEN_FILE_EXTS,

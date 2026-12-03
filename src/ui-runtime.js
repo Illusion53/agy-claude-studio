@@ -63,6 +63,7 @@
   const crabAssets = globalThis.__agCsCrabAssets;
   const effortCore = globalThis.__agCsEffortCore;
   const periodicCore = globalThis.__agCsPeriodicCore;
+  const quotaRetryCore = globalThis.__agCsQuotaRetryCore;
   const i18nCore = globalThis.__agCsI18nCore;
   const i18nLocales = globalThis.__agCsLocales;
 
@@ -188,6 +189,34 @@
     } catch {}
   }
 
+  function readOrchestratorPrefHint(fp, modelBtn) {
+    try {
+      const h = typeof ensureHooks === 'function' ? ensureHooks(true) : null;
+      const store = h?.store || null;
+      const redux = typeof cachedHostReduxStore !== 'undefined' ? cachedHostReduxStore : null;
+      const candidates = [fp, store, store?.getState?.(), redux, redux?.getState?.()];
+      for (let i = 0; i < candidates.length; i += 1) {
+        const c = candidates[i];
+        if (!c || typeof c !== 'object') continue;
+        if (typeof c.getPrefValue === 'function') {
+          const v = c.getPrefValue('orchestratorModel');
+          if (v !== undefined && v !== null && v !== '' && v !== 0) return v;
+        }
+        const direct = c.preferences?.orchestratorModel ?? c.userPreferences?.orchestratorModel;
+        if (direct !== undefined && direct !== null && direct !== '' && direct !== 0) return direct;
+      }
+    } catch {}
+    if (modelBtn) {
+      const lbl = String(
+        (typeof getCurrentModelLabel === 'function' && getCurrentModelLabel(modelBtn?.closest?.('.surface-composer-card'))) ||
+          modelBtn.textContent ||
+          ''
+      ).trim();
+      if (lbl) return lbl;
+    }
+    return undefined;
+  }
+
   function syncOrRestoreOrchestratorPlanner(fp, state) {
     if (!state?.isOrchestrator || !fp || !Array.isArray(fp.orchestratorPlanners) || !fp.orchestratorPlanners.length) {
       return;
@@ -240,7 +269,16 @@
       }
     }
     if (!target || target.value === undefined || target.value === null) return;
-    if (fp.orchestratorDefaultPlanner && fp.orchestratorDefaultPlanner.value === target.value) {
+    const liveActive =
+      typeof periodicCore?.resolveOrchestratorPlanner === 'function'
+        ? periodicCore.resolveOrchestratorPlanner(
+            planners,
+            fp.orchestratorPick,
+            fp.orchestratorDefaultPlanner,
+            readOrchestratorPrefHint(fp, null)
+          )
+        : fp.orchestratorDefaultPlanner;
+    if (liveActive && liveActive.value === target.value) {
       return;
     }
     try {
@@ -543,6 +581,132 @@
     }
   }
 
+  let lastTitleBarOverlayKey = '';
+  let titleBarResizeTimer = null;
+
+  function parseOverlayCssColor(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'none') return null;
+    if (s[0] === '#') {
+      const hex = s.slice(1);
+      if (hex.length === 3 || hex.length === 4) {
+        const r = parseInt(hex[0] + hex[0], 16);
+        const g = parseInt(hex[1] + hex[1], 16);
+        const b = parseInt(hex[2] + hex[2], 16);
+        const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+        return Number.isFinite(r + g + b + a) ? { r, g, b, a } : null;
+      }
+      if (hex.length === 6 || hex.length === 8) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+        return Number.isFinite(r + g + b + a) ? { r, g, b, a } : null;
+      }
+      return null;
+    }
+    const m = s.match(/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/);
+    if (!m) return null;
+    const r = Number(m[1]);
+    const g = Number(m[2]);
+    const b = Number(m[3]);
+    let a = 1;
+    if (m[4] !== undefined) {
+      a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : Number(m[4]);
+    }
+    if (!Number.isFinite(r + g + b + a)) return null;
+    return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+  }
+
+  function toHex6Color(c) {
+    const ch = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return `#${ch(c.r)}${ch(c.g)}${ch(c.b)}`;
+  }
+
+  function compositeOver(base, top) {
+    const a = Math.max(0, Math.min(1, top.a));
+    return {
+      r: base.r * (1 - a) + top.r * a,
+      g: base.g * (1 - a) + top.g * a,
+      b: base.b * (1 - a) + top.b * a,
+      a: 1,
+    };
+  }
+
+  // Sync Windows Electron titleBarOverlay colors with active theme/palette & modal scrims.
+  // Never pass `height` so Electron preserves the native DPI-scaled strip height.
+  function syncWindowsTitleBarOverlay(force = false) {
+    const setOverlay =
+      typeof window !== 'undefined' &&
+      window.electronNative &&
+      typeof window.electronNative.setTitleBarOverlay === 'function'
+        ? window.electronNative.setTitleBarOverlay
+        : null;
+    if (!setOverlay || typeof getComputedStyle !== 'function') return;
+    const root = document.body || document.documentElement;
+    if (!root) return;
+    try {
+      const rootCs = getComputedStyle(root);
+      const htmlCs = document.documentElement && document.documentElement !== root ? getComputedStyle(document.documentElement) : rootCs;
+      const readColorVar = (names) => {
+        for (let i = 0; i < names.length; i += 1) {
+          const v = rootCs?.getPropertyValue?.(names[i]) || htmlCs?.getPropertyValue?.(names[i]);
+          const parsed = parseOverlayCssColor(v);
+          if (parsed && parsed.a > 0.05) return parsed;
+        }
+        return null;
+      };
+
+      const dark = destroyed ? detectHostTheme() === 'dark' : isDarkTheme();
+      let baseBg = readColorVar(['--shell-canvas', '--sidebar', '--background']);
+      if (!baseBg) {
+        const bodyBg = parseOverlayCssColor(rootCs?.backgroundColor);
+        if (bodyBg && bodyBg.a > 0.05) baseBg = bodyBg;
+      }
+      if (!baseBg) baseBg = dark ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
+
+      const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
+      let bg = baseBg;
+      if (titleBar) {
+        const tbBg = parseOverlayCssColor(getComputedStyle(titleBar)?.backgroundColor);
+        if (tbBg && tbBg.a > 0.05) {
+          bg = tbBg.a >= 0.99 ? tbBg : compositeOver(baseBg, tbBg);
+        }
+      }
+
+      let fg = readColorVar(['--secondary-foreground', '--foreground']);
+      if (!fg) {
+        const bodyFg = parseOverlayCssColor(rootCs?.color);
+        if (bodyFg && bodyFg.a > 0.05) fg = bodyFg;
+      }
+      if (!fg) fg = dark ? { r: 236, g: 238, b: 242, a: 1 } : { r: 31, g: 30, b: 29, a: 1 };
+
+      const scrims = document.querySelectorAll('.modal-backdrop, .ag-cs-ps-backdrop, [data-testid="modal-backdrop"]');
+      for (let i = 0; i < scrims.length; i += 1) {
+        const sc = scrims[i];
+        if (!sc || !sc.isConnected) continue;
+        const scs = getComputedStyle(sc);
+        if (!scs || scs.display === 'none' || scs.visibility === 'hidden' || Number(scs.opacity) === 0) continue;
+        const scrimColor = parseOverlayCssColor(scs.backgroundColor);
+        if (scrimColor && scrimColor.a > 0.01) {
+          bg = compositeOver(bg, scrimColor);
+          fg = compositeOver(fg, scrimColor);
+        }
+      }
+
+      const color = toHex6Color(bg);
+      const symbolColor = toHex6Color(fg);
+      const key = `${color}|${symbolColor}`;
+      if (!force && key === lastTitleBarOverlayKey) return;
+      lastTitleBarOverlayKey = key;
+      setOverlay.call(window.electronNative, { color, symbolColor });
+    } catch {}
+  }
+
+  function onWindowFocusTitleBar() {
+    if (!destroyed) syncWindowsTitleBarOverlay(true);
+  }
+
   function applyRootAttrs() {
     const html = document.documentElement;
     if (!html) return;
@@ -584,6 +748,7 @@
     else removeHtmlAttr('data-ag-cs-cjk');
 
     cleanupLegacyAuroraArtifacts();
+    syncWindowsTitleBarOverlay();
 
     if (domTranslator && typeof domTranslator.setExtraOptOut === 'function') {
       const mergedOptOut = [
@@ -1135,6 +1300,25 @@
 
   loadUsageCache();
 
+  const MAX_DELETED_USAGE_RECORDS = 400;
+  function hasHistoricalUsage(rec) {
+    if (!rec || typeof rec !== 'object') return false;
+    if (Number(rec.calls || 0) > 0) return true;
+    return Boolean(rec.days && typeof rec.days === 'object' && Object.keys(rec.days).length > 0);
+  }
+  // Keep memory/localStorage bounded: only the most recently active deleted records survive.
+  function pruneDeletedUsageRecords() {
+    const deleted = [];
+    for (const [id, rec] of usageRecords.entries()) {
+      if (rec && rec.deleted) deleted.push([id, Number(rec.lastModifiedSec || 0)]);
+    }
+    if (deleted.length <= MAX_DELETED_USAGE_RECORDS) return;
+    deleted.sort((a, b) => a[1] - b[1]);
+    for (let i = 0; i < deleted.length - MAX_DELETED_USAGE_RECORDS; i += 1) {
+      usageRecords.delete(deleted[i][0]);
+    }
+  }
+
   async function refreshUsageRollup(force = false) {
     if (destroyed || usageLoading) return;
     const h = ensureHooks();
@@ -1169,11 +1353,32 @@
         staleIds.push([id, sum, stepCount, lastModSec]);
       }
     }
-    for (const oldId of Array.from(usageRecords.keys())) {
-      if (!presentIds.has(oldId)) usageRecords.delete(oldId);
+    let deletedStateMutated = false;
+    for (const [id, rec] of Array.from(usageRecords.entries())) {
+      if (presentIds.has(id)) {
+        if (rec && rec.deleted) {
+          delete rec.deleted;
+          deletedStateMutated = true;
+        }
+        continue;
+      }
+      if (hasHistoricalUsage(rec)) {
+        // The conversation was deleted in the host, but its past token usage stays in the rollup.
+        if (rec && !rec.deleted) {
+          rec.deleted = true;
+          deletedStateMutated = true;
+        }
+      } else {
+        usageRecords.delete(id);
+        deletedStateMutated = true;
+      }
     }
+    const sizeBeforePrune = usageRecords.size;
+    pruneDeletedUsageRecords();
+    if (usageRecords.size !== sizeBeforePrune) deletedStateMutated = true;
 
     if (staleIds.length === 0) {
+      if (deletedStateMutated) saveUsageCache();
       usageHasData = true;
       lastUsageFetchAt = now;
       renderHomePanel();
@@ -1779,6 +1984,14 @@
             state.resizeRafId = 0;
             if (destroyed || state.disposed) return;
             layout();
+            // Paint the freshly resized canvas in this same frame: assigning canvas.width/height
+            // cleared the buffer, and waiting for a second rAF would composite a blank frame.
+            if (canvas.width > 0 && state.field) {
+              try {
+                state.field.draw(performance.now(), readRipplePalette(canvas), motionReduced());
+                drawnOnce = true;
+              } catch {}
+            }
             wake();
           });
         } else {
@@ -4938,7 +5151,12 @@
     });
     hit.addEventListener('pointermove', (ev) => {
       const p = crabState.stage.press;
-      if (!p || p.lifted || ev.pointerId !== p.id) return;
+      if (!p || ev.pointerId !== p.id) return;
+      if (typeof ev.buttons === 'number' && (ev.buttons & 1) === 0) {
+        endPress(ev, false);
+        return;
+      }
+      if (p.lifted) return;
       if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
       p.lifted = true;
       crabState.stage.clicks = [];
@@ -4950,6 +5168,9 @@
       if (!p || ev.pointerId !== p.id) return;
       const lifted = p.lifted;
       crabState.stage.press = null;
+      try {
+        if (typeof hit.releasePointerCapture === 'function') hit.releasePointerCapture(ev.pointerId);
+      } catch {}
       if (lifted) {
         crabState.stage.reaction = null;
         stepCrab();
@@ -4974,6 +5195,7 @@
     };
     hit.addEventListener('pointerup', (ev) => endPress(ev, true));
     hit.addEventListener('pointercancel', (ev) => endPress(ev, false));
+    hit.addEventListener('lostpointercapture', (ev) => endPress(ev, false));
     hit.addEventListener('click', (ev) => ev.stopPropagation());
     root.appendChild(hit);
     return { root, sprite, strip };
@@ -5000,10 +5222,25 @@
     }
   }
 
+  function clearCrabPress() {
+    const p = crabState.stage?.press;
+    if (!p) return;
+    const hit = crabState.root?.querySelector?.('.ag-cs-crab-hit');
+    try {
+      if (hit && typeof hit.releasePointerCapture === 'function') hit.releasePointerCapture(p.id);
+    } catch {}
+    crabState.stage.press = null;
+    if (crabState.stage.reaction?.key === 'drag') {
+      crabState.stage.reaction = null;
+      stepCrab();
+    }
+  }
+
   function syncCrabVisibility() {
     const anim = crabState.stage?.animation;
     try {
       if (document.hidden) {
+        clearCrabPress();
         if (anim && anim.playState === 'running' && typeof anim.pause === 'function') anim.pause();
       } else {
         if (anim && anim.playState === 'paused' && typeof anim.play === 'function') anim.play();
@@ -5854,7 +6091,8 @@
         ? periodicCore.resolveOrchestratorPlanner(
             fiberProps.orchestratorPlanners,
             fiberProps.orchestratorPick,
-            fiberProps.orchestratorDefaultPlanner
+            fiberProps.orchestratorDefaultPlanner,
+            readOrchestratorPrefHint(fiberProps, modelBtn)
           )
         : null;
 
@@ -6313,6 +6551,12 @@
         pointerActive = false;
         dragging = false;
         track.classList.remove('is-dragging');
+        const isCommit = !ev || ev.type === 'pointerup';
+        if (!isCommit) {
+          dragMetrics = null;
+          setTarget(effortCore.codexPctFromIndex(currentIdx, count), currentIdx, false);
+          return;
+        }
         const pct = pctFromClientX(ev.clientX);
         const idx = effortCore.codexIndexFromPct(pct, count);
         dragMetrics = null;
@@ -6321,6 +6565,7 @@
 
       track.addEventListener('pointerup', finishPointer);
       track.addEventListener('pointercancel', finishPointer);
+      track.addEventListener('lostpointercapture', finishPointer);
       track.addEventListener('keydown', (ev) => {
         let next = -1;
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') next = Math.min(count - 1, currentIdx + 1);
@@ -6607,6 +6852,13 @@
           dragging = false;
           track.classList.remove('is-dragging');
           knobEl?.removeAttribute('data-dragging');
+          const isCommit = !ev || ev.type === 'pointerup';
+          if (!isCommit) {
+            claudeDragRect = null;
+            claudeDragTrackW = 0;
+            updateVisual(currentIdx / maxIdx, currentIdx, false);
+            return;
+          }
           const { nearest } = resolvePointer(ev.clientX, false);
           claudeDragRect = null;
           claudeDragTrackW = 0;
@@ -6616,6 +6868,7 @@
         };
         track.addEventListener('pointerup', finishDrag);
         track.addEventListener('pointercancel', finishDrag);
+        track.addEventListener('lostpointercapture', finishDrag);
         track.addEventListener('keydown', (ev) => {
           if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
             ev.preventDefault();
@@ -6774,6 +7027,7 @@
     openPsDrawer = null;
     openPsTrigger = null;
     openPsModelBtn = null;
+    syncWindowsTitleBarOverlay();
   }
 
   function refreshOpenPeriodicSelector() {
@@ -6982,7 +7236,12 @@
       const preferredEff = lastStandardModelMeta?.effortId || '';
       const activePlanner =
         typeof periodicCore.resolveOrchestratorPlanner === 'function' && Array.isArray(fp.orchestratorPlanners)
-          ? periodicCore.resolveOrchestratorPlanner(fp.orchestratorPlanners, fp.orchestratorPick, fp.orchestratorDefaultPlanner)
+          ? periodicCore.resolveOrchestratorPlanner(
+              fp.orchestratorPlanners,
+              fp.orchestratorPick,
+              fp.orchestratorDefaultPlanner,
+              readOrchestratorPrefHint(fp, mBtn)
+            )
           : null;
       const res = periodicCore.computeOrchestratorToggleTarget(
         fp.modelOptions,
@@ -7093,7 +7352,8 @@
       const planner = periodicCore.resolveOrchestratorPlanner(
         fp.orchestratorPlanners,
         fp.orchestratorPick,
-        fp.orchestratorDefaultPlanner
+        fp.orchestratorDefaultPlanner,
+        readOrchestratorPrefHint(fp, modelBtn)
       );
       if (planner) {
         const pParsed = periodicCore.parseOptionEffort(planner.label || planner.modelId || '');
@@ -7415,7 +7675,8 @@
                 ? periodicCore.resolveOrchestratorPlanner(
                     fiberProps.orchestratorPlanners,
                     fiberProps.orchestratorPick,
-                    fiberProps.orchestratorDefaultPlanner
+                    fiberProps.orchestratorDefaultPlanner,
+                    readOrchestratorPrefHint(fiberProps, openPsModelBtn)
                   )
                 : null;
             const plannerEff = activePlanner ? periodicCore.parseOptionEffort(activePlanner.label || '').effortId : '';
@@ -7947,6 +8208,7 @@
 
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
+    syncWindowsTitleBarOverlay();
     syncPassiveQuotaCache();
     renderPeriodicDrawerShell(drawer);
     positionPeriodicPopover(drawer, openPsTrigger || openPsModelBtn);
@@ -7997,6 +8259,7 @@
     const defaultH = Math.max(16, Math.min(28, lineH));
     const estEmptyTopOffset = padT + Math.max(0, Math.round((defaultH - estGlyphH) / 2));
 
+    const padR = parseFloat(cs?.paddingRight || '8') || 8;
     const checkScrollBounds = (box) => {
       if (!box || !box.collapsed) return box;
       if ((ed.scrollHeight || 0) > (ed.clientHeight || 0) + 2 && edRect.height > 0) {
@@ -8004,8 +8267,48 @@
           return { collapsed: false };
         }
       }
+      // Keep the glide target inside the editor content box: a trailing collapsed space in a
+      // `pre-wrap` line can report a rect past the right edge while Space is held down.
+      if (edRect.width > 0 && Number.isFinite(box.left)) {
+        const minLeft = edRect.left + padL - 2;
+        const maxLeft = Math.max(edRect.left + padL, edRect.right - padR - 2);
+        const left = Math.min(Math.max(box.left, minLeft), maxLeft);
+        if (left !== box.left) return { ...box, left };
+      }
       return box;
     };
+
+    const DECORATOR_SEL = '[data-lexical-decorator], [contenteditable="false"]';
+    const isBlockTag = (n) => /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|TABLE)$/.test(String(n?.nodeName || ''));
+    const isDecoratorChip = (n) => {
+      if (!n || n.nodeType !== 1 || n.nodeName === 'BR') return false;
+      if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-lexical-decorator')) return true;
+      if (typeof n.getAttribute === 'function' && n.getAttribute('contenteditable') === 'false') return true;
+      return !isBlockTag(n) && typeof n.querySelector === 'function' && Boolean(n.querySelector(DECORATOR_SEL));
+    };
+    const isZeroWidthText = (n) => Boolean(n && n.nodeType === 3 && String(n.textContent || '').replace(/[\u200b\ufeff]/g, '') === '');
+    // Anchor the caret to the trailing edge of an inline decorator chip (`/` pill, Quote chip).
+    const anchorAfterChip = (chip) => {
+      if (!chip || typeof chip.getBoundingClientRect !== 'function') return null;
+      const crs = typeof chip.getClientRects === 'function' ? chip.getClientRects() : null;
+      const rect = crs && crs.length > 0 ? crs[crs.length - 1] : chip.getBoundingClientRect();
+      if (!rect || !(rect.height > 0) || !(rect.right > 0 || rect.top > 0)) return null;
+      const h = Math.min(estGlyphH, rect.height);
+      return { collapsed: true, left: rect.right, top: rect.top + Math.max(0, (rect.height - h) / 2), height: h };
+    };
+    const findChipBefore = (node) => {
+      let cur = node;
+      for (let depth = 0; cur && cur !== ed && depth < 4; depth += 1) {
+        let prev = cur.previousSibling;
+        while (prev && isZeroWidthText(prev)) prev = prev.previousSibling;
+        if (prev) return isDecoratorChip(prev) ? prev : null;
+        const parent = cur.parentNode;
+        if (!parent || parent === ed || isBlockTag(parent)) return null;
+        cur = parent;
+      }
+      return null;
+    };
+    const editorHasDecorator = () => typeof ed.querySelector === 'function' && Boolean(ed.querySelector(DECORATOR_SEL));
 
     const cacheEmptyProbe = (boxRect) => {
       if (boxRect && boxRect.height > 0 && boxRect.height < 36 && edRect.height > 0) {
@@ -8025,13 +8328,29 @@
         if (ed.contains && ed.contains(range.startContainer)) {
           const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
           const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+          const sc0 = range.startContainer;
+          const so0 = range.startOffset;
+          const chipBeforeEl = sc0 && sc0.nodeType === 1 && so0 > 0 && isDecoratorChip(sc0.childNodes?.[so0 - 1]) ? sc0.childNodes[so0 - 1] : null;
           if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
+            if (chipBeforeEl) {
+              // A stale/leading rect left of the chip while typing continues after it: trust the chip edge.
+              const chipBox = anchorAfterChip(chipBeforeEl);
+              if (chipBox && r0.left < chipBox.left - 2 && r0.top < chipBox.top + chipBox.height && r0.top + r0.height > chipBox.top) {
+                return checkScrollBounds(chipBox);
+              }
+            }
             return checkScrollBounds({ collapsed: true, left: r0.left, top: r0.top, height: r0.height });
           }
 
           // Measure empty line / <br> at the exact selection container & offset (never ed.querySelector('br'))
           const sc = range.startContainer;
           const so = range.startOffset;
+          if (sc && sc.nodeType === 3) {
+            // Text node (often a \u200b after a decorator) without a usable client rect.
+            const chip = findChipBefore(sc);
+            const chipBox = chip ? anchorAfterChip(chip) : null;
+            if (chipBox) return checkScrollBounds(chipBox);
+          }
           if (sc?.nodeName === 'BR' && typeof sc.getBoundingClientRect === 'function') {
             const brRect = sc.getBoundingClientRect();
             if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
@@ -8063,6 +8382,10 @@
                 return checkScrollBounds(box);
               }
             }
+            if (chipBeforeEl) {
+              const chipBox = anchorAfterChip(chipBeforeEl);
+              if (chipBox) return checkScrollBounds(chipBox);
+            }
             if (typeof sc.getBoundingClientRect === 'function' && sc !== ed) {
               const scRect = sc.getBoundingClientRect();
               if (scRect && (scRect.left > 0 || scRect.top > 0)) {
@@ -8077,6 +8400,12 @@
           }
         }
       }
+    }
+
+    // A non-empty editor (text or decorator chips) must never fall back to the empty-editor origin;
+    // hide the glide caret and let the native one show until a real rect is available.
+    if (String(ed.textContent || '').replace(/[\u200b\ufeff]/g, '').length > 0 || editorHasDecorator()) {
+      return { collapsed: false };
     }
 
     const cached = emptyCaretProbeCache.get(ed);
@@ -8150,7 +8479,10 @@
       const h = Math.max(15, Math.round(measured.height || 18));
       const wasVisible = caret.getAttribute('data-ag-cs-caret-visible') === '1';
       const cleanText = (ed.textContent || '').replace(/\u200b/g, '');
-      const isNowEmpty = cleanText.length === 0 && ed.querySelectorAll('p, div').length <= 1;
+      const isNowEmpty =
+        cleanText.length === 0 &&
+        ed.querySelectorAll('p, div').length <= 1 &&
+        !(typeof ed.querySelector === 'function' && ed.querySelector('[data-lexical-decorator], [contenteditable="false"]'));
       const prev = caretPrevState.get(caret);
       const clearedToEmpty = Boolean(prev && prev.empty === false && isNowEmpty);
 
@@ -8594,19 +8926,104 @@
     return Math.max(DOCK_MIN_WIDTH, Math.min(maxAllowed, Math.round(rawWidth || DOCK_DEFAULT_WIDTH)));
   }
 
+  function findFloatingTopRightCluster(scope = null) {
+    const root = scope && typeof scope.querySelector === 'function' ? scope : document;
+    const toggleBtn = root.querySelector('[data-testid="toggle-aux-sidebar"]');
+    const winControls = root.querySelector('[data-testid="window-controls-reserve"]');
+    const anchor = toggleBtn || winControls;
+    if (!anchor) return null;
+    let cluster = anchor.parentElement;
+    let cur = cluster;
+    for (let i = 0; i < 4 && cur && cur !== document.body && cur !== document.documentElement; i += 1) {
+      const cls = String(cur.className || '');
+      if (/\babsolute\b/.test(cls) && /\bright-0\b/.test(cls)) {
+        return cur;
+      }
+      if (/\babsolute\b/.test(cls)) {
+        cluster = cur;
+      }
+      cur = cur.parentElement;
+    }
+    return cluster || anchor;
+  }
+
   function measureSoloHeadRightPadding() {
     const toggleBtn = document.querySelector('[data-testid="toggle-aux-sidebar"]');
-    if (!toggleBtn) return 44;
-    let cluster = toggleBtn.parentElement;
-    if (cluster && cluster.parentElement && /\babsolute\b/.test(String(cluster.parentElement.className || ''))) {
-      cluster = cluster.parentElement;
-    }
+    const winControls = document.querySelector('[data-testid="window-controls-reserve"]');
+    if (!toggleBtn && !winControls) return 44;
+    const cluster = findFloatingTopRightCluster(document);
     const r = typeof cluster?.getBoundingClientRect === 'function' ? cluster.getBoundingClientRect() : null;
     if (r && r.width > 0) {
-      return Math.max(40, Math.min(112, Math.ceil(r.width) + 8));
+      return Math.max(40, Math.min(260, Math.ceil(r.width) + 8));
     }
     const hasMaximize = Boolean(document.querySelector('[data-testid="toggle-maximize-pane"]'));
+    if (winControls) return hasMaximize ? 214 : 182;
     return hasMaximize ? 76 : 44;
+  }
+
+  function measureDockInsetTop(split) {
+    if (!split) return 0;
+    const insetShell =
+      typeof split.closest === 'function'
+        ? split.closest('.agy-inset-shell') || split.closest('.agy-sheet[data-sheet-inset="true"]')
+        : null;
+    const winControls =
+      (insetShell && typeof insetShell.querySelector === 'function'
+        ? insetShell.querySelector('[data-testid="window-controls-reserve"]')
+        : null) || document.querySelector('[data-testid="window-controls-reserve"]');
+    const cluster = (insetShell && findFloatingTopRightCluster(insetShell)) || findFloatingTopRightCluster(document);
+    const clusterCls = String(cluster?.className || '');
+    const isFloatingCluster = Boolean(cluster && /\babsolute\b/.test(clusterCls));
+    const probeEl = winControls ? (isFloatingCluster ? cluster : winControls) : insetShell && isFloatingCluster ? cluster : null;
+    if (!insetShell && !winControls) return 0;
+
+    const splitRect = typeof split.getBoundingClientRect === 'function' ? split.getBoundingClientRect() : null;
+    const probeRect = probeEl && typeof probeEl.getBoundingClientRect === 'function' ? probeEl.getBoundingClientRect() : null;
+    if (
+      splitRect &&
+      probeRect &&
+      splitRect.width > 0 &&
+      splitRect.height > 0 &&
+      probeRect.width > 0 &&
+      probeRect.height > 0
+    ) {
+      const overlapsX = probeRect.right > splitRect.left && probeRect.left < splitRect.right;
+      const overlapsY = probeRect.bottom > splitRect.top && probeRect.top < splitRect.top + 80;
+      if (overlapsX && overlapsY) {
+        return Math.max(32, Math.min(72, Math.round(probeRect.bottom - splitRect.top)));
+      }
+      return 0;
+    }
+    if (insetShell && (winControls || isFloatingCluster)) {
+      return 46;
+    }
+    return 0;
+  }
+
+  function syncDockSplitMetrics(split) {
+    if (!split) return { splitW: 0, insetTop: 0, insetChanged: false };
+    const splitRect = typeof split.getBoundingClientRect === 'function' ? split.getBoundingClientRect() : null;
+    const splitW = splitRect && Number.isFinite(splitRect.width) && splitRect.width > 0 ? Math.round(splitRect.width) : 0;
+    const insetTop = measureDockInsetTop(split);
+    const wasInset = split.getAttribute?.('data-ag-cs-dock-inset') === '1';
+    const prevInsetVal = split.style?.getPropertyValue?.('--ag-cs-dock-inset-top') || '';
+    if (insetTop > 0) {
+      if (!wasInset) split.setAttribute('data-ag-cs-dock-inset', '1');
+      setStylePropIfChanged(split.style, '--ag-cs-dock-inset-top', `${insetTop}px`);
+    } else {
+      if (wasInset) split.removeAttribute('data-ag-cs-dock-inset');
+      if (prevInsetVal) split.style?.removeProperty?.('--ag-cs-dock-inset-top');
+    }
+    setStylePropIfChanged(split.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
+    if (splitW > 0) {
+      setStylePropIfChanged(split.style, '--ag-cs-split-w', `${splitW}px`);
+    }
+    const nextInsetVal = insetTop > 0 ? `${insetTop}px` : '';
+    return {
+      splitW,
+      insetTop,
+      insetChanged: wasInset !== (insetTop > 0) || prevInsetVal !== nextInsetVal,
+    };
   }
 
   function findNonStudioTabButton(strip, preferredTabId) {
@@ -8756,8 +9173,11 @@
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-open');
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-solo');
         pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-aux-max');
+        pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-inset');
         pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-w');
         pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-solo-pr');
+        pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-dock-inset-top');
+        pinnedDock.splitEl.style?.removeProperty?.('--ag-cs-split-w');
       } catch {}
       pinnedDock.splitEl = null;
     }
@@ -8805,6 +9225,13 @@
   }
 
   function teardownPinnedStudioDock() {
+    const shouldNotifyAux = Boolean(
+      !destroyed &&
+        pinnedDock.splitEl &&
+        pinnedDock.splitEl.getAttribute?.('data-ag-cs-dock-open') === '1' &&
+        !pinnedDock.soloMode &&
+        !pinnedDock.auxMaximized
+    );
     stopDockDrag();
     stopDockTracking();
     releaseDockedStudioSlot();
@@ -8825,6 +9252,9 @@
       try {
         pinnedDock.el.remove();
       } catch {}
+    }
+    if (shouldNotifyAux) {
+      notifyHostAuxReposition();
     }
   }
 
@@ -9006,8 +9436,8 @@
 
   function syncPinnedStudioDockPosition(preFound = null) {
     if (destroyed || !pinnedDock.el || !pinnedDock.el.isConnected) return;
-    if (pinnedDock.splitEl?.style) {
-      setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
+    if (pinnedDock.splitEl) {
+      syncDockSplitMetrics(pinnedDock.splitEl);
     }
     if (pinnedDock.collapsed || pinnedDock.auxMaximized || isAuxPaneMaximized(pinnedDock.splitEl)) {
       releaseDockedStudioSlot({ keepHidden: true });
@@ -9041,10 +9471,14 @@
       releaseDockedStudioSlot();
       return;
     }
-    const left = Math.round(bodyRect.left - overlayRect.left);
-    const top = Math.round(bodyRect.top - overlayRect.top);
-    const width = Math.round(bodyRect.width);
-    const height = Math.round(bodyRect.height);
+    const borderLeft = Number(pinnedDock.bodyEl?.clientLeft || 0);
+    const borderTop = Number(pinnedDock.bodyEl?.clientTop || 0);
+    const innerWidth = Number(pinnedDock.bodyEl?.clientWidth || 0);
+    const innerHeight = Number(pinnedDock.bodyEl?.clientHeight || 0);
+    const left = Math.round(bodyRect.left - overlayRect.left + (Number.isFinite(borderLeft) ? borderLeft : 0));
+    const top = Math.round(bodyRect.top - overlayRect.top + (Number.isFinite(borderTop) ? borderTop : 0));
+    const width = Math.round(innerWidth >= 40 ? innerWidth : bodyRect.width);
+    const height = Math.round(innerHeight >= 40 ? innerHeight : bodyRect.height);
     if (found.overlay.style?.setProperty) {
       setStylePropIfChanged(found.overlay.style, '--ag-cs-dock-slot-left', `${left}px`);
       setStylePropIfChanged(found.overlay.style, '--ag-cs-dock-slot-top', `${top}px`);
@@ -9136,7 +9570,9 @@
   }
 
   function syncDockToolbarButton(split) {
-    const studioPinnedInToolbar = isToolbarPluginPinned(RIGHT_PANE_TARGETS.studio.sidecarId);
+    const studioPinnedInToolbar =
+      isToolbarPluginPinned(RIGHT_PANE_TARGETS.studio.sidecarId) &&
+      isToolbarPluginVisibleInHost(RIGHT_PANE_TARGETS.studio.sidecarId);
     if (!split || !pinnedDock.collapsed) {
       if (pinnedDock.toolbarBtn && pinnedDock.toolbarBtn.parentElement) {
         try {
@@ -9195,7 +9631,29 @@
   const toolbarPluginIcons = new Map();
   const toolbarPluginMeta = new Map();
   let toolbarPinGroupEl = null;
-  let hostSidecarPluginsCache = { at: 0, map: new Map() };
+  const HOST_SIDECAR_CACHE_TTL_MS = 1000;
+  let hostSidecarPluginsCache = { at: 0, map: new Map(), discovered: false };
+
+  function invalidateHostSidecarPluginsCache() {
+    hostSidecarPluginsCache.at = 0;
+  }
+
+  function isLikelyHostPluginsContext(val) {
+    if (!val || typeof val !== 'object' || !Array.isArray(val.plugins)) return false;
+    // Never treat an in-flight empty loading state as an authoritative empty plugin list.
+    if (
+      val.plugins.length === 0 &&
+      (val.pluginsLoading === true || val.isLoadingPlugins === true || val.loading === true)
+    ) {
+      return false;
+    }
+    const keys = Object.keys(val);
+    return keys.some((k) =>
+      /^(?:sidecars|reloadPlugins|refreshPlugins|installPlugin|uninstallPlugin|togglePlugin|enablePlugin|disablePlugin|setPluginEnabled|installedPlugins|marketplacePlugins)$/i.test(
+        k
+      )
+    );
+  }
 
   function getToolbarPinCopy(lang) {
     if (lang === 'en') {
@@ -9301,10 +9759,11 @@
 
   function discoverHostSidecarPlugins(force = false) {
     const now = Date.now();
-    if (!force && hostSidecarPluginsCache.at && now - hostSidecarPluginsCache.at < 3000) {
-      return hostSidecarPluginsCache.map;
+    if (!force && hostSidecarPluginsCache.at && now - hostSidecarPluginsCache.at < HOST_SIDECAR_CACHE_TTL_MS) {
+      return hostSidecarPluginsCache;
     }
     const found = new Map();
+    let discovered = false;
     try {
       const rootEl = document.getElementById('root') || document.body?.firstElementChild;
       if (rootEl) {
@@ -9313,15 +9772,16 @@
         if (start) {
           const queue = [start];
           let visited = 0;
+          let sawLikelyEmptyHostContext = false;
           while (queue.length && visited < 6000) {
             const f = queue.shift();
             visited += 1;
             const val = f?.memoizedProps?.value;
-            if (val && typeof val === 'object' && Array.isArray(val.plugins) && val.plugins.length > 0) {
-              let matched = false;
+            if (val && typeof val === 'object' && Array.isArray(val.plugins)) {
+              let matchedSidecars = false;
               for (const p of val.plugins) {
                 if (!p || typeof p !== 'object' || !Array.isArray(p.sidecars)) continue;
-                matched = true;
+                matchedSidecars = true;
                 if (p.disabled || p.forceDisabled) continue;
                 for (const sc of p.sidecars) {
                   const id = normalizeToolbarSidecarId(sc?.sidecarId);
@@ -9346,16 +9806,39 @@
                   toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
                 }
               }
-              if (matched) break;
+              if (matchedSidecars) {
+                discovered = true;
+                break;
+              }
+              if (isLikelyHostPluginsContext(val)) {
+                if (
+                  val.plugins.length === 0 ||
+                  val.plugins.every((p) => p && typeof p === 'object' && (typeof p.name === 'string' || typeof p.id === 'string'))
+                ) {
+                  // Keep traversing in case a deeper provider carries actual sidecars;
+                  // only commit empty discovery after BFS finishes without a sidecars match.
+                  sawLikelyEmptyHostContext = true;
+                }
+              }
             }
             if (f?.child) queue.push(f.child);
             if (f?.sibling) queue.push(f.sibling);
           }
+          if (!discovered && sawLikelyEmptyHostContext) {
+            discovered = true;
+          }
         }
       }
     } catch {}
-    hostSidecarPluginsCache = { at: now, map: found };
-    return found;
+    hostSidecarPluginsCache = { at: now, map: found, discovered };
+    return hostSidecarPluginsCache;
+  }
+
+  function isToolbarPluginVisibleInHost(sidecarId, hostDiscovery = null) {
+    const id = normalizeToolbarSidecarId(sidecarId);
+    if (!id) return false;
+    const info = hostDiscovery || discoverHostSidecarPlugins();
+    return !info.discovered || info.map.has(id);
   }
 
   function extractSidecarIdFromReactChildren(node, depth = 5) {
@@ -9530,7 +10013,7 @@
 
     const bridge = findSidecarLinkBridge();
     if (bridge) {
-      const meta = toolbarPluginMeta.get(id) || discoverHostSidecarPlugins().get(id) || null;
+      const meta = toolbarPluginMeta.get(id) || discoverHostSidecarPlugins().map.get(id) || null;
       const primaryTarget = meta?.targetPath || `${id}/`;
       const fallbackTarget = id;
       let targetToOpen = primaryTarget;
@@ -9732,7 +10215,7 @@
     });
   }
 
-  function syncToolbarPinnedPlugins() {
+  function syncToolbarPinnedPlugins(opts = {}) {
     if (destroyed) return;
     if (!isToolbarPluginPinEnabled()) {
       if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
@@ -9761,7 +10244,17 @@
       return;
     }
 
-    const hostMap = discoverHostSidecarPlugins();
+    const hostDiscovery = discoverHostSidecarPlugins(Boolean(opts?.forceDiscover));
+    const hostMap = hostDiscovery.map;
+    const visiblePinned = hostDiscovery.discovered ? pinned.filter((id) => hostMap.has(id)) : pinned;
+    if (!visiblePinned.length) {
+      if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
+        try {
+          toolbarPinGroupEl.remove();
+        } catch {}
+      }
+      return;
+    }
 
     if (!toolbarPinGroupEl) {
       toolbarPinGroupEl = document.createElement('div');
@@ -9776,7 +10269,7 @@
       if (sid) existingBtns.set(sid, ch);
     }
 
-    const wantedSet = new Set(pinned);
+    const wantedSet = new Set(visiblePinned);
     for (const [sid, btn] of existingBtns.entries()) {
       if (!wantedSet.has(sid)) {
         btn.remove();
@@ -9785,7 +10278,7 @@
     }
 
     let cursor = toolbarPinGroupEl.firstElementChild;
-    for (const sidecarId of pinned) {
+    for (const sidecarId of visiblePinned) {
       let btn = existingBtns.get(sidecarId);
       if (!btn) {
         btn = document.createElement('button');
@@ -9855,10 +10348,7 @@
 
   function applyPinnedDockStateToDom(opts = {}) {
     if (!pinnedDock.el || !pinnedDock.splitEl) return;
-    const splitRect = typeof pinnedDock.splitEl.getBoundingClientRect === 'function'
-      ? pinnedDock.splitEl.getBoundingClientRect()
-      : null;
-    const splitW = splitRect?.width || 0;
+    const { splitW, insetChanged } = syncDockSplitMetrics(pinnedDock.splitEl);
     const useToolbarCollapsed = syncDockToolbarButton(pinnedDock.splitEl);
     pinnedDock.toolbarCollapsed = Boolean(pinnedDock.collapsed && useToolbarCollapsed);
     const activeWidth = pinnedDock.collapsed
@@ -9893,7 +10383,6 @@
     } else if (wasSolo) {
       pinnedDock.splitEl.removeAttribute('data-ag-cs-dock-solo');
     }
-    setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-solo-pr', `${measureSoloHeadRightPadding()}px`);
     const widthChanged = setStylePropIfChanged(pinnedDock.splitEl.style, '--ag-cs-dock-w', nextDockW) || prevDockW !== nextDockW;
     const stateChanged =
       Boolean(opts.forceTrack) ||
@@ -9901,6 +10390,7 @@
       wasSolo !== Boolean(pinnedDock.soloMode) ||
       wasAuxMax !== Boolean(pinnedDock.auxMaximized) ||
       wasCollapsed !== Boolean(pinnedDock.collapsed) ||
+      insetChanged ||
       widthChanged;
 
     const lang = getLang();
@@ -10240,14 +10730,20 @@
         if (isDirectSplitLayoutTransition(ev)) trackDockTransition(650);
       };
       pinnedDock.splitTransitionEnd = (ev) => {
-        if (isDirectSplitLayoutTransition(ev)) scheduleDockPositionSync();
+        if (isDirectSplitLayoutTransition(ev)) {
+          scheduleDockPositionSync();
+          if (!pinnedDock.soloMode && !pinnedDock.auxMaximized) notifyHostAuxReposition();
+        }
       };
       split.addEventListener?.('transitionstart', pinnedDock.splitTransitionStart, true);
       split.addEventListener?.('transitionend', pinnedDock.splitTransitionEnd, true);
 
       if (typeof ResizeObserver === 'function') {
         try {
-          const ro = new ResizeObserver(() => scheduleDockPositionSync());
+          const ro = new ResizeObserver(() => {
+            if (pinnedDock.splitEl) syncDockSplitMetrics(pinnedDock.splitEl);
+            scheduleDockPositionSync();
+          });
           ro.observe(split);
           if (split.firstElementChild) ro.observe(split.firstElementChild);
           ro.observe(pinnedDock.bodyEl);
@@ -12478,7 +12974,7 @@
         if (inFlightThoughtRequests.get(cacheKey) === reqPromise) {
           inFlightThoughtRequests.delete(cacheKey);
         }
-      });
+      }).catch(() => {});
     }
 
     try {
@@ -12626,7 +13122,7 @@
         } else if (isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true) {
           scheduleThoughtStabilityTimer(320);
         }
-      });
+      }).catch(() => {});
       return;
     }
   }
@@ -12834,6 +13330,393 @@
       visibleBoxCount,
       cacheSize: thoughtTranslateCache.size,
     };
+  }
+
+  // ── Quota Exhausted Banner Auto-Retry ──────────────────────────────────
+  const QUOTA_RETRY_WRAP_CLS = quotaRetryCore?.WRAP_CLASS || 'ag-cs-quota-retry-wrap';
+  const quotaRetryEntries = new Map(); // retryBtn -> entry
+  let quotaRetryTickTimer = null;
+  let quotaRetryInternalClick = false;
+
+  function resolveQuotaRetryCascadeId(view) {
+    if (view) {
+      const attrId = normalizeCascadeId(view.getAttribute?.('data-cascade-id'));
+      if (attrId) return attrId;
+      const box = view.querySelector?.('[data-testid="agent-input-box"]');
+      if (box) {
+        const boxCid = resolveCascadeId(box, { viewScopedOnly: true });
+        if (boxCid) return boxCid;
+      }
+    }
+    return resolveActiveConversationIdForHost('', findHostReduxStore());
+  }
+
+  function isQuotaRetryNodeHidden(el) {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (typeof cur.getAttribute === 'function') {
+        if (cur.getAttribute('hidden') !== null || cur.getAttribute('aria-hidden') === 'true') {
+          return true;
+        }
+      }
+      if (cur.style && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) {
+        return true;
+      }
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(cur);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return true;
+        } catch {}
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function isQuotaRetryConversationActive(entry) {
+    if (!entry || !entry.retryBtn?.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+      return false;
+    }
+    if (isQuotaRetryNodeHidden(entry.view) || isQuotaRetryNodeHidden(entry.banner)) {
+      return false;
+    }
+    const activeCid = resolveActiveConversationIdForHost('', findHostReduxStore());
+    const viewCid = resolveQuotaRetryCascadeId(entry.view);
+    const curPath = typeof location !== 'undefined' ? String(location.pathname || '') : '';
+    if (entry.cascadeId) {
+      if (viewCid && !sameCascadeId(viewCid, entry.cascadeId)) return false;
+      if (activeCid && !sameCascadeId(activeCid, entry.cascadeId)) return false;
+      return true;
+    }
+    if (entry.pathname && curPath && curPath !== entry.pathname) return false;
+    if (activeCid) return false;
+    return true;
+  }
+
+  function updateQuotaRetryEntryLabel(entry, nowMs = Date.now()) {
+    if (!entry || !quotaRetryCore) return;
+    const lang = getLang();
+    const strings = quotaRetryCore.getQuotaRetryStrings(lang, uiText(lang));
+    if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
+      entry.wrap.setAttribute('title', strings.tooltip);
+      entry.wrap.setAttribute('data-ag-cs-quota-retry', entry.armed ? 'armed' : 'idle');
+    }
+    if (entry.input) {
+      entry.input.checked = Boolean(entry.armed);
+    }
+    if (entry.textEl) {
+      entry.textEl.textContent = entry.armed ? strings.armed(Math.max(0, entry.targetAt - nowMs)) : strings.idle;
+    }
+  }
+
+  function stopQuotaRetryTickerIfIdle() {
+    if (quotaRetryTickTimer === null) return;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed) return;
+    }
+    clearInterval(quotaRetryTickTimer);
+    quotaRetryTickTimer = null;
+  }
+
+  function ensureQuotaRetryTicker() {
+    if (quotaRetryTickTimer !== null || destroyed || !quotaRetryCore) return;
+    let hasArmed = false;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed) {
+        hasArmed = true;
+        break;
+      }
+    }
+    if (!hasArmed) return;
+    quotaRetryTickTimer = setInterval(tickQuotaRetryEntries, quotaRetryCore.TICK_INTERVAL_MS);
+  }
+
+  function disarmQuotaRetryEntry(entry) {
+    if (!entry) return;
+    entry.armed = false;
+    entry.targetAt = 0;
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function removeQuotaRetryEntry(retryBtn) {
+    const entry = quotaRetryEntries.get(retryBtn);
+    if (!entry) return;
+    entry.armed = false;
+    entry.targetAt = 0;
+    quotaRetryEntries.delete(retryBtn);
+    try {
+      if (entry.input && entry.onChange && typeof entry.input.removeEventListener === 'function') {
+        entry.input.removeEventListener('change', entry.onChange);
+      }
+      if (entry.wrap && entry.onWrapClick && typeof entry.wrap.removeEventListener === 'function') {
+        entry.wrap.removeEventListener('click', entry.onWrapClick);
+      }
+      if (entry.wrap && typeof entry.wrap.remove === 'function') {
+        entry.wrap.remove();
+      }
+    } catch {}
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function fireQuotaRetryEntry(entry, nowMs) {
+    if (!entry || !entry.armed || entry.fired || destroyed) return false;
+    const btn = entry.retryBtn;
+    const disabled =
+      Boolean(btn.disabled) ||
+      (typeof btn.getAttribute === 'function' &&
+        (btn.getAttribute('disabled') !== null || btn.getAttribute('aria-disabled') === 'true'));
+    if (!isQuotaRetryConversationActive(entry) || !entry.wrap?.isConnected || disabled) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    // Revalidate the live banner text right before clicking so a reused non-quota error
+    // banner can never be clicked at the expiry boundary.
+    const liveHit = quotaRetryCore.findQuotaBannerForRetryButton(btn, entry.view, { allowZeroDuration: true });
+    if (!liveHit) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    entry.banner = liveHit.banner;
+    entry.fired = true;
+    entry.armed = false;
+    entry.targetAt = 0;
+    updateQuotaRetryEntryLabel(entry, nowMs);
+    stopQuotaRetryTickerIfIdle();
+    quotaRetryInternalClick = true;
+    try {
+      if (typeof btn.click === 'function') {
+        btn.click();
+      }
+    } finally {
+      quotaRetryInternalClick = false;
+    }
+    return true;
+  }
+
+  function tickQuotaRetryEntries() {
+    if (destroyed) {
+      teardownQuotaAutoRetry();
+      return;
+    }
+    const now = Date.now();
+    for (const [btn, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (!btn.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+        removeQuotaRetryEntry(btn);
+        continue;
+      }
+      if (!entry.armed) continue;
+      if (!isQuotaRetryConversationActive(entry)) {
+        disarmQuotaRetryEntry(entry);
+        continue;
+      }
+      if (now >= entry.targetAt) {
+        fireQuotaRetryEntry(entry, now);
+        continue;
+      }
+      updateQuotaRetryEntryLabel(entry, now);
+    }
+    stopQuotaRetryTickerIfIdle();
+  }
+
+  function checkQuotaRetryConversationSwitches() {
+    if (!quotaRetryEntries.size) return;
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.armed && !isQuotaRetryConversationActive(entry)) {
+        disarmQuotaRetryEntry(entry);
+      }
+    }
+  }
+
+  function cancelQuotaRetryForComposer(sourceEl) {
+    if (!quotaRetryEntries.size) return;
+    const sourceView = sourceEl?.closest ? sourceEl.closest('[data-testid="conversation-view"]') : null;
+    const sourceCid = sourceView
+      ? resolveQuotaRetryCascadeId(sourceView)
+      : resolveActiveConversationIdForHost('', findHostReduxStore());
+    for (const entry of quotaRetryEntries.values()) {
+      if (!entry.armed) continue;
+      if (
+        !sourceView ||
+        entry.view === sourceView ||
+        (sourceCid && entry.cascadeId && sameCascadeId(sourceCid, entry.cascadeId))
+      ) {
+        disarmQuotaRetryEntry(entry);
+      }
+    }
+  }
+
+  function attachQuotaRetryWrapNextToButton(retryBtn, wrap) {
+    const parent = retryBtn?.parentElement;
+    if (!parent || !wrap) return false;
+    if (retryBtn.nextSibling && typeof parent.insertBefore === 'function') {
+      parent.insertBefore(wrap, retryBtn.nextSibling);
+    } else if (typeof parent.appendChild === 'function') {
+      parent.appendChild(wrap);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  function mountQuotaRetryWidget(view, banner, retryBtn, durationMs) {
+    if (!quotaRetryCore || !retryBtn?.parentElement) return null;
+    const wrap = document.createElement('label');
+    wrap.className = QUOTA_RETRY_WRAP_CLS;
+    wrap.setAttribute('data-ag-no-i18n', '1');
+    wrap.setAttribute('data-ag-cs-quota-retry', 'idle');
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.className = 'ag-cs-quota-retry-input';
+
+    const box = document.createElement('span');
+    box.className = 'ag-cs-quota-retry-box';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML =
+      '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2.2 6.2 4.8 8.8 9.8 3.4"></polyline></svg>';
+
+    const textEl = document.createElement('span');
+    textEl.className = 'ag-cs-quota-retry-text';
+
+    wrap.appendChild(input);
+    wrap.appendChild(box);
+    wrap.appendChild(textEl);
+
+    const entry = {
+      retryBtn,
+      banner,
+      view,
+      wrap,
+      input,
+      textEl,
+      cascadeId: resolveQuotaRetryCascadeId(view),
+      pathname: typeof location !== 'undefined' ? String(location.pathname || '') : '',
+      lastParsedMs: durationMs,
+      armed: false,
+      targetAt: 0,
+      fired: false,
+      onChange: null,
+      onWrapClick: null,
+    };
+
+    entry.onWrapClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    };
+    entry.onChange = () => {
+      if (destroyed) return;
+      if (input.checked) {
+        const freshText = quotaRetryCore.extractBannerTextWithoutOwnNodes(entry.banner);
+        const freshMs = quotaRetryCore.parseResetDurationMs(freshText);
+        const effectiveMs = freshMs !== null ? freshMs : entry.lastParsedMs;
+        if (!effectiveMs || effectiveMs <= 0) {
+          disarmQuotaRetryEntry(entry);
+          return;
+        }
+        entry.lastParsedMs = effectiveMs;
+        entry.cascadeId = resolveQuotaRetryCascadeId(entry.view);
+        entry.pathname = typeof location !== 'undefined' ? String(location.pathname || '') : '';
+        const now = Date.now();
+        entry.targetAt = quotaRetryCore.computeTargetAt(now, effectiveMs, quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS);
+        entry.armed = true;
+        entry.fired = false;
+        updateQuotaRetryEntryLabel(entry, now);
+        ensureQuotaRetryTicker();
+      } else {
+        disarmQuotaRetryEntry(entry);
+      }
+    };
+
+    if (typeof wrap.addEventListener === 'function') {
+      wrap.addEventListener('click', entry.onWrapClick);
+    }
+    if (typeof input.addEventListener === 'function') {
+      input.addEventListener('change', entry.onChange);
+    }
+
+    if (!attachQuotaRetryWrapNextToButton(retryBtn, wrap)) {
+      return null;
+    }
+    quotaRetryEntries.set(retryBtn, entry);
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    return entry;
+  }
+
+  function syncQuotaAutoRetry() {
+    if (destroyed || !quotaRetryCore) return;
+    checkQuotaRetryConversationSwitches();
+    const seenButtons = new Set();
+    const views =
+      typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('[data-testid="conversation-view"]')
+        : [];
+    for (let i = 0; i < views.length; i += 1) {
+      const view = views[i];
+      if (!view || isOwnPluginNode(view)) continue;
+      const buttons = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('button') : [];
+      for (let j = 0; j < buttons.length; j += 1) {
+        const btn = buttons[j];
+        if (!btn || !quotaRetryCore.isRetryButton(btn)) continue;
+        if (isOwnPluginNode(btn)) continue;
+        if (btn.closest && btn.closest('[data-testid="agent-input-box"], .surface-composer-card, pre, code')) {
+          continue;
+        }
+        const existing = quotaRetryEntries.get(btn);
+        const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, {
+          allowZeroDuration: Boolean(existing?.armed),
+        });
+        if (!hit) continue;
+        seenButtons.add(btn);
+        if (existing) {
+          existing.view = view;
+          existing.banner = hit.banner;
+          if (!existing.wrap.isConnected && btn.parentElement) {
+            attachQuotaRetryWrapNextToButton(btn, existing.wrap);
+          }
+          if (hit.durationMs !== null && hit.durationMs !== existing.lastParsedMs) {
+            existing.lastParsedMs = hit.durationMs;
+            if (existing.armed) {
+              existing.targetAt = quotaRetryCore.reconcileTargetAt(
+                existing.targetAt,
+                Date.now(),
+                hit.durationMs,
+                quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS
+              );
+            }
+          }
+          if (existing.armed && !isQuotaRetryConversationActive(existing)) {
+            disarmQuotaRetryEntry(existing);
+          } else {
+            updateQuotaRetryEntryLabel(existing, Date.now());
+          }
+        } else if (hit.durationMs !== null) {
+          mountQuotaRetryWidget(view, hit.banner, btn, hit.durationMs);
+        }
+      }
+    }
+    for (const btn of Array.from(quotaRetryEntries.keys())) {
+      if (!seenButtons.has(btn)) {
+        removeQuotaRetryEntry(btn);
+      }
+    }
+  }
+
+  function teardownQuotaAutoRetry() {
+    if (quotaRetryTickTimer !== null) {
+      clearInterval(quotaRetryTickTimer);
+      quotaRetryTickTimer = null;
+    }
+    for (const btn of Array.from(quotaRetryEntries.keys())) {
+      removeQuotaRetryEntry(btn);
+    }
+    quotaRetryEntries.clear();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.' + QUOTA_RETRY_WRAP_CLS).forEach((el) => {
+        try {
+          el.remove();
+        } catch {}
+      });
+    }
   }
 
   function ensureSettingsSection() {
@@ -13167,7 +14050,7 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
@@ -13251,6 +14134,34 @@
     }
   }
 
+  // Virtualized sidebar rows that show a project glyph get a JS-maintained flag so the stylesheet
+  // never needs a `:has([data-project-glyph])` re-evaluated on every recycled row.
+  const taggedGlyphRows = new Set();
+  function syncSidebarGlyphRows() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+    const seen = new Set();
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      const has = typeof row.querySelector === 'function' && Boolean(row.querySelector('[data-project-glyph]'));
+      if (has) {
+        seen.add(row);
+        if (row.getAttribute?.('data-ag-cs-has-glyph') !== '1') row.setAttribute('data-ag-cs-has-glyph', '1');
+        taggedGlyphRows.add(row);
+      } else if (row.hasAttribute?.('data-ag-cs-has-glyph')) {
+        row.removeAttribute('data-ag-cs-has-glyph');
+      }
+    }
+    for (const row of Array.from(taggedGlyphRows)) {
+      if (!row.isConnected || !seen.has(row)) {
+        try {
+          row.removeAttribute('data-ag-cs-has-glyph');
+        } catch {}
+        taggedGlyphRows.delete(row);
+      }
+    }
+  }
+
   function syncHomeSheetAttr() {
     const nextSheets = new Set();
     const nextCrabTips = new Set();
@@ -13319,6 +14230,7 @@
     syncGeminiLoaderHosts();
     syncGlassSearchHosts();
     syncHomeSheetAttr();
+    syncSidebarGlyphRows();
     const inHero = Boolean(document.querySelector('.agy-home [data-testid="home-greeting"]'));
     syncGreeting(inHero);
     if (inHero && cfg.homeLayout === 'studio') {
@@ -13333,6 +14245,7 @@
     syncPluginsSubmenuPinButtons();
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
+    syncQuotaAutoRetry();
     ensureSettingsSection();
   }
 
@@ -13375,6 +14288,7 @@
   }
 
   function onStoreChanged() {
+    checkQuotaRetryConversationSwitches();
     if (sideQuestionRestoreActive) {
       const liveCid = resolveActiveConversationIdForHost('', findHostReduxStore());
       if (
@@ -13525,8 +14439,9 @@
 
   const submitSyncTimers = new Set();
 
-  function markUserSubmitted() {
+  function markUserSubmitted(sourceEl = null) {
     lastUserSubmitAt = Date.now();
+    cancelQuotaRetryForComposer(sourceEl);
     scheduleSync();
     for (const delay of [350, 1100]) {
       const id = setTimeout(() => {
@@ -13562,12 +14477,21 @@
       closeEffortPopover();
     }
     const submitBtn = ev?.target?.closest ? ev.target.closest('button') : null;
+    if (submitBtn && !quotaRetryInternalClick && quotaRetryEntries.has(submitBtn)) {
+      disarmQuotaRetryEntry(quotaRetryEntries.get(submitBtn));
+    }
     if (submitBtn && submitBtn.closest && submitBtn.closest('[data-testid="agent-input-box"]')) {
       const tid = String(submitBtn.getAttribute('data-testid') || '');
       const bType = String(submitBtn.getAttribute('type') || '');
       const aria = String(submitBtn.getAttribute('aria-label') || '');
-      if (bType === 'submit' || /send|submit/i.test(tid) || /send|submit|发送|傳送|送信/i.test(aria)) {
-        markUserSubmitted();
+      const btnText = String(submitBtn.textContent || '').trim();
+      if (
+        bType === 'submit' ||
+        /send|submit/i.test(tid) ||
+        /send|submit|发送|傳送|送信/i.test(aria) ||
+        /^(?:send|submit|发送|傳送|送信)$/i.test(btnText)
+      ) {
+        markUserSubmitted(submitBtn);
       }
     }
     if (
@@ -13630,7 +14554,7 @@
       ev.target?.closest &&
       ev.target.closest('[data-testid="agent-input-box"]')
     ) {
-      markUserSubmitted();
+      markUserSubmitted(ev.target);
     }
   }
 
@@ -13782,6 +14706,11 @@
       }
     }
     syncPinnedStudioDock();
+    if (titleBarResizeTimer) clearTimeout(titleBarResizeTimer);
+    titleBarResizeTimer = setTimeout(() => {
+      titleBarResizeTimer = null;
+      if (!destroyed) syncWindowsTitleBarOverlay(true);
+    }, 180);
   }
 
   function isDockStateAttrMutation(m) {
@@ -13937,15 +14866,67 @@
     }
   }
 
+  function isPluginUiMutation(m) {
+    if (!m || m.type === 'characterData') return false;
+    const sel = '[role="menu"], [role="dialog"], [role="switch"], [data-testid*="plugin"]';
+    const checkNode = (n) => {
+      if (!n || n.nodeType !== 1) return false;
+      try {
+        if (typeof n.matches === 'function' && n.matches(sel)) return true;
+        if (typeof n.closest === 'function' && n.closest(sel)) return true;
+      } catch {}
+      return false;
+    };
+    if (checkNode(m.target)) return true;
+    if (m.type === 'childList') {
+      const lists = [m.addedNodes, m.removedNodes];
+      for (const list of lists) {
+        if (!list) continue;
+        const cap = Math.min(list.length || 0, 8);
+        for (let i = 0; i < cap; i += 1) {
+          if (checkNode(list[i])) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   let charDataThrottleTimer = null;
+  const CARET_DECORATOR_SEL = '[data-lexical-decorator], [contenteditable="false"]';
+  function nodeListHasCaretDecorator(list) {
+    if (!list || list.length === 0) return false;
+    for (let i = 0; i < list.length; i += 1) {
+      const n = list[i];
+      if (!n || n.nodeType !== 1) continue;
+      if (n.hasAttribute?.('data-lexical-decorator') || n.getAttribute?.('contenteditable') === 'false') return true;
+      if (typeof n.querySelector === 'function' && n.querySelector(CARET_DECORATOR_SEL)) return true;
+    }
+    return false;
+  }
+  // Inline decorator chips (`/` pills, Quote chips) mounting/unmounting inside the composer move the
+  // caret without a selectionchange: re-measure so the glide caret does not keep a stale position.
+  function noteCaretDecoratorMutation(m) {
+    if (cfg.smoothCaret === false || m.type !== 'childList') return;
+    if (!(m.addedNodes && m.addedNodes.length) && !(m.removedNodes && m.removedNodes.length)) return;
+    const host = m.target && m.target.nodeType === 1 ? m.target : m.target?.parentElement;
+    if (!host || isOwnPluginNode(host)) return;
+    if (typeof host.closest !== 'function' || !host.closest('[data-testid="agent-input-box"]')) return;
+    if (!nodeListHasCaretDecorator(m.addedNodes) && !nodeListHasCaretDecorator(m.removedNodes)) return;
+    queueSmoothCaret(false, false);
+  }
   const observer = new MutationObserver((mutations) => {
     if (mutations.length === 0) return;
     let hasRelevant = false;
     let hasNonCharData = false;
     let hasDockAttrOnly = false;
+    let shouldInvalidatePluginCache = false;
     for (let i = 0; i < mutations.length; i += 1) {
       const m = mutations[i];
       if (isIgnorableMutation(m)) continue;
+      noteCaretDecoratorMutation(m);
+      if (!shouldInvalidatePluginCache && isPluginUiMutation(m)) {
+        shouldInvalidatePluginCache = true;
+      }
       if (isDockStateAttrMutation(m)) {
         hasDockAttrOnly = true;
         if (sideQuestionRestoreActive && m.target) {
@@ -13968,8 +14949,11 @@
       hasRelevant = true;
       if (m.type !== 'characterData') {
         hasNonCharData = true;
-        break;
+        if (shouldInvalidatePluginCache || i >= 64) break;
       }
+    }
+    if (shouldInvalidatePluginCache) {
+      invalidateHostSidecarPluginsCache();
     }
     if (hasRelevant && hasNonCharData) {
       cancelScheduledDockSync();
@@ -14027,6 +15011,10 @@
       clearInterval(pollTimer);
       pollTimer = null;
     }
+    if (titleBarResizeTimer) {
+      clearTimeout(titleBarResizeTimer);
+      titleBarResizeTimer = null;
+    }
     if (charDataThrottleTimer) {
       clearTimeout(charDataThrottleTimer);
       charDataThrottleTimer = null;
@@ -14044,6 +15032,7 @@
       }
     }
     cancelSideQuestionRestore();
+    teardownQuotaAutoRetry();
     clearQuotaFeedback();
     quotaRequestGen += 1;
     cachedQuotaData = null;
@@ -14083,6 +15072,8 @@
     if (typeof window.removeEventListener === 'function') {
       try {
         window.removeEventListener('resize', onWindowResize);
+        window.removeEventListener('focus', onWindowFocusTitleBar);
+        window.removeEventListener('blur', clearCrabPress);
       } catch {}
     }
     if (typeof document.removeEventListener === 'function') {
@@ -14166,6 +15157,8 @@
     }
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onWindowResize);
+      window.addEventListener('focus', onWindowFocusTitleBar);
+      window.addEventListener('blur', clearCrabPress);
     }
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', syncCrabVisibility);
@@ -14179,6 +15172,11 @@
       }
       if (document.querySelector('[data-testid="conversation-view"], [data-testid="agent-input-box"]')) {
         scheduleSync();
+      } else if (
+        (toolbarPinGroupEl && toolbarPinGroupEl.isConnected) ||
+        (getPinnedToolbarPlugins().length > 0 && findActiveTitlebarToolbar())
+      ) {
+        syncToolbarPinnedPlugins();
       }
     }, Math.max(1000, Number(cfg.pollIntervalMs) || 2500));
 
@@ -14592,6 +15590,9 @@
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
         teardownToolbarPinnedPlugins();
       }
+      if (typeof invalidateHostSidecarPluginsCache === 'function') {
+        invalidateHostSidecarPluginsCache();
+      }
       refreshOpenEffortPopover();
       refreshOpenPeriodicSelector();
       runSync();
@@ -14706,6 +15707,7 @@
         uninstallPdfMeasureTextGuard,
         teardownThoughtTranslate,
         teardownThoughtAutoExpand,
+        teardownQuotaAutoRetry,
         () => {
           for (const unsub of Array.from(lexCompactUnsubs)) {
             try {
@@ -14755,6 +15757,10 @@
       document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
         el.removeAttribute('data-ag-cs-crab-tucked');
       });
+      document.querySelectorAll('[data-ag-cs-has-glyph]').forEach((el) => {
+        el.removeAttribute('data-ag-cs-has-glyph');
+      });
+      taggedGlyphRows.clear();
       taggedGeminiLoaderHosts.clear();
       taggedGlassSearchHosts.clear();
       taggedHomeSheets.clear();
@@ -14782,7 +15788,7 @@
       document.getElementById(PERIODIC_DYNAMIC_STYLE_ID)?.remove();
       document
         .querySelectorAll(
-          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
             SETTINGS_SEC_ID
         )
         .forEach((el) => el.remove());
@@ -14810,6 +15816,8 @@
           html.removeAttribute(attr);
         }
       }
+      lastTitleBarOverlayKey = '';
+      syncWindowsTitleBarOverlay(true);
     },
   };
 

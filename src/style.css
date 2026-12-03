@@ -20,6 +20,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --background: #13161d !important;
   --content: #13161d !important;
   --shell: #13161d !important;
+  --shell-canvas: #13161d !important;
   --body-background: #13161d !important;
   --foreground: #f4f9ff !important;
 
@@ -141,6 +142,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --background: #fbfcff !important;
   --content: #fbfcff !important;
   --shell: #fbfcff !important;
+  --shell-canvas: #f7f9ff !important;
   --body-background: #fbfcff !important;
   --foreground: #131416 !important;
 
@@ -259,6 +261,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --background: #191919 !important;
   --content: #191919 !important;
   --shell: #191919 !important;
+  --shell-canvas: #1f1f1f !important;
   --body-background: #191919 !important;
   --foreground: #fdfdfd !important;
 
@@ -380,6 +383,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --background: #ffffff !important;
   --content: #ffffff !important;
   --shell: #ffffff !important;
+  --shell-canvas: #fafafa !important;
   --body-background: #ffffff !important;
   --foreground: #161616 !important;
 
@@ -708,9 +712,29 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.dark .token.macro {
 }
 
 /* ── 2. Shell, Sidebar Hairline & Scrollbars ────────────────────────────── */
-html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell,
-html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet[data-ag-cs-home-sheet="1"] {
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell:not([data-has-browser-hole="true"]),
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet[data-ag-cs-home-sheet="1"]:not([data-has-browser-hole="true"]) {
   background-color: var(--ag-cs-canvas) !important;
+  background-image: none !important;
+}
+
+/* Preserve Antigravity v2.37.0+ Electron WebContentsView browser-hole compositing */
+html[data-ag-cs-style] > body[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.theme-light[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.light-theme[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.light[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.theme-dark[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.dark-theme[data-has-browser-hole="true"],
+html[data-ag-cs-style][data-ag-cs-palette] > body.dark[data-has-browser-hole="true"] {
+  --body-background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html[data-ag-cs-style] .browser-hole-ancestor[data-has-browser-hole="true"],
+html[data-ag-cs-style] [data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole="0"]) {
+  background-color: transparent !important;
   background-image: none !important;
 }
 
@@ -721,22 +745,30 @@ html[data-ag-cs-style] [data-testid="sidebar-split"] > div:nth-child(2) {
 
 /* Scope standard scrollbar styling to scroll containers (never universal `*`, which forces
    Blink RecalcStyle across thousands of PDF.js text-layer spans and inline nodes). */
-html[data-ag-cs-style] :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto, .ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element),
+html[data-ag-cs-style]:not(.overlay-scrollbars) :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
+  /* Host containers are skipped under `html.overlay-scrollbars`: the standard `scrollbar-width`
+     property would re-enable a native Windows scrollbar (with arrow steppers) beneath the host's
+     own overlay scrollbar. */
   scrollbar-width: thin;
   scrollbar-color: var(--ag-cs-scroll) transparent;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-track {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-track,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-track {
   background: transparent;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-thumb {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb {
   background: var(--ag-cs-scroll);
   border-radius: 9999px;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-thumb:hover {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb:hover,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb:hover {
   background: var(--ag-cs-scroll-hover);
 }
 /* Respect host hidden-scrollbar contracts (notably PDF.js .pdf-viewport ResizeObserver fit-to-width) */
@@ -1317,6 +1349,24 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card {
   gap: var(--ag-cs-composer-gap) !important;
   border-radius: 0 !important;
   overflow: visible !important;
+}
+
+/* Maximized side panel: Antigravity renders a single-line collapsed floating composer pill whose
+   own `.surface-composer-card` carries the pill chrome. Keep that native pill look instead of the
+   transparent two-tier wrapper above (no `:has()`). Inner box reset lives after Section 13 glass
+   rules so dark-host / `:focus-within` glass halos never override it. */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card,
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+  background: var(--ag-cs-composer-bg) !important;
+  border: 1px solid var(--ag-cs-border-2) !important;
+  border-radius: 21px !important;
+  padding: 0 6px 0 14px !important;
+  gap: 6px !important;
+  overflow: hidden !important;
 }
 
 /* Align v2.37.0 drag-over highlight (sidebar conversation mention & media drop) with Tier-1 rounded input box */
@@ -2032,7 +2082,6 @@ html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="automations-button
   border: none !important;
   background: transparent !important;
   border-radius: 6px !important;
-  font-size: 13px !important;
   font-weight: 500 !important;
 }
 html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="new-conversation-button"]:hover,
@@ -2062,9 +2111,9 @@ html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] button[data-testid="proj
 }
 /* Adaptive height & padding for two-line conversation rows with project/workspace badge */
 html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-subtext]:not([data-subtext=""]),
-html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"]:has([data-project-glyph]),
+html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-has-glyph="1"],
 html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"][data-subtext]:not([data-subtext=""]),
-html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"]:has([data-project-glyph]) {
+html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-has-glyph="1"] {
   min-height: 46px !important;
   height: auto !important;
   padding-top: 5px !important;
@@ -2144,7 +2193,20 @@ html[data-ag-cs-style] [data-testid="planner-response-text"] table {
   border-spacing: 0 !important;
   border: 1px solid var(--ag-cs-border-1) !important;
   border-radius: 10px !important;
-  overflow: hidden;
+}
+/* Round the outer corner cells instead of `overflow: hidden` on the table, so wide Markdown
+   tables keep scrolling horizontally inside the host's wrapper without clipping columns. */
+html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :first-child {
+  border-top-left-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :last-child {
+  border-top-right-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: 9px;
 }
 
 html[data-ag-cs-style] [data-testid="planner-response-text"] a {
@@ -4499,6 +4561,22 @@ html[data-ag-cs-style][data-ag-cs-glass="on"][data-ag-cs-composer="on"][data-ag-
     0 10px 28px color-mix(in srgb, var(--ag-cs-accent, #4d6bfe) 20%, rgba(0, 0, 0, 0.46)),
     inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
+/* Keep maximized side-panel collapsed floating pill inner box flat even under glass + focus-within */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:focus-within:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:focus-within:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc) {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 html[data-ag-cs-style][data-ag-cs-glass="on"] [data-testid="user-message-bubble"],
 html[data-ag-cs-style][data-ag-cs-glass="on"] .agy-user-bubble {
   box-shadow:
@@ -5024,12 +5102,13 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > .rippl
 /* Aux-pane maximize / overlaid state is synced onto data-ag-cs-dock-aux-max="1" by JS
    (syncPinnedStudioDock / applyPinnedDockStateToDom) so [data-testid="aux-pane-split"]
    never uses :has() across the fileView/PDF subtree. */
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child {
-  max-width: calc(100% - 340px - var(--ag-cs-dock-w, 310px)) !important;
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child:not(.ag-cs-pinned-dock) {
+  max-width: calc(var(--ag-cs-split-w, var(--split-root-size, 100%)) - 300px - var(--ag-cs-dock-w, 310px) - 1px) !important;
+  max-width: min(calc(100% - 300px - var(--ag-cs-dock-w, 310px) - 1px), calc(var(--ag-cs-split-w, var(--split-root-size, 100%)) - 300px - var(--ag-cs-dock-w, 310px) - 1px)) !important;
 }
 
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child > [data-split-sized] {
-  max-width: calc(var(--split-root-size) - 340px - var(--ag-cs-dock-w, 310px)) !important;
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child:not(.ag-cs-pinned-dock) > [data-split-sized] {
+  max-width: calc(var(--ag-cs-split-w, var(--split-root-size, 100vw)) - 300px - var(--ag-cs-dock-w, 310px) - 1px) !important;
 }
 
 [data-testid="aux-pane-split"][data-ag-cs-dock-aux-max="1"] > .ag-cs-pinned-dock,
@@ -5067,6 +5146,47 @@ html[data-ag-cs-style] .agy-sheet [data-testid="aux-pane-split"][data-split-root
 
 [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"] .ag-cs-pinned-dock.is-collapsed {
   padding-top: 48px;
+}
+
+/* Inset-shell (Antigravity v2.37.0+) safe-area below floating top-right titlebar cluster */
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] > .ag-cs-pinned-dock {
+  padding: var(--ag-cs-dock-inset-top, 46px) 6px 6px 4px;
+  border-left: 0;
+  background: var(--shell-canvas, var(--sidebar, var(--background, #faf9f5)));
+}
+
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] > .ag-cs-pinned-dock.is-collapsed {
+  padding: calc(var(--ag-cs-dock-inset-top, 46px) + 6px) 0 6px 0;
+  border-left: 1px solid var(--border, rgba(128, 128, 128, 0.16));
+}
+
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-head {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 8px 0 11px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.16));
+  border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.14));
+  border-radius: 10px 10px 0 0;
+  background: var(--sidebar, var(--background, #faf9f5));
+}
+
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-body {
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.16));
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  overflow: hidden;
+  background: var(--sidebar, var(--background, #faf9f5));
+}
+
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-resizer {
+  top: var(--ag-cs-dock-inset-top, 46px);
+  bottom: 6px;
+  height: auto;
+  left: -2px;
+}
+
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] ~ * [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"] {
+  border-radius: 0 0 9px 9px !important;
 }
 
 .ag-cs-pinned-dock.is-collapsed.is-toolbar-collapsed {
@@ -5671,4 +5791,103 @@ html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
   border-radius: 4px;
   background: color-mix(in srgb, var(--foreground, currentColor) 6%, transparent);
   color: var(--code-foreground, inherit);
+}
+
+/* ── Quota Exhausted Banner Auto-Retry Checkbox ──────────────────────────── */
+.ag-cs-quota-retry-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1.3;
+  color: var(--muted-foreground, #7a7770);
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ag-cs-quota-retry-wrap:hover {
+  background: var(--ag-cs-hover-wash, rgba(128, 128, 128, 0.08));
+  color: var(--foreground, #141413);
+}
+
+.ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"] {
+  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 78%, var(--foreground, #141413));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 9%, transparent);
+}
+
+.ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"]:hover {
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 14%, transparent);
+}
+
+.ag-cs-quota-retry-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ag-cs-quota-retry-box {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid color-mix(in srgb, var(--foreground, currentColor) 32%, transparent);
+  background: transparent;
+  color: var(--primary-foreground, #ffffff);
+  box-sizing: border-box;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.ag-cs-quota-retry-box svg {
+  opacity: 0;
+  transform: scale(0.72);
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+
+.ag-cs-quota-retry-wrap:hover .ag-cs-quota-retry-box {
+  border-color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 68%, transparent);
+}
+
+.ag-cs-quota-retry-input:checked + .ag-cs-quota-retry-box,
+.ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"] .ag-cs-quota-retry-box {
+  background: var(--ag-cs-accent, var(--primary, #d97757));
+  border-color: var(--ag-cs-accent, var(--primary, #d97757));
+}
+
+.ag-cs-quota-retry-input:checked + .ag-cs-quota-retry-box svg,
+.ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"] .ag-cs-quota-retry-box svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ag-cs-quota-retry-input:focus-visible + .ag-cs-quota-retry-box {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 38%, transparent);
+}
+
+.ag-cs-quota-retry-text {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-cs-quota-retry-wrap,
+  .ag-cs-quota-retry-box,
+  .ag-cs-quota-retry-box svg {
+    transition: none;
+  }
 }
