@@ -657,19 +657,29 @@
         return null;
       };
 
+      const dark = destroyed ? detectHostTheme() === 'dark' : isDarkTheme();
+      let baseBg = readColorVar(['--shell-canvas', '--sidebar', '--background']);
+      if (!baseBg) {
+        const bodyBg = parseOverlayCssColor(rootCs?.backgroundColor);
+        if (bodyBg && bodyBg.a > 0.05) baseBg = bodyBg;
+      }
+      if (!baseBg) baseBg = dark ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
+
       const titleBar = document.querySelector('[data-testid="title-menu-bar"]');
-      let bg = null;
+      let bg = baseBg;
       if (titleBar) {
         const tbBg = parseOverlayCssColor(getComputedStyle(titleBar)?.backgroundColor);
-        if (tbBg && tbBg.a > 0.05) bg = tbBg;
+        if (tbBg && tbBg.a > 0.05) {
+          bg = tbBg.a >= 0.99 ? tbBg : compositeOver(baseBg, tbBg);
+        }
       }
-      if (!bg) bg = readColorVar(['--shell-canvas', '--sidebar', '--background']);
-      if (!bg) bg = parseOverlayCssColor(rootCs?.backgroundColor);
-      if (!bg) bg = isDarkTheme() ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
 
       let fg = readColorVar(['--secondary-foreground', '--foreground']);
-      if (!fg) fg = parseOverlayCssColor(rootCs?.color);
-      if (!fg) fg = isDarkTheme() ? { r: 236, g: 238, b: 242, a: 1 } : { r: 31, g: 30, b: 29, a: 1 };
+      if (!fg) {
+        const bodyFg = parseOverlayCssColor(rootCs?.color);
+        if (bodyFg && bodyFg.a > 0.05) fg = bodyFg;
+      }
+      if (!fg) fg = dark ? { r: 236, g: 238, b: 242, a: 1 } : { r: 31, g: 30, b: 29, a: 1 };
 
       const scrims = document.querySelectorAll('.modal-backdrop, .ag-cs-ps-backdrop, [data-testid="modal-backdrop"]');
       for (let i = 0; i < scrims.length; i += 1) {
@@ -1343,21 +1353,32 @@
         staleIds.push([id, sum, stepCount, lastModSec]);
       }
     }
+    let deletedStateMutated = false;
     for (const [id, rec] of Array.from(usageRecords.entries())) {
       if (presentIds.has(id)) {
-        if (rec && rec.deleted) delete rec.deleted;
+        if (rec && rec.deleted) {
+          delete rec.deleted;
+          deletedStateMutated = true;
+        }
         continue;
       }
       if (hasHistoricalUsage(rec)) {
         // The conversation was deleted in the host, but its past token usage stays in the rollup.
-        if (rec && !rec.deleted) rec.deleted = true;
+        if (rec && !rec.deleted) {
+          rec.deleted = true;
+          deletedStateMutated = true;
+        }
       } else {
         usageRecords.delete(id);
+        deletedStateMutated = true;
       }
     }
+    const sizeBeforePrune = usageRecords.size;
     pruneDeletedUsageRecords();
+    if (usageRecords.size !== sizeBeforePrune) deletedStateMutated = true;
 
     if (staleIds.length === 0) {
+      if (deletedStateMutated) saveUsageCache();
       usageHasData = true;
       lastUsageFetchAt = now;
       renderHomePanel();
@@ -6530,6 +6551,12 @@
         pointerActive = false;
         dragging = false;
         track.classList.remove('is-dragging');
+        const isCommit = !ev || ev.type === 'pointerup';
+        if (!isCommit) {
+          dragMetrics = null;
+          setTarget(effortCore.codexPctFromIndex(currentIdx, count), currentIdx, false);
+          return;
+        }
         const pct = pctFromClientX(ev.clientX);
         const idx = effortCore.codexIndexFromPct(pct, count);
         dragMetrics = null;
@@ -6825,6 +6852,13 @@
           dragging = false;
           track.classList.remove('is-dragging');
           knobEl?.removeAttribute('data-dragging');
+          const isCommit = !ev || ev.type === 'pointerup';
+          if (!isCommit) {
+            claudeDragRect = null;
+            claudeDragTrackW = 0;
+            updateVisual(currentIdx / maxIdx, currentIdx, false);
+            return;
+          }
           const { nearest } = resolvePointer(ev.clientX, false);
           claudeDragRect = null;
           claudeDragTrackW = 0;
@@ -6993,6 +7027,7 @@
     openPsDrawer = null;
     openPsTrigger = null;
     openPsModelBtn = null;
+    syncWindowsTitleBarOverlay();
   }
 
   function refreshOpenPeriodicSelector() {
@@ -8173,6 +8208,7 @@
 
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
+    syncWindowsTitleBarOverlay();
     syncPassiveQuotaCache();
     renderPeriodicDrawerShell(drawer);
     positionPeriodicPopover(drawer, openPsTrigger || openPsModelBtn);
@@ -9604,17 +9640,19 @@
 
   function isLikelyHostPluginsContext(val) {
     if (!val || typeof val !== 'object' || !Array.isArray(val.plugins)) return false;
-    const keys = Object.keys(val);
+    // Never treat an in-flight empty loading state as an authoritative empty plugin list.
     if (
-      keys.some((k) =>
-        /^(?:sidecars|reloadPlugins|refreshPlugins|installPlugin|uninstallPlugin|togglePlugin|enablePlugin|disablePlugin|setPluginEnabled|installedPlugins|marketplacePlugins|pluginsLoading|isLoadingPlugins)$/i.test(
-          k
-        )
-      )
+      val.plugins.length === 0 &&
+      (val.pluginsLoading === true || val.isLoadingPlugins === true || val.loading === true)
     ) {
-      return true;
+      return false;
     }
-    return keys.length === 1 && keys[0] === 'plugins';
+    const keys = Object.keys(val);
+    return keys.some((k) =>
+      /^(?:sidecars|reloadPlugins|refreshPlugins|installPlugin|uninstallPlugin|togglePlugin|enablePlugin|disablePlugin|setPluginEnabled|installedPlugins|marketplacePlugins)$/i.test(
+        k
+      )
+    );
   }
 
   function getToolbarPinCopy(lang) {
@@ -9734,15 +9772,16 @@
         if (start) {
           const queue = [start];
           let visited = 0;
+          let sawLikelyEmptyHostContext = false;
           while (queue.length && visited < 6000) {
             const f = queue.shift();
             visited += 1;
             const val = f?.memoizedProps?.value;
             if (val && typeof val === 'object' && Array.isArray(val.plugins)) {
-              let matched = false;
+              let matchedSidecars = false;
               for (const p of val.plugins) {
                 if (!p || typeof p !== 'object' || !Array.isArray(p.sidecars)) continue;
-                matched = true;
+                matchedSidecars = true;
                 if (p.disabled || p.forceDisabled) continue;
                 for (const sc of p.sidecars) {
                   const id = normalizeToolbarSidecarId(sc?.sidecarId);
@@ -9767,21 +9806,26 @@
                   toolbarPluginMeta.set(id, { ...(toolbarPluginMeta.get(id) || {}), ...meta });
                 }
               }
-              if (!matched && isLikelyHostPluginsContext(val)) {
+              if (matchedSidecars) {
+                discovered = true;
+                break;
+              }
+              if (isLikelyHostPluginsContext(val)) {
                 if (
                   val.plugins.length === 0 ||
                   val.plugins.every((p) => p && typeof p === 'object' && (typeof p.name === 'string' || typeof p.id === 'string'))
                 ) {
-                  matched = true;
+                  // Keep traversing in case a deeper provider carries actual sidecars;
+                  // only commit empty discovery after BFS finishes without a sidecars match.
+                  sawLikelyEmptyHostContext = true;
                 }
-              }
-              if (matched) {
-                discovered = true;
-                break;
               }
             }
             if (f?.child) queue.push(f.child);
             if (f?.sibling) queue.push(f.sibling);
+          }
+          if (!discovered && sawLikelyEmptyHostContext) {
+            discovered = true;
           }
         }
       }
@@ -13604,11 +13648,11 @@
       const buttons = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('button') : [];
       for (let j = 0; j < buttons.length; j += 1) {
         const btn = buttons[j];
-        if (!btn || isOwnPluginNode(btn)) continue;
+        if (!btn || !quotaRetryCore.isRetryButton(btn)) continue;
+        if (isOwnPluginNode(btn)) continue;
         if (btn.closest && btn.closest('[data-testid="agent-input-box"], .surface-composer-card, pre, code')) {
           continue;
         }
-        if (!quotaRetryCore.isRetryButton(btn)) continue;
         const existing = quotaRetryEntries.get(btn);
         const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, {
           allowZeroDuration: Boolean(existing?.armed),
@@ -14855,9 +14899,11 @@
   // caret without a selectionchange: re-measure so the glide caret does not keep a stale position.
   function noteCaretDecoratorMutation(m) {
     if (cfg.smoothCaret === false || m.type !== 'childList') return;
-    if (!nodeListHasCaretDecorator(m.addedNodes) && !nodeListHasCaretDecorator(m.removedNodes)) return;
+    if (!(m.addedNodes && m.addedNodes.length) && !(m.removedNodes && m.removedNodes.length)) return;
     const host = m.target && m.target.nodeType === 1 ? m.target : m.target?.parentElement;
-    if (!host || typeof host.closest !== 'function' || !host.closest('[data-testid="agent-input-box"]')) return;
+    if (!host || isOwnPluginNode(host)) return;
+    if (typeof host.closest !== 'function' || !host.closest('[data-testid="agent-input-box"]')) return;
+    if (!nodeListHasCaretDecorator(m.addedNodes) && !nodeListHasCaretDecorator(m.removedNodes)) return;
     queueSmoothCaret(false, false);
   }
   const observer = new MutationObserver((mutations) => {
@@ -14868,8 +14914,8 @@
     let shouldInvalidatePluginCache = false;
     for (let i = 0; i < mutations.length; i += 1) {
       const m = mutations[i];
-      noteCaretDecoratorMutation(m);
       if (isIgnorableMutation(m)) continue;
+      noteCaretDecoratorMutation(m);
       if (!shouldInvalidatePluginCache && isPluginUiMutation(m)) {
         shouldInvalidatePluginCache = true;
       }
@@ -14895,7 +14941,7 @@
       hasRelevant = true;
       if (m.type !== 'characterData') {
         hasNonCharData = true;
-        if (shouldInvalidatePluginCache) break;
+        if (shouldInvalidatePluginCache || i >= 64) break;
       }
     }
     if (shouldInvalidatePluginCache) {
@@ -15118,7 +15164,10 @@
       }
       if (document.querySelector('[data-testid="conversation-view"], [data-testid="agent-input-box"]')) {
         scheduleSync();
-      } else if (toolbarPinGroupEl && toolbarPinGroupEl.isConnected) {
+      } else if (
+        (toolbarPinGroupEl && toolbarPinGroupEl.isConnected) ||
+        (getPinnedToolbarPlugins().length > 0 && findActiveTitlebarToolbar())
+      ) {
         syncToolbarPinnedPlugins();
       }
     }, Math.max(1000, Number(cfg.pollIntervalMs) || 2500));

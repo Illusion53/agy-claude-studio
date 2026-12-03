@@ -958,4 +958,20 @@ test('cdp.js registers quota-retry-core.js in RUNTIME_PARTS and REMOVE_EXPRESSIO
   const sectionCss = css.slice(sectionIdx);
   assert.ok(!sectionCss.includes(':has('), 'Quota Auto-Retry CSS must not use :has()');
   assert.ok(!sectionCss.includes('scrollbar-width'), 'Quota Auto-Retry CSS must not use scrollbar-width');
+  assert.ok(sectionCss.includes('var(--primary-foreground, #ffffff)'), 'Checkbox checkmark should use --primary-foreground');
+});
+
+test('extractBannerTextWithoutOwnNodes joins adjacent React JSX text nodes without inserting spaces', () => {
+  const span = {
+    nodeType: 1,
+    childNodes: [
+      { nodeType: 3, textContent: 'Quota exhausted. Resets in ' },
+      { nodeType: 3, textContent: '03' },
+      { nodeType: 3, textContent: ':' },
+      { nodeType: 3, textContent: '20' },
+    ],
+  };
+  const extracted = quotaRetryCore.extractBannerTextWithoutOwnNodes(span);
+  assert.equal(extracted, 'Quota exhausted. Resets in 03:20');
+  assert.equal(quotaRetryCore.parseResetDurationMs(extracted), 200_000);
 });

@@ -753,18 +753,22 @@ html[data-ag-cs-style]:not(.overlay-scrollbars) :is(.overflow-y-auto, .overflow-
   scrollbar-width: thin;
   scrollbar-color: var(--ag-cs-scroll) transparent;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-track {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-track,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-track {
   background: transparent;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-thumb {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb {
   background: var(--ag-cs-scroll);
   border-radius: 9999px;
 }
-html[data-ag-cs-style] ::-webkit-scrollbar-thumb:hover {
+html[data-ag-cs-style]:not(.overlay-scrollbars) ::-webkit-scrollbar-thumb:hover,
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card)::-webkit-scrollbar-thumb:hover {
   background: var(--ag-cs-scroll-hover);
 }
 /* Respect host hidden-scrollbar contracts (notably PDF.js .pdf-viewport ResizeObserver fit-to-width) */
@@ -1349,7 +1353,8 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card {
 
 /* Maximized side panel: Antigravity renders a single-line collapsed floating composer pill whose
    own `.surface-composer-card` carries the pill chrome. Keep that native pill look instead of the
-   transparent two-tier wrapper above (no `:has()`). */
+   transparent two-tier wrapper above (no `:has()`). Inner box reset lives after Section 13 glass
+   rules so dark-host / `:focus-within` glass halos never override it. */
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card,
 html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card {
   display: flex !important;
@@ -1362,18 +1367,6 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating
   padding: 0 6px 0 14px !important;
   gap: 6px !important;
   overflow: hidden !important;
-}
-html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb),
-html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb) {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
 }
 
 /* Align v2.37.0 drag-over highlight (sidebar conversation mention & media drop) with Tier-1 rounded input box */
@@ -4568,6 +4561,22 @@ html[data-ag-cs-style][data-ag-cs-glass="on"][data-ag-cs-composer="on"][data-ag-
     0 10px 28px color-mix(in srgb, var(--ag-cs-accent, #4d6bfe) 20%, rgba(0, 0, 0, 0.46)),
     inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
+/* Keep maximized side-panel collapsed floating pill inner box flat even under glass + focus-within */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:focus-within:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc),
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:focus-within:not(.ag-cs-na):not(.ag-cs-nb):not(.ag-cs-nc) {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 html[data-ag-cs-style][data-ag-cs-glass="on"] [data-testid="user-message-bubble"],
 html[data-ag-cs-style][data-ag-cs-glass="on"] .agy-user-bubble {
   box-shadow:
@@ -5093,12 +5102,12 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > .rippl
 /* Aux-pane maximize / overlaid state is synced onto data-ag-cs-dock-aux-max="1" by JS
    (syncPinnedStudioDock / applyPinnedDockStateToDom) so [data-testid="aux-pane-split"]
    never uses :has() across the fileView/PDF subtree. */
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child {
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child:not(.ag-cs-pinned-dock) {
   max-width: calc(var(--ag-cs-split-w, var(--split-root-size, 100%)) - 300px - var(--ag-cs-dock-w, 310px) - 1px) !important;
   max-width: min(calc(100% - 300px - var(--ag-cs-dock-w, 310px) - 1px), calc(var(--ag-cs-split-w, var(--split-root-size, 100%)) - 300px - var(--ag-cs-dock-w, 310px) - 1px)) !important;
 }
 
-[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child > [data-split-sized] {
+[data-testid="aux-pane-split"][data-ag-cs-dock-open="1"]:not([data-ag-cs-dock-solo="1"]):not([data-ag-cs-dock-aux-max="1"]):not([data-split-transition="maximizing"]):not([data-split-transition="restoring"]) > :last-child:not(.ag-cs-pinned-dock) > [data-split-sized] {
   max-width: calc(var(--ag-cs-split-w, var(--split-root-size, 100vw)) - 300px - var(--ag-cs-dock-w, 310px) - 1px) !important;
 }
 
@@ -5839,7 +5848,7 @@ html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
   justify-content: center;
   border: 1.5px solid color-mix(in srgb, var(--foreground, currentColor) 32%, transparent);
   background: transparent;
-  color: #ffffff;
+  color: var(--primary-foreground, #ffffff);
   box-sizing: border-box;
   transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }

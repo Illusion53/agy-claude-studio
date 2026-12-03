@@ -1397,19 +1397,37 @@ namespace AgyClaudeStudio.Installer
         {
             string selfExe = Assembly.GetExecutingAssembly().Location;
             if (string.IsNullOrEmpty(selfExe) || string.IsNullOrEmpty(dirToDelete)) return;
-            // Plain cmd.exe retry loop: avoids a base64-encoded PowerShell launch, which AV heuristics flag.
-            if (selfExe.IndexOf('"') >= 0 || selfExe.IndexOf('%') >= 0 || dirToDelete.IndexOf('"') >= 0 || dirToDelete.IndexOf('%') >= 0) return;
-            string cmdScript = string.Format(
-                "for /l %i in (1,1,12) do (ping -n 2 127.0.0.1 >nul & del /f /q \"{0}\" >nul 2>&1 & rmdir /s /q \"{1}\" >nul 2>&1 & if not exist \"{1}\" exit /b 0)",
-                selfExe,
-                dirToDelete
-            );
-            ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + cmdScript + "\"");
-            psi.WorkingDirectory = Path.GetTempPath();
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.WindowStyle = ProcessWindowStyle.Hidden;
-            try { Process.Start(psi); } catch { }
+            char[] forbidden = new char[] { '"', '\r', '\n' };
+            if (selfExe.IndexOfAny(forbidden) >= 0 || dirToDelete.IndexOfAny(forbidden) >= 0) return;
+            // Plain cmd.exe helper with /v:off + setlocal disabledelayedexpansion: avoids base64
+            // PowerShell AV heuristics, blocks !VAR! delayed expansion, and safely handles '%' in paths.
+            try
+            {
+                string tmpCmd = Path.Combine(Path.GetTempPath(), "agy-cs-cleanup-" + Guid.NewGuid().ToString("N") + ".cmd");
+                if (tmpCmd.IndexOfAny(new char[] { '"', '%', '\r', '\n' }) >= 0) return;
+                string safeExe = selfExe.Replace("%", "%%");
+                string safeDir = dirToDelete.Replace("%", "%%");
+                string batch =
+                    "@echo off\r\n" +
+                    "chcp 65001 >nul\r\n" +
+                    "setlocal disabledelayedexpansion\r\n" +
+                    "for /l %%i in (1,1,12) do (\r\n" +
+                    "  ping -n 2 127.0.0.1 >nul\r\n" +
+                    "  del /f /q \"" + safeExe + "\" >nul 2>&1\r\n" +
+                    "  rmdir /s /q \"" + safeDir + "\" >nul 2>&1\r\n" +
+                    "  if not exist \"" + safeDir + "\" goto done\r\n" +
+                    ")\r\n" +
+                    ":done\r\n" +
+                    "(goto) 2>nul & del /f /q \"%~f0\"\r\n";
+                File.WriteAllText(tmpCmd, batch, new UTF8Encoding(false));
+                ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/d /v:off /s /c \"\"" + tmpCmd + "\"\"");
+                psi.WorkingDirectory = Path.GetTempPath();
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                Process.Start(psi);
+            }
+            catch { }
         }
     }
 

@@ -370,12 +370,12 @@ test('Bug 1a & 1c: v2.37.0 inset-shell dock reserves 46px safe-area, uncaps righ
   // Verify Bug 1c aux-pane outer wrapper & [data-split-sized] clamping CSS rules
   assert.match(
     cssNoComments,
-    /\[data-testid="aux-pane-split"\][^\{]*>\s*:last-child\s*\{[^}]*max-width:\s*min\(calc\(100%\s*-\s*300px\s*-\s*var\(--ag-cs-dock-w,\s*310px\)\s*-\s*1px\),/,
-    'Outer aux pane wrapper (> :last-child) must clamp width against 300px chat + dockW'
+    /\[data-testid="aux-pane-split"\][^\{]*>\s*:last-child:not\(\.ag-cs-pinned-dock\)\s*\{[^}]*max-width:\s*min\(calc\(100%\s*-\s*300px\s*-\s*var\(--ag-cs-dock-w,\s*310px\)\s*-\s*1px\),/,
+    'Outer aux pane wrapper (> :last-child:not(.ag-cs-pinned-dock)) must clamp width against 300px chat + dockW'
   );
   assert.match(
     cssNoComments,
-    /\[data-testid="aux-pane-split"\][^\{]*>\s*:last-child\s*>\s*\[data-split-sized\]\s*\{[^}]*max-width:\s*calc\(var\(--ag-cs-split-w,\s*var\(--split-root-size,\s*100vw\)\)\s*-\s*300px\s*-\s*var\(--ag-cs-dock-w,\s*310px\)\s*-\s*1px\)\s*!important;/,
+    /\[data-testid="aux-pane-split"\][^\{]*>\s*:last-child:not\(\.ag-cs-pinned-dock\)\s*>\s*\[data-split-sized\]\s*\{[^}]*max-width:\s*calc\(var\(--ag-cs-split-w,\s*var\(--split-root-size,\s*100vw\)\)\s*-\s*300px\s*-\s*var\(--ag-cs-dock-w,\s*310px\)\s*-\s*1px\)\s*!important;/,
     'Inner [data-split-sized] must clamp width with --ag-cs-split-w / --split-root-size fallback'
   );
 
@@ -763,6 +763,16 @@ test('Bug 1d: pinnedToolbarPlugins hides disabled/uninstalled plugins immediatel
   sandbox.window.__agClaudeStudio.refreshConfig();
   assert.equal(toolbar.querySelector('.ag-cs-toolbar-pin-group'), null, 'Empty visible pinned list must remove toolbarPinGroupEl');
   assert.ok(toolbar.querySelector('.ag-cs-dock-toolbar-btn'), 'Collapsed Studio sparkle button must restore when Studio pin is unavailable in host');
+
+  // 6b. Loading state `{ plugins: [], pluginsLoading: true }` must NOT falsely hide pinned icons!
+  hostPluginsCtx.pluginsLoading = true;
+  sandbox.window.__agClaudeStudio.refreshConfig();
+  assert.deepEqual(
+    getRenderedPinIds(),
+    ['usage-monitor/panel', 'agy-claude-studio/studio'],
+    'In-flight empty pluginsLoading state must not wipe pinned toolbar icons'
+  );
+  delete hostPluginsCtx.pluginsLoading;
 
   // 7. When React Fiber plugin context is NOT present (e.g. before host mounts), do NOT falsely drop pinned icons
   delete root.__reactContainer$test;

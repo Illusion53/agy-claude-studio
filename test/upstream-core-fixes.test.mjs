@@ -354,3 +354,73 @@ test('sidecar and MCP host JSON file reads are BOM-safe', () => {
   const host = fs.readFileSync(path.join(root, 'plugin', 'mcp-host.js'), 'utf8');
   assert.equal(/JSON\.parse\(fs\.readFileSync\(/.test(host), false);
 });
+
+// ── Dual-Review Regressions (Astra P1-1/P1-2/P1-3/P2-1 & Neon P1-6/P2-3/P2-4) ─
+test('C# CdpClient excludes wcvBrowser/agy-browser and sends CDP Browser.close before CloseMainWindow', () => {
+  const cs = fs.readFileSync(path.join(root, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  assert.match(cs, /raw\.IndexOf\("wcvBrowser",\s*StringComparison\.OrdinalIgnoreCase\)\s*>=\s*0/);
+  assert.match(cs, /raw\.StartsWith\("agy-browser:",\s*StringComparison\.OrdinalIgnoreCase\)/);
+  assert.match(cs, /raw\.StartsWith\("blob:",\s*StringComparison\.OrdinalIgnoreCase\)/);
+  assert.match(cs, /raw\.StartsWith\("view-source:",\s*StringComparison\.OrdinalIgnoreCase\)/);
+  assert.match(cs, /public static bool TryCloseBrowserViaCdp\(/);
+  assert.match(cs, /SendAsync\("Browser\.close"/);
+  const relaunchIdx = cs.indexOf('public static bool RelaunchAntigravityWithCdp(');
+  const tryCloseIdx = cs.indexOf('TryCloseBrowserViaCdp(', relaunchIdx);
+  const closeMainIdx = cs.indexOf('CloseMainWindow()', relaunchIdx);
+  assert.ok(relaunchIdx > 0 && tryCloseIdx > relaunchIdx && closeMainIdx > tryCloseIdx);
+  // Strict C# 5 checks
+  assert.equal(/\$"/.test(cs), false);
+  assert.equal(/\?\.\w/.test(cs.replace(/"(?:[^"\\]|\\.)*"/g, '""')), false);
+});
+
+test('Program.cs self-delete uses /d /v:off, disabledelayedexpansion, rejects CR/LF, and handles % paths', () => {
+  const cs = fs.readFileSync(path.join(root, 'installer', 'setup', 'Program.cs'), 'utf8');
+  assert.match(cs, /setlocal disabledelayedexpansion/);
+  assert.match(cs, /"\/d \/v:off \/s \/c /);
+  assert.match(cs, /Replace\("%",\s*"%%"\)/);
+  assert.match(cs, /'\\r',\s*'\\n'/);
+});
+
+test('prepareBackgroundProcess falls back to tmpdir when createDir is false and stateDir is missing', () => {
+  const dir = mkTmp('agy-cwd-fallback-');
+  try {
+    const missing = path.join(dir, 'does-not-exist');
+    let chdirTo = null;
+    const out = cdp.prepareBackgroundProcess({
+      stateDir: missing,
+      createDir: false,
+      fallbackDir: dir,
+      env: {},
+      chdir: (d) => { chdirTo = d; },
+    });
+    assert.equal(out.changedDir, true);
+    assert.equal(chdirTo, dir);
+    assert.equal(fs.existsSync(missing), false, 'must not create stateDir when createDir is false');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('REMOVE_EXPRESSION cleans up data-ag-cs-has-glyph and usage-core ignores proto3 checkpointIndex 0 on non-checkpoint step 0', () => {
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-has-glyph'));
+
+  const traj = {
+    steps: [
+      { step: { case: 'userInput', value: { userResponse: 'hello world' } } },
+      { step: { case: 'plannerResponse', value: { response: 'hi', toolCalls: [{ name: 'read_file' }] } } },
+      { step: { case: 'codeAction', value: {} }, metadata: { toolCall: { name: 'read_file' } } },
+    ],
+    generatorMetadata: [
+      {
+        chatModel: {
+          model: 'MODEL_CLAUDE',
+          usage: { inputTokens: 1000, outputTokens: 200 },
+          chatStartMetadata: { checkpointIndex: 0, contextWindowMetadata: { estimatedTokensUsed: 5000, maxContextTokens: 200000 } },
+        },
+        stepIndices: [0, 1],
+      },
+    ],
+  };
+  const analyzed = usageCore.analyzeActiveConversation(traj, 'cid-proto3-cp0');
+  assert.ok(analyzed.toolBreakdown.some((t) => t.name === 'read_file'), 'proto3 checkpointIndex:0 must not filter out real steps');
+});

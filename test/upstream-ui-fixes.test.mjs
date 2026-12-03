@@ -936,3 +936,43 @@ test('P2-6: deleted conversations retain historical usage records and rollup tot
   assert.equal(dom.window.__agClaudeStudio.getState().usageRecordsCount, 2);
   dom.window.__agClaudeStudio.destroy();
 });
+
+test('Dual-Review Regressions: browser-hole transparent body never paints #000000 titlebar, destroy uses detectHostTheme, floating pill beats glass, and slider lostpointercapture cancels without committing', () => {
+  // 1. Floating composer pill inner reset sits after Section 13 glass focus-within rules
+  const glassIdx = STYLE_CSS.indexOf('[data-ag-cs-palette$="-dark"] .surface-composer-card > div.relative.w-full:focus-within');
+  const pillResetIdx = STYLE_CSS.indexOf('.agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:focus-within');
+  assert.ok(glassIdx > 0 && pillResetIdx > glassIdx, 'floating pill inner reset must appear after Section 13 glass rules');
+
+  // 2. ::-webkit-scrollbar is gated on :not(.overlay-scrollbars) for host scrollbars
+  assert.match(STYLE_CSS, /html\[data-ag-cs-style\]:not\(\.overlay-scrollbars\)\s+::-webkit-scrollbar/);
+
+  // 3. Effort sliders check pointerup before committing (lostpointercapture / pointercancel cancel cleanly)
+  assert.match(UI_RUNTIME_JS, /const isCommit = !ev \|\| ev\.type === 'pointerup';[\s\S]{0,220}setTarget\(effortCore\.codexPctFromIndex\(currentIdx, count\), currentIdx, false\)/);
+  assert.match(UI_RUNTIME_JS, /const isCommit = !ev \|\| ev\.type === 'pointerup';[\s\S]{0,220}updateVisual\(currentIdx \/ maxIdx, currentIdx, false\)/);
+
+  // 4. syncWindowsTitleBarOverlay ignores rgba(0,0,0,0) under data-has-browser-hole="true" and restores dark host polarity on destroy()
+  const calls = [];
+  const dom = createDomSandbox({
+    electronNative: { setTitleBarOverlay(opts) { calls.push(opts); } },
+    getComputedStyle() {
+      return {
+        backgroundColor: 'rgba(0, 0, 0, 0)',
+        color: 'rgba(0, 0, 0, 0)',
+        getPropertyValue: () => '',
+      };
+    },
+  });
+  dom.body.className = 'theme-light';
+  dom.body.setAttribute('data-has-browser-hole', 'true');
+  vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' }), dom.sandbox);
+  assert.ok(calls.length >= 1);
+  assert.notEqual(calls[0].color, '#000000', 'transparent browser-hole body must never produce black #000000 titlebar in light mode');
+  assert.equal(calls[0].color, '#faf9f5');
+
+  // Switch underlying host class to dark while cfg.palette is still light 'claude', then destroy() -> must fall back to dark host polarity!
+  dom.body.className = 'theme-dark';
+  dom.window.__agClaudeStudio.destroy();
+  const last = calls[calls.length - 1];
+  assert.equal(last.color, '#18181b', 'destroy() fallback must use detectHostTheme() rather than stale cfg.palette');
+  assert.equal(last.symbolColor, '#eceef2');
+});

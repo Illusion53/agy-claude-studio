@@ -1137,7 +1137,7 @@ test('persistent Claude Studio dock stays pinned across Studio tab / closed aux 
     assert.match(cssText, /\.ag-cs-pinned-dock\s*\{[^}]*\border:\s*99\s*;/, 'Pinned dock CSS must force far-right flex order');
     assert.match(cssText, /\[data-testid="aux-pane-split"\]\[data-ag-cs-dock-open="1"\]\s+\.ag-cs-dock-head/, 'Dock header must reserve top-right controls padding in both solo and 3-column modes');
     assert.match(cssText, /\[data-side-panel-strip\]\s*\{\s*padding-right:\s*max\(8px,\s*calc\(var\(--ag-cs-dock-solo-pr/, 'Middle aux strip must compensate right padding for far-right dock');
-    assert.match(cssText, />\s*:last-child\s*>\s*\[data-split-sized\]/, 'Inner split-sized container must match clamped aux pane max-width');
+    assert.match(cssText, />\s*:last-child(?::not\(\.ag-cs-pinned-dock\))?\s*>\s*\[data-split-sized\]/, 'Inner split-sized container must match clamped aux pane max-width');
 
     // 1. Active Browser tab with pinRightPane='studio' -> DOM stays before nativeSplitter while CSS places dock far right
     const dockEl = split.children[1];

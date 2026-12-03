@@ -1073,11 +1073,18 @@
       if (arrIndices.length > 0) callArrIndicesMap.set(callObj, arrIndices);
     }
 
-    {
-      const finalCheckpointIdx = Number(latestChatStart?.checkpointIndex ?? -1);
-      if (latestBreakdown && latestBreakdownCheckpointIdx >= 0 && finalCheckpointIdx > latestBreakdownCheckpointIdx) {
-        latestBreakdown = null;
+    const resolveEffectiveCheckpointIdx = (raw) => {
+      const n = Number(raw ?? -1);
+      if (!Number.isFinite(n) || n < 0) return -1;
+      if (n === 0) {
+        const arr0 = resolveArrIdx(0);
+        return arr0 >= 0 && steps[arr0]?.step?.case === 'checkpoint' ? 0 : -1;
       }
+      return n;
+    };
+    const effectiveFinalCheckpointIdx = resolveEffectiveCheckpointIdx(latestChatStart?.checkpointIndex);
+    if (latestBreakdown && latestBreakdownCheckpointIdx >= 0 && effectiveFinalCheckpointIdx > latestBreakdownCheckpointIdx) {
+      latestBreakdown = null;
     }
 
     // Ingest AgentState.contextWindowUsage if present (live stream or remote future support)
@@ -1410,9 +1417,9 @@
       let postUserWeight = 0;
       let postToolWeight = 0;
       const postToolSteps = [];
-      // Steps at or before the latest checkpoint are already compacted away.
-      const scanCheckpointIdx = Number(latestChatStart?.checkpointIndex ?? -1);
-      const scanCheckpointArrIdx = scanCheckpointIdx >= 0 ? resolveArrIdx(scanCheckpointIdx) : -1;
+      // Steps at or before the latest real checkpoint are already compacted away.
+      // Proto3 default checkpointIndex: 0 is ignored unless step 0 is actually a checkpoint.
+      const scanCheckpointArrIdx = effectiveFinalCheckpointIdx >= 0 ? resolveArrIdx(effectiveFinalCheckpointIdx) : -1;
       for (let idx = Math.max(maxBreakdownArrIdx, scanCheckpointArrIdx) + 1; idx < steps.length; idx++) {
         const st = steps[idx];
         if (!st) continue;
@@ -1840,7 +1847,7 @@
     if (toolMap.size === 0 && stepInfoMap.size > 0) {
       for (const [sKey, sInfo] of stepInfoMap.entries()) {
         if (!sInfo.toolName) continue;
-        if (checkpointIdx >= 0 && !(Number(sKey) > checkpointIdx)) continue;
+        if (effectiveFinalCheckpointIdx >= 0 && !(Number(sKey) > effectiveFinalCheckpointIdx)) continue;
         const rawTool = sInfo.toolName.split(':')[0].trim();
         const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
         entry.count += 1;

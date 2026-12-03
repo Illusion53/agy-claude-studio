@@ -311,36 +311,53 @@
   /**
    * Read native banner text while excluding our own injected auto-retry widget
    * so our ticking countdown never feeds back into duration parsing.
+   * Concatenates adjacent text nodes directly so React JSX `{m}:{s}` stays `03:20`
+   * while separating distinct element siblings with a space.
    */
   function extractBannerTextWithoutOwnNodes(el) {
     if (!el) return '';
-    const parts = [];
+    const chunks = [];
+    let pendingSep = false;
+    const pushText = (txt) => {
+      if (!txt) return;
+      if (pendingSep && chunks.length > 0) {
+        const prev = chunks[chunks.length - 1];
+        if (prev && !/\s$/.test(prev) && !/^\s/.test(txt)) {
+          chunks.push(' ');
+        }
+      }
+      pendingSep = false;
+      chunks.push(txt);
+    };
     const walk = (node) => {
       if (!node) return;
       if (node.nodeType === 3) {
-        if (node.textContent) parts.push(node.textContent);
+        if (node.textContent) pushText(node.textContent);
         return;
       }
       if (node.nodeType === 1) {
         if (isQuotaRetryOwnNode(node)) return;
+        if (chunks.length > 0) pendingSep = true;
         const ownDesc = Object.getOwnPropertyDescriptor(node, 'textContent');
         if (ownDesc && typeof ownDesc.value === 'string' && ownDesc.value) {
-          parts.push(ownDesc.value);
+          pushText(ownDesc.value);
         }
         const children = node.childNodes && node.childNodes.length ? node.childNodes : node.children;
         if (children && children.length) {
           for (let i = 0; i < children.length; i += 1) {
             walk(children[i]);
           }
+          if (chunks.length > 0) pendingSep = true;
           return;
         }
         if ((!ownDesc || typeof ownDesc.value !== 'string') && typeof node.textContent === 'string' && node.textContent) {
-          parts.push(node.textContent);
+          pushText(node.textContent);
         }
+        if (chunks.length > 0) pendingSep = true;
       }
     };
     walk(el);
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
+    return chunks.join('').replace(/\s+/g, ' ').trim();
   }
 
   function hasExcludedDescendant(el) {
