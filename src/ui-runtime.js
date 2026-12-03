@@ -8680,8 +8680,10 @@
       card.closest('#antigravity\\.agentSidePanelInputBox') ||
       (card.parentElement === inputBox ? card : card.parentElement);
     let hasLowerClearance = false;
-    let quotaLiftPx = 0;
     const slimStyleActive = isClaudeQuotaSlimStyleEnabled();
+    const hasQuotaSlimActive =
+      slimStyleActive && inputBox.getAttribute?.('data-ag-cs-quota-slim-active') === '1';
+    const crabVisible = Boolean(active) && !hasQuotaSlimActive;
 
     // 0a. Active running-items-panel directly above composer card inside composerShell
     if (composerShell && composerShell !== card) {
@@ -8692,7 +8694,7 @@
             ? ch
             : ch.querySelector?.('[data-testid="running-items-panel"]');
         const isActivePanel = Boolean(panel && String(panel.className || '').includes('grid-rows-[1fr]'));
-        const shouldClear = active && isActivePanel && !hasLowerClearance;
+        const shouldClear = crabVisible && isActivePanel && !hasLowerClearance;
         setCrabClearanceAttr(ch, 'data-ag-cs-queued', shouldClear);
         if (shouldClear) hasLowerClearance = true;
       }
@@ -8710,39 +8712,17 @@
       }
       const isQuotaSlot = slimStyleActive && ch.getAttribute?.('data-ag-cs-quota-slot') === '1';
       if (isQuotaSlot) {
-        // Slim Claude quota banner sits flush above composer/HUD; lift Clawd on top of it instead of pushing it up 46px.
+        // Slim Claude quota banner sits flush above composer; crab/top-HUD/rim are hidden via CSS while it is shown.
         setCrabClearanceAttr(ch, 'data-ag-cs-queued', false);
-        if (active) {
-          let measuredH = 0;
-          try {
-            measuredH = Math.ceil(ch.getBoundingClientRect?.().height || 0);
-          } catch {}
-          const slotH = measuredH > 0 ? measuredH : 44;
-          quotaLiftPx += slotH + 6;
-        }
         continue;
       }
       const hasQueued = ch.childElementCount > 0 || (ch.textContent || '').trim().length > 0;
-      const shouldClear = active && hasQueued && !hasLowerClearance;
+      const shouldClear = crabVisible && hasQueued && !hasLowerClearance;
       setCrabClearanceAttr(ch, 'data-ag-cs-queued', shouldClear);
       if (shouldClear) hasLowerClearance = true;
     }
 
-    if (active && slimStyleActive && quotaLiftPx > 0) {
-      const liftVal = `${quotaLiftPx}px`;
-      if (card.getAttribute?.('data-ag-cs-crab-lifted') !== '1') {
-        card.setAttribute('data-ag-cs-crab-lifted', '1');
-      }
-      const curLift =
-        typeof card.style?.getPropertyValue === 'function'
-          ? card.style.getPropertyValue('--ag-cs-crab-lift')
-          : card.style?.['--ag-cs-crab-lift'];
-      if (curLift !== liftVal) {
-        card.style?.setProperty?.('--ag-cs-crab-lift', liftVal);
-      }
-    } else {
-      clearCardCrabLift(card);
-    }
+    clearCardCrabLift(card);
 
     // 0c. Takeover Q&A / Permission Card & Side-Question Panel rendered above agent-input-box
     const inputSlot =
@@ -8767,7 +8747,7 @@
           }
           continue;
         }
-        const shouldClear = active && !hasLowerClearance;
+        const shouldClear = crabVisible && !hasLowerClearance;
         setCrabClearanceAttr(sib, 'data-ag-cs-takeover', shouldClear);
         if (shouldClear) hasLowerClearance = true;
       }
@@ -8775,7 +8755,7 @@
 
     // 0d. Tuck crab when slash-command / mention listbox popup opens inside agent-input-box
     const shouldTuck =
-      Boolean(active) &&
+      Boolean(crabVisible) &&
       Boolean(
         typeof inputBox.querySelector === 'function' &&
           inputBox.querySelector('[role="listbox"], [role="option"], [data-testid="slash-command-menu"]')
@@ -13495,6 +13475,7 @@
   const QUOTA_SLIM_ATTRS = Object.freeze([
     'data-ag-cs-quota-banner',
     'data-ag-cs-quota-slot',
+    'data-ag-cs-quota-slim-active',
     'data-ag-cs-quota-head',
     'data-ag-cs-quota-head-has-close',
     'data-ag-cs-quota-unwrap',
@@ -13661,8 +13642,10 @@
       attrs.push({ el, attr });
     };
 
+    const inputBox = slot.parentElement || card.closest?.('[data-testid="agent-input-box"]') || null;
     mark(card, 'data-ag-cs-quota-banner', 'slim');
     mark(slot, 'data-ag-cs-quota-slot', '1');
+    if (inputBox) mark(inputBox, 'data-ag-cs-quota-slim-active', '1');
 
     const actionRow = hit.actionRow && hit.actionRow !== card ? hit.actionRow : null;
     const closeBtn = hit.closeBtn && hit.closeBtn !== card ? hit.closeBtn : null;

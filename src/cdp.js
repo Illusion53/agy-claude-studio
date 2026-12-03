@@ -1261,11 +1261,12 @@ const REMOVE_EXPRESSION = `(() => {
   });
   document
     .querySelectorAll(
-      '[data-ag-cs-quota-banner], [data-ag-cs-quota-slot], [data-ag-cs-quota-head], [data-ag-cs-quota-head-has-close], [data-ag-cs-quota-unwrap], [data-ag-cs-quota-title], [data-ag-cs-quota-no-icon], [data-ag-cs-quota-body], [data-ag-cs-quota-summary], [data-ag-cs-quota-actions], [data-ag-cs-quota-plans-hidden], [data-ag-cs-quota-close], [data-ag-cs-quota-trim-turn], [data-ag-cs-quota-typea-hidden]'
+      '[data-ag-cs-quota-banner], [data-ag-cs-quota-slot], [data-ag-cs-quota-slim-active], [data-ag-cs-quota-head], [data-ag-cs-quota-head-has-close], [data-ag-cs-quota-unwrap], [data-ag-cs-quota-title], [data-ag-cs-quota-no-icon], [data-ag-cs-quota-body], [data-ag-cs-quota-summary], [data-ag-cs-quota-actions], [data-ag-cs-quota-plans-hidden], [data-ag-cs-quota-close], [data-ag-cs-quota-trim-turn], [data-ag-cs-quota-typea-hidden]'
     )
     .forEach((el) => {
       el.removeAttribute('data-ag-cs-quota-banner');
       el.removeAttribute('data-ag-cs-quota-slot');
+      el.removeAttribute('data-ag-cs-quota-slim-active');
       el.removeAttribute('data-ag-cs-quota-head');
       el.removeAttribute('data-ag-cs-quota-head-has-close');
       el.removeAttribute('data-ag-cs-quota-unwrap');

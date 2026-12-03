@@ -665,16 +665,17 @@ function buildRealisticV237Conversation(env, {
   };
 }
 
-// ── 3. Slim Banner Tagging + Crab Lift + Cleanup on Unmount / Style Off ─────
+// ── 3. Slim Banner Tagging + Temporarily Hide Crab/HUD/Rim + Cleanup ────────
 
-test('Type B card in agent-input-box tags slim banner attrs, skips 46px queued clearance, lifts crab via --ag-cs-crab-lift, and cleans up on unmount or style off', () => {
+test('Type B card in agent-input-box tags slim banner & data-ag-cs-quota-slim-active (hiding crab, top HUD bar, and rim progress without touching switches), skips 46px queued clearance, and cleans up on unmount or style off', () => {
   const env = createClaudeUiTestEnv({ language: 'zh-CN' });
   const dom = buildRealisticV237Conversation(env, { slotHeight: 40 });
-  env.inject({ mascot: 'crab', palette: 'claude', composerRestyle: true });
+  env.inject({ mascot: 'crab', hudTopBar: true, hudRimProgress: true, palette: 'claude', composerRestyle: true });
 
-  // Official card & slot tagged cleanly without moving any React DOM node
+  // Official card, slot, and inputBox tagged cleanly without moving any React DOM node
   assert.equal(dom.quotaCard.getAttribute('data-ag-cs-quota-banner'), 'slim');
   assert.equal(dom.quotaSlot.getAttribute('data-ag-cs-quota-slot'), '1');
+  assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
   assert.equal(dom.headerRow.getAttribute('data-ag-cs-quota-head'), '1');
   assert.equal(dom.headerRow.getAttribute('data-ag-cs-quota-head-has-close'), '1');
   assert.equal(dom.titleEl.getAttribute('data-ag-cs-quota-title'), '1');
@@ -684,34 +685,30 @@ test('Type B card in agent-input-box tags slim banner attrs, skips 46px queued c
   assert.equal(dom.closeBtn.getAttribute('data-ag-cs-quota-close'), '1');
   assert.equal(dom.quotaCard.parentElement, dom.quotaSlot, 'Never move React quotaCard node');
 
-  // syncCrabClearance skips 46px margin-bottom and lifts Clawd instead (40 + 6 = 46px)
+  // syncCrabClearance skips 46px margin-bottom and does not lift crab (crab is temporarily hidden via CSS)
   assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-queued'), false);
   assert.equal(dom.quotaSlot.style.getPropertyValue('margin-bottom'), '');
-  assert.equal(dom.composerCard.getAttribute('data-ag-cs-crab-lifted'), '1');
-  assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '46px');
+  assert.equal(dom.composerCard.hasAttribute('data-ag-cs-crab-lifted'), false);
+  assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '');
 
-  // Fallback height (44 + 6 = 50px) when layout height is 0
-  dom.quotaSlot.setRectHeight(0);
-  env.triggerSync();
-  assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '50px');
-
-  // Disabling Claude style (host palette + composerRestyle=false) cleans slim attrs and lowers crab
+  // Disabling Claude style (host palette + composerRestyle=false) cleans slim attrs and restores crab/HUD/rim visibility
   env.triggerSync({ palette: 'host', composerRestyle: false });
   assert.equal(dom.quotaCard.hasAttribute('data-ag-cs-quota-banner'), false);
   assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-quota-slot'), false);
+  assert.equal(dom.inputBox.hasAttribute('data-ag-cs-quota-slim-active'), false);
   assert.equal(dom.bodyEl.hasAttribute('title'), false);
   assert.equal(dom.composerCard.hasAttribute('data-ag-cs-crab-lifted'), false);
   assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '');
 
-  // Re-enable Claude style -> re-tags and re-lifts; then remove quota card -> full cleanup
-  dom.quotaSlot.setRectHeight(38);
+  // Re-enable Claude style -> re-tags slim-active; then remove quota card -> full cleanup
   env.triggerSync({ palette: 'claude', composerRestyle: true });
   assert.equal(dom.quotaCard.getAttribute('data-ag-cs-quota-banner'), 'slim');
-  assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '44px');
+  assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
 
   dom.quotaCard.remove();
   env.triggerSync();
   assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-quota-slot'), false);
+  assert.equal(dom.inputBox.hasAttribute('data-ag-cs-quota-slim-active'), false);
   assert.equal(dom.composerCard.hasAttribute('data-ag-cs-crab-lifted'), false);
   assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '');
   assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
@@ -850,12 +847,13 @@ test('clicking official close ×, disabling quotaAutoRetry, and destroy()/REMOVE
     assert.equal(env.countActiveIntervals(), 1);
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 1);
     assert.equal(dom.quotaCard.getAttribute('data-ag-cs-quota-banner'), 'slim');
-    assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '48px');
+    assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
 
     dom.closeBtn.click();
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
     assert.equal(dom.quotaCard.hasAttribute('data-ag-cs-quota-banner'), false);
     assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-quota-slot'), false);
+    assert.equal(dom.inputBox.hasAttribute('data-ag-cs-quota-slim-active'), false);
     assert.equal(dom.composerCard.hasAttribute('data-ag-cs-crab-lifted'), false);
     assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '');
     assert.equal(env.countActiveIntervals(), 0);
@@ -872,12 +870,13 @@ test('clicking official close ×, disabling quotaAutoRetry, and destroy()/REMOVE
     const dom = buildRealisticV237Conversation(env, { slotHeight: 40 });
     env.inject();
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 1);
-    assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '46px');
+    assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
 
     env.triggerSync({ quotaAutoRetry: false });
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
     assert.equal(dom.quotaCard.hasAttribute('data-ag-cs-quota-banner'), false);
     assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-quota-slot'), false);
+    assert.equal(dom.inputBox.hasAttribute('data-ag-cs-quota-slim-active'), false);
     assert.equal(dom.composerCard.hasAttribute('data-ag-cs-crab-lifted'), false);
     assert.equal(dom.composerCard.style.getPropertyValue('--ag-cs-crab-lift'), '');
     env.remove();
@@ -892,12 +891,14 @@ test('clicking official close ×, disabling quotaAutoRetry, and destroy()/REMOVE
     input.checked = true;
     input.dispatchEvent({ type: 'change' });
     assert.equal(env.countActiveIntervals(), 1);
+    assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
 
     env.remove();
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
     assert.equal(env.doc.querySelectorAll('.ag-cs-quota-retry-wrap').length, 0);
     assert.equal(dom.quotaCard.hasAttribute('data-ag-cs-quota-banner'), false);
     assert.equal(dom.quotaSlot.hasAttribute('data-ag-cs-quota-slot'), false);
+    assert.equal(dom.inputBox.hasAttribute('data-ag-cs-quota-slim-active'), false);
     assert.equal(dom.headerRow.hasAttribute('data-ag-cs-quota-head'), false);
     assert.equal(dom.bodyEl.hasAttribute('data-ag-cs-quota-body'), false);
     assert.equal(dom.actionRow.hasAttribute('data-ag-cs-quota-actions'), false);
@@ -909,13 +910,17 @@ test('clicking official close ×, disabling quotaAutoRetry, and destroy()/REMOVE
 
   // CSS & REMOVE_EXPRESSION invariants
   const css = fs.readFileSync(path.join(ROOT, 'src', 'style.css'), 'utf8');
-  assert.ok(css.includes('calc(100% + var(--ag-cs-crab-lift, 0px))'), 'Crab lift must use --ag-cs-crab-lift on bottom');
+  assert.ok(css.includes('[data-ag-cs-quota-slim-active="1"] .ag-cs-crab'), 'Slim banner must hide Clawd crab');
+  assert.ok(css.includes('[data-ag-cs-quota-slim-active="1"] .ag-cs-hud-top-bar'), 'Slim banner must hide top context HUD bar');
+  assert.ok(css.includes('[data-ag-cs-quota-slim-active="1"] .ag-cs-hud-rim-progress'), 'Slim banner must hide rim progress line');
+  assert.ok(css.includes('[data-ag-cs-quota-slim-active="1"] [data-ag-cs-rim="1"]'), 'Slim banner must hide rim border shadow');
   const quotaSection = css.slice(css.indexOf('/* ── Quota Exhausted Banner Auto-Retry Checkbox'));
   assert.ok(!quotaSection.includes(':has('), 'Quota dual-layer CSS must never use :has()');
   assert.ok(!quotaSection.includes('scrollbar-width'), 'Quota dual-layer CSS must never use scrollbar-width');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('.ag-cs-quota-chat-card'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('--ag-cs-crab-lift'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-banner'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-slim-active'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-summary'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-plans-hidden'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-trim-turn'));
