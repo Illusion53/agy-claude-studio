@@ -6,6 +6,8 @@
   "homeLayout": "studio",
   "homeRipple": true,
   "composerRestyle": true,
+  "stepTimelineStyle": "guide",
+  "workedForSummary": true,
   "mascot": "crab",
   "logoInk": "accent",
   "geminiLoader": true,
