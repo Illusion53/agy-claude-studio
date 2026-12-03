@@ -721,7 +721,11 @@ html[data-ag-cs-style] [data-testid="sidebar-split"] > div:nth-child(2) {
 
 /* Scope standard scrollbar styling to scroll containers (never universal `*`, which forces
    Blink RecalcStyle across thousands of PDF.js text-layer spans and inline nodes). */
-html[data-ag-cs-style] :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto, .ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
+html[data-ag-cs-style] :is(.ag-cs-home-panel, .ag-cs-ctx-popover, .ag-cs-ps-drawer, .ag-cs-script-chat-card):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element),
+html[data-ag-cs-style]:not(.overlay-scrollbars) :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto):not(.pdf-viewport):not([data-testid="pdf-viewport"]):not(.scrollbar-none):not(.jetski-scrollable-element) {
+  /* Host containers are skipped under `html.overlay-scrollbars`: the standard `scrollbar-width`
+     property would re-enable a native Windows scrollbar (with arrow steppers) beneath the host's
+     own overlay scrollbar. */
   scrollbar-width: thin;
   scrollbar-color: var(--ag-cs-scroll) transparent;
 }
@@ -1317,6 +1321,35 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card {
   gap: var(--ag-cs-composer-gap) !important;
   border-radius: 0 !important;
   overflow: visible !important;
+}
+
+/* Maximized side panel: Antigravity renders a single-line collapsed floating composer pill whose
+   own `.surface-composer-card` carries the pill chrome. Keep that native pill look instead of the
+   transparent two-tier wrapper above (no `:has()`). */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card,
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+  background: var(--ag-cs-composer-bg) !important;
+  border: 1px solid var(--ag-cs-border-2) !important;
+  border-radius: 21px !important;
+  padding: 0 6px 0 14px !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+}
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-floating-composer-pill > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb),
+html[data-ag-cs-style][data-ag-cs-composer="on"] [data-testid="aux-pane-floating-composer"][data-mode="collapsed"] > .surface-composer-card > div.relative.w-full:not(.ag-cs-na):not(.ag-cs-nb) {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Align v2.37.0 drag-over highlight (sidebar conversation mention & media drop) with Tier-1 rounded input box */
@@ -2032,7 +2065,6 @@ html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="automations-button
   border: none !important;
   background: transparent !important;
   border-radius: 6px !important;
-  font-size: 13px !important;
   font-weight: 500 !important;
 }
 html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="new-conversation-button"]:hover,
@@ -2062,9 +2094,9 @@ html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] button[data-testid="proj
 }
 /* Adaptive height & padding for two-line conversation rows with project/workspace badge */
 html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-subtext]:not([data-subtext=""]),
-html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"]:has([data-project-glyph]),
+html[data-ag-cs-style][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-has-glyph="1"],
 html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"][data-subtext]:not([data-subtext=""]),
-html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"]:has([data-project-glyph]) {
+html[data-ag-cs-style][data-ag-cs-sidebar-compact="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-has-glyph="1"] {
   min-height: 46px !important;
   height: auto !important;
   padding-top: 5px !important;
@@ -2144,7 +2176,20 @@ html[data-ag-cs-style] [data-testid="planner-response-text"] table {
   border-spacing: 0 !important;
   border: 1px solid var(--ag-cs-border-1) !important;
   border-radius: 10px !important;
-  overflow: hidden;
+}
+/* Round the outer corner cells instead of `overflow: hidden` on the table, so wide Markdown
+   tables keep scrolling horizontally inside the host's wrapper without clipping columns. */
+html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :first-child {
+  border-top-left-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table thead tr:first-child > :last-child {
+  border-top-right-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: 9px;
+}
+html[data-ag-cs-style] [data-testid="planner-response-text"] table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: 9px;
 }
 
 html[data-ag-cs-style] [data-testid="planner-response-text"] a {
