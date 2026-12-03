@@ -13420,11 +13420,41 @@
     };
   }
 
-  // ── Quota Exhausted Banner Auto-Retry ──────────────────────────────────
+  // ── Quota Exhausted Banner Auto-Retry / Auto-Continue ──────────────────
   const QUOTA_RETRY_WRAP_CLS = quotaRetryCore?.WRAP_CLASS || 'ag-cs-quota-retry-wrap';
-  const quotaRetryEntries = new Map(); // retryBtn -> entry
+  const quotaRetryEntries = new Map(); // retryBtn (Type A) or card (Type B) -> entry
+  const quotaRetryPendingTimers = new Set();
   let quotaRetryTickTimer = null;
   let quotaRetryInternalClick = false;
+  let quotaRetryComposing = false;
+
+  function scheduleQuotaRetryTimer(fn, delayMs) {
+    const id = setTimeout(() => {
+      quotaRetryPendingTimers.delete(id);
+      if (!destroyed) fn();
+    }, Math.max(0, Number(delayMs) || 0));
+    quotaRetryPendingTimers.add(id);
+    return id;
+  }
+
+  function clearAllQuotaRetryPendingTimers() {
+    for (const id of quotaRetryPendingTimers) {
+      clearTimeout(id);
+    }
+    quotaRetryPendingTimers.clear();
+  }
+
+  function onDocQuotaCompositionStart(ev) {
+    if (ev?.target?.closest && ev.target.closest('[data-testid="agent-input-box"]')) {
+      quotaRetryComposing = true;
+    }
+  }
+
+  function onDocQuotaCompositionEnd(ev) {
+    if (!ev?.target?.closest || ev.target.closest('[data-testid="agent-input-box"]')) {
+      quotaRetryComposing = false;
+    }
+  }
 
   function resolveQuotaRetryCascadeId(view) {
     if (view) {
@@ -13461,13 +13491,24 @@
     return false;
   }
 
-  function isQuotaRetryConversationActive(entry) {
-    if (!entry || !entry.retryBtn?.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
-      return false;
+  function isQuotaEntryActive(entry) {
+    if (!entry) return false;
+    if (entry.mode === 'continue') {
+      const st = entry.backoff?.status;
+      return st === 'armed' || st === 'verifying' || Boolean(entry.sending);
     }
-    if (isQuotaRetryNodeHidden(entry.view) || isQuotaRetryNodeHidden(entry.banner)) {
-      return false;
+    return Boolean(entry.armed);
+  }
+
+  function isQuotaRetryConversationActive(entry, opts = {}) {
+    if (!entry || !entry.view?.isConnected) return false;
+    if (entry.mode === 'retry') {
+      if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected) return false;
+      if (isQuotaRetryNodeHidden(entry.banner)) return false;
+    } else if (!opts.allowDetachedBanner) {
+      if (!entry.banner?.isConnected || isQuotaRetryNodeHidden(entry.banner)) return false;
     }
+    if (isQuotaRetryNodeHidden(entry.view)) return false;
     const activeCid = resolveActiveConversationIdForHost('', findHostReduxStore());
     const viewCid = resolveQuotaRetryCascadeId(entry.view);
     const curPath = typeof location !== 'undefined' ? String(location.pathname || '') : '';
@@ -13484,9 +13525,42 @@
   function updateQuotaRetryEntryLabel(entry, nowMs = Date.now()) {
     if (!entry || !quotaRetryCore) return;
     const lang = getLang();
-    const strings = quotaRetryCore.getQuotaRetryStrings(lang, uiText(lang));
+    const strings = quotaRetryCore.getQuotaRetryStrings(lang, uiText(lang), entry.mode);
+    if (entry.mode === 'continue') {
+      const st = entry.backoff?.status || 'idle';
+      const isVerifying = st === 'verifying' || Boolean(entry.sending);
+      const isArmed = st === 'armed';
+      if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
+        entry.wrap.setAttribute('title', strings.tooltip);
+        entry.wrap.setAttribute('data-ag-cs-quota-retry-mode', 'continue');
+        entry.wrap.setAttribute('data-ag-cs-quota-retry', isVerifying ? 'verifying' : isArmed ? 'armed' : 'idle');
+      }
+      if (entry.input) {
+        entry.input.checked = Boolean(isArmed || isVerifying);
+      }
+      if (entry.textEl) {
+        if (isVerifying) {
+          entry.textEl.textContent = strings.verifying;
+        } else if (isArmed) {
+          const remaining = Math.max(0, entry.backoff.targetAt - nowMs);
+          if (entry.backoff.attemptIndex >= 1) {
+            entry.textEl.textContent = strings.backoff(
+              entry.backoff.attemptIndex + 1,
+              remaining,
+              entry.backoff.maxAttempts
+            );
+          } else {
+            entry.textEl.textContent = strings.armed(remaining);
+          }
+        } else {
+          entry.textEl.textContent = strings.idle;
+        }
+      }
+      return;
+    }
     if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
       entry.wrap.setAttribute('title', strings.tooltip);
+      entry.wrap.setAttribute('data-ag-cs-quota-retry-mode', 'retry');
       entry.wrap.setAttribute('data-ag-cs-quota-retry', entry.armed ? 'armed' : 'idle');
     }
     if (entry.input) {
@@ -13500,7 +13574,7 @@
   function stopQuotaRetryTickerIfIdle() {
     if (quotaRetryTickTimer === null) return;
     for (const entry of quotaRetryEntries.values()) {
-      if (entry.armed) return;
+      if (isQuotaEntryActive(entry)) return;
     }
     clearInterval(quotaRetryTickTimer);
     quotaRetryTickTimer = null;
@@ -13508,14 +13582,14 @@
 
   function ensureQuotaRetryTicker() {
     if (quotaRetryTickTimer !== null || destroyed || !quotaRetryCore) return;
-    let hasArmed = false;
+    let hasActive = false;
     for (const entry of quotaRetryEntries.values()) {
-      if (entry.armed) {
-        hasArmed = true;
+      if (isQuotaEntryActive(entry)) {
+        hasActive = true;
         break;
       }
     }
-    if (!hasArmed) return;
+    if (!hasActive) return;
     quotaRetryTickTimer = setInterval(tickQuotaRetryEntries, quotaRetryCore.TICK_INTERVAL_MS);
   }
 
@@ -13523,16 +13597,52 @@
     if (!entry) return;
     entry.armed = false;
     entry.targetAt = 0;
+    if (entry.mode === 'continue') {
+      entry.fireGen = (entry.fireGen || 0) + 1;
+      entry.sending = false;
+      entry.fireSnapshot = null;
+      entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
+    }
     updateQuotaRetryEntryLabel(entry, Date.now());
     stopQuotaRetryTickerIfIdle();
   }
 
-  function removeQuotaRetryEntry(retryBtn) {
-    const entry = quotaRetryEntries.get(retryBtn);
+  function unbindQuotaContinueCloseBtn(entry) {
+    if (entry?.closeBtn && entry.onCloseClick && typeof entry.closeBtn.removeEventListener === 'function') {
+      try {
+        entry.closeBtn.removeEventListener('click', entry.onCloseClick);
+      } catch {}
+    }
+    if (entry) {
+      entry.closeBtn = null;
+      entry.onCloseClick = null;
+    }
+  }
+
+  function bindQuotaContinueCloseBtn(entry, closeBtn) {
+    if (!entry || entry.closeBtn === closeBtn) return;
+    unbindQuotaContinueCloseBtn(entry);
+    if (!closeBtn || typeof closeBtn.addEventListener !== 'function') return;
+    entry.closeBtn = closeBtn;
+    entry.onCloseClick = () => {
+      disarmQuotaRetryEntry(entry);
+    };
+    closeBtn.addEventListener('click', entry.onCloseClick);
+  }
+
+  function removeQuotaRetryEntry(key) {
+    const entry = quotaRetryEntries.get(key);
     if (!entry) return;
     entry.armed = false;
     entry.targetAt = 0;
-    quotaRetryEntries.delete(retryBtn);
+    if (entry.mode === 'continue') {
+      entry.fireGen = (entry.fireGen || 0) + 1;
+      entry.sending = false;
+      entry.fireSnapshot = null;
+      entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
+      unbindQuotaContinueCloseBtn(entry);
+    }
+    quotaRetryEntries.delete(key);
     try {
       if (entry.input && entry.onChange && typeof entry.input.removeEventListener === 'function') {
         entry.input.removeEventListener('change', entry.onChange);
@@ -13547,8 +13657,168 @@
     stopQuotaRetryTickerIfIdle();
   }
 
+  function isComposerEmptyAndIdle(ed) {
+    if (!ed || !ed.isConnected) return false;
+    if (quotaRetryComposing || ed._agCsComposing) return false;
+    const lex = ed.__lexicalEditor;
+    if (lex && typeof lex.getEditorState === 'function') {
+      try {
+        const root = lex.getEditorState()?.toJSON?.()?.root;
+        const paras = Array.isArray(root?.children) ? root.children : [];
+        for (let i = 0; i < paras.length; i += 1) {
+          const children = Array.isArray(paras[i]?.children) ? paras[i].children : [];
+          for (let j = 0; j < children.length; j += 1) {
+            const node = children[j];
+            if (!node) continue;
+            if (node.type === 'text') {
+              if (String(node.text || '').replace(/[\u200b\u00a0\s]/g, '')) return false;
+            } else if (node.type !== 'linebreak') {
+              return false;
+            }
+          }
+        }
+      } catch {}
+    }
+    if (typeof ed.querySelector === 'function' && ed.querySelector('[data-lexical-decorator="true"]')) {
+      return false;
+    }
+    const plain = String(ed.textContent || '').replace(/[\u200b\u00a0\s]/g, '');
+    return plain.length === 0;
+  }
+
+  function findComposerSendButton(inputBox) {
+    if (!inputBox || typeof inputBox.querySelectorAll !== 'function') return null;
+    const composerScope = inputBox.querySelector?.('.surface-composer-card') || inputBox;
+    const buttons = composerScope.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+      const btn = buttons[i];
+      if (!btn || !btn.isConnected || isOwnPluginNode(btn)) continue;
+      if (isQuotaRetryNodeHidden(btn)) continue;
+      const disabled =
+        Boolean(btn.disabled) ||
+        (typeof btn.getAttribute === 'function' &&
+          (btn.getAttribute('disabled') !== null || btn.getAttribute('aria-disabled') === 'true'));
+      if (disabled) continue;
+      const tid = String(btn.getAttribute?.('data-testid') || '');
+      if (/voice|stop|cancel|mic|audio/i.test(tid)) continue;
+      const bType = String(btn.getAttribute?.('type') || '');
+      const aria = String(btn.getAttribute?.('aria-label') || '');
+      const title = String(btn.getAttribute?.('title') || '');
+      const btnText = String(btn.textContent || '').trim();
+      if (/voice|stop|cancel|mic|audio|停止|取消|语音|語音/i.test(aria) && !/send|submit|发送|發送|傳送|送信/i.test(aria)) {
+        continue;
+      }
+      if (
+        bType === 'submit' ||
+        /send|submit/i.test(tid) ||
+        /\b(?:send|submit)\b|发送|發送|傳送|送信/i.test(aria) ||
+        /\b(?:send|submit)\b|发送|發送|傳送|送信/i.test(title) ||
+        /^(?:send|submit|发送|發送|傳送|送信)$/i.test(btnText)
+      ) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function insertPromptIntoLexicalEditor(ed, prompt) {
+    if (!ed || !ed.isConnected || !prompt) return false;
+    try {
+      if (typeof ed.focus === 'function') ed.focus();
+      try {
+        if (typeof window !== 'undefined' && typeof window.getSelection === 'function' && typeof document.createRange === 'function') {
+          const sel = window.getSelection();
+          if (sel) {
+            const range = document.createRange();
+            const target = ed.lastElementChild || ed;
+            range.selectNodeContents(target);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+      } catch {}
+      if (typeof document.execCommand === 'function') {
+        const ok = Boolean(document.execCommand('insertText', false, prompt));
+        if (ok) return true;
+      }
+      if (typeof InputEvent === 'function' && typeof ed.dispatchEvent === 'function') {
+        const beforeEv = new InputEvent('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          data: prompt,
+          inputType: 'insertText',
+        });
+        const res = ed.dispatchEvent(beforeEv);
+        if (res === false || beforeEv.defaultPrevented) return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function countQuotaErrorSteps(view, onlyAfterIndex = 0) {
+    if (!view || !quotaRetryCore || typeof view.querySelectorAll !== 'function') {
+      return { count: 0, latestResetAt: 0 };
+    }
+    const stepRows = view.querySelectorAll('[data-step-rows="true"]');
+    let count = 0;
+    let latestResetAt = 0;
+    const now = Date.now();
+    for (let i = 0; i < stepRows.length; i += 1) {
+      const container = stepRows[i];
+      const items = container?.children && container.children.length ? container.children : [container];
+      for (let j = 0; j < items.length; j += 1) {
+        const item = items[j];
+        if (!item || isOwnPluginNode(item)) continue;
+        const txt = quotaRetryCore.extractBannerTextWithoutOwnNodes(item);
+        if (quotaRetryCore.isQuotaExhaustedText(txt)) {
+          if (count >= onlyAfterIndex) {
+            const ts = quotaRetryCore.parseResetTargetMs(txt, now);
+            if (ts && ts > latestResetAt) latestResetAt = ts;
+          }
+          count += 1;
+        }
+      }
+    }
+    return { count, latestResetAt };
+  }
+
+  function captureConversationFireSnapshot(view, cardEl) {
+    const resps = view && typeof view.querySelectorAll === 'function' ? view.querySelectorAll('[data-testid="agent-response"]') : [];
+    const lastResp = resps.length > 0 ? resps[resps.length - 1] : null;
+    const errStats = countQuotaErrorSteps(view);
+    return {
+      responseCount: resps.length,
+      lastResponseLen: lastResp ? String(lastResp.textContent || '').trim().length : 0,
+      errorRowCount: errStats.count,
+      cardRef: cardEl || null,
+    };
+  }
+
+  function isConversationProgressingAfterFire(view, snapshot) {
+    if (!view || !snapshot) return false;
+    if (typeof view.querySelector === 'function') {
+      const busy = view.querySelector('[data-testid="agent-loading"], [data-testid="stop-button"], [data-testid="cancel-button"]');
+      if (busy && !isQuotaRetryNodeHidden(busy)) return true;
+    }
+    if (typeof view.querySelectorAll === 'function') {
+      const resps = view.querySelectorAll('[data-testid="agent-response"]');
+      if (resps.length > snapshot.responseCount) {
+        const newest = resps[resps.length - 1];
+        const txt = String(newest?.textContent || '').trim();
+        if (txt && !quotaRetryCore.isQuotaExhaustedText(txt)) return true;
+      } else if (resps.length === snapshot.responseCount && resps.length > 0) {
+        const lastTxt = String(resps[resps.length - 1]?.textContent || '').trim();
+        if (lastTxt.length > snapshot.lastResponseLen) return true;
+      }
+    }
+    return false;
+  }
+
   function fireQuotaRetryEntry(entry, nowMs) {
-    if (!entry || !entry.armed || entry.fired || destroyed) return false;
+    if (!entry || entry.mode !== 'retry' || !entry.armed || entry.fired || destroyed) return false;
     const btn = entry.retryBtn;
     const disabled =
       Boolean(btn.disabled) ||
@@ -13560,7 +13830,7 @@
     }
     // Revalidate the live banner text right before clicking so a reused non-quota error
     // banner can never be clicked at the expiry boundary.
-    const liveHit = quotaRetryCore.findQuotaBannerForRetryButton(btn, entry.view, { allowZeroDuration: true });
+    const liveHit = quotaRetryCore.findQuotaBannerForRetryButton(btn, entry.view, { allowZeroDuration: true, nowMs });
     if (!liveHit) {
       disarmQuotaRetryEntry(entry);
       return false;
@@ -13582,15 +13852,253 @@
     return true;
   }
 
+  function fireQuotaContinueEntry(entry, nowMs) {
+    if (!entry || entry.mode !== 'continue' || entry.backoff?.status !== 'armed' || entry.sending || destroyed) {
+      return false;
+    }
+    if (!isQuotaRetryConversationActive(entry) || !entry.wrap?.isConnected) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    const liveCards = quotaRetryCore.findQuotaLimitCards(entry.view, { allowZeroDuration: true, nowMs });
+    const liveHit = liveCards.find((h) => h.card === entry.banner) || liveCards[0] || null;
+    if (!liveHit) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    if (liveHit.resetAt > 0) {
+      const reanchor = quotaRetryCore.reanchorBackoffIfLater(entry.backoff, liveHit.resetAt, nowMs);
+      if (reanchor.reanchored) {
+        entry.backoff = reanchor.state;
+        entry.resetAt = reanchor.state.resetAt;
+        entry.targetAt = reanchor.state.targetAt;
+        entry.armed = true;
+        updateQuotaRetryEntryLabel(entry, nowMs);
+        return false;
+      }
+    }
+
+    const inputBox = entry.view.querySelector?.('[data-testid="agent-input-box"]') || null;
+    const ed =
+      inputBox?.querySelector?.('[data-lexical-editor="true"][contenteditable="true"]') ||
+      inputBox?.querySelector?.('[contenteditable="true"]') ||
+      null;
+    if (!inputBox || !ed || !ed.isConnected || isQuotaRetryNodeHidden(inputBox)) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    if (!isComposerEmptyAndIdle(ed)) {
+      // Never clobber an active user draft or IME composition.
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+
+    const prompt = quotaRetryCore.getQuotaResumePrompt(getLang());
+    const snapshot = captureConversationFireSnapshot(entry.view, entry.banner);
+    const myGen = (entry.fireGen || 0) + 1;
+    entry.fireGen = myGen;
+    entry.sending = true;
+    entry.fireSnapshot = snapshot;
+    entry.backoff = quotaRetryCore.markBackoffFired(entry.backoff, nowMs, quotaRetryCore.VERIFY_WINDOW_MS);
+    entry.armed = false;
+    entry.targetAt = 0;
+    updateQuotaRetryEntryLabel(entry, nowMs);
+    ensureQuotaRetryTicker();
+
+    const inserted = insertPromptIntoLexicalEditor(ed, prompt);
+    if (!inserted) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+
+    const retryDelays = [50, 120, 240];
+    let retryIdx = 0;
+
+    const attemptSubmit = () => {
+      if (
+        destroyed ||
+        entry.fireGen !== myGen ||
+        entry.backoff?.status !== 'verifying' ||
+        !isQuotaRetryConversationActive(entry, { allowDetachedBanner: true }) ||
+        quotaRetryComposing ||
+        ed._agCsComposing
+      ) {
+        if (entry.fireGen === myGen) entry.sending = false;
+        return;
+      }
+      const sendBtn = findComposerSendButton(inputBox);
+      if (sendBtn) {
+        entry.sending = false;
+        quotaRetryInternalClick = true;
+        try {
+          if (typeof sendBtn.click === 'function') sendBtn.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+        return;
+      }
+      if (retryIdx < retryDelays.length) {
+        const delay = retryDelays[retryIdx++];
+        scheduleQuotaRetryTimer(attemptSubmit, delay);
+        return;
+      }
+      // Fallback: if Lexical has committed text but Send button has no standard selector, trigger Enter.
+      entry.sending = false;
+      const hasCommittedText = String(ed.textContent || '').replace(/[\u200b\u00a0\s]/g, '').length > 0;
+      if (hasCommittedText && typeof ed.dispatchEvent === 'function') {
+        quotaRetryInternalClick = true;
+        try {
+          const ev =
+            typeof KeyboardEvent === 'function'
+              ? new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })
+              : { type: 'keydown', key: 'Enter', shiftKey: false, isComposing: false };
+          ed.dispatchEvent(ev);
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+      } else {
+        disarmQuotaRetryEntry(entry);
+      }
+    };
+
+    // Wait microtask + animation frame (or short timer fallback) so Lexical commits the inserted text
+    // and Antigravity swaps voice-start-button to the enabled Send button before clicking.
+    Promise.resolve().then(() => {
+      if (destroyed || entry.fireGen !== myGen) return;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (!destroyed && entry.fireGen === myGen) attemptSubmit();
+        });
+      } else {
+        scheduleQuotaRetryTimer(attemptSubmit, 16);
+      }
+    });
+
+    return true;
+  }
+
+  function applyQuotaContinueFailure(entry, liveResetAt, nowMs) {
+    if (!entry || entry.mode !== 'continue') return;
+    if (liveResetAt > 0) {
+      const reanchor = quotaRetryCore.reanchorBackoffIfLater(entry.backoff, liveResetAt, nowMs);
+      if (reanchor.reanchored) {
+        entry.backoff = reanchor.state;
+        entry.resetAt = reanchor.state.resetAt;
+        entry.targetAt = reanchor.state.targetAt;
+        entry.armed = true;
+        entry.fireSnapshot = null;
+        updateQuotaRetryEntryLabel(entry, nowMs);
+        ensureQuotaRetryTicker();
+        return;
+      }
+    }
+    const next = quotaRetryCore.advanceBackoffAfterFailure(entry.backoff, nowMs);
+    if (next.status === 'exhausted') {
+      disarmQuotaRetryEntry(entry);
+      return;
+    }
+    entry.backoff = next;
+    entry.targetAt = next.targetAt;
+    entry.armed = true;
+    entry.fireSnapshot = null;
+    updateQuotaRetryEntryLabel(entry, nowMs);
+    ensureQuotaRetryTicker();
+  }
+
+  function evaluateQuotaContinueVerification(entry, nowMs) {
+    if (!entry || entry.mode !== 'continue' || entry.backoff?.status !== 'verifying' || entry.sending) return;
+    if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })) {
+      disarmQuotaRetryEntry(entry);
+      if (!entry.banner?.isConnected) removeQuotaRetryEntry(entry.key);
+      return;
+    }
+
+    const liveCards = quotaRetryCore.findQuotaLimitCards(entry.view, { allowZeroDuration: true, nowMs });
+    const liveCardHit = liveCards[0] || null;
+    const prevErrCount = entry.fireSnapshot ? entry.fireSnapshot.errorRowCount : 0;
+    const errStats = countQuotaErrorSteps(entry.view, prevErrCount);
+    const hasNewErrorStep = Boolean(entry.fireSnapshot && errStats.count > prevErrCount);
+    const cardReplaced = Boolean(
+      liveCardHit && entry.fireSnapshot && entry.fireSnapshot.cardRef && liveCardHit.card !== entry.fireSnapshot.cardRef
+    );
+    const liveResetAt = Math.max(liveCardHit?.resetAt || 0, hasNewErrorStep ? errStats.latestResetAt || 0 : 0);
+
+    // Re-anchor immediately if the host surfaced a genuinely later reset timestamp.
+    if (liveResetAt > 0) {
+      const reanchor = quotaRetryCore.reanchorBackoffIfLater(entry.backoff, liveResetAt, nowMs);
+      if (reanchor.reanchored) {
+        entry.backoff = reanchor.state;
+        entry.resetAt = reanchor.state.resetAt;
+        entry.targetAt = reanchor.state.targetAt;
+        entry.armed = true;
+        entry.fireSnapshot = null;
+        updateQuotaRetryEntryLabel(entry, nowMs);
+        ensureQuotaRetryTicker();
+        return;
+      }
+    }
+
+    if (hasNewErrorStep || cardReplaced) {
+      applyQuotaContinueFailure(entry, liveResetAt, nowMs);
+      return;
+    }
+
+    if (isConversationProgressingAfterFire(entry.view, entry.fireSnapshot)) {
+      entry.backoff = quotaRetryCore.completeBackoff(entry.backoff);
+      disarmQuotaRetryEntry(entry);
+      if (!entry.banner?.isConnected) removeQuotaRetryEntry(entry.key);
+      return;
+    }
+
+    if (nowMs >= entry.backoff.verifyUntil) {
+      if (liveCardHit && !isQuotaRetryNodeHidden(liveCardHit.card)) {
+        applyQuotaContinueFailure(entry, liveResetAt, nowMs);
+      } else {
+        entry.backoff = quotaRetryCore.completeBackoff(entry.backoff);
+        disarmQuotaRetryEntry(entry);
+        if (!entry.banner?.isConnected) removeQuotaRetryEntry(entry.key);
+      }
+    } else {
+      updateQuotaRetryEntryLabel(entry, nowMs);
+    }
+  }
+
   function tickQuotaRetryEntries() {
     if (destroyed) {
       teardownQuotaAutoRetry();
       return;
     }
     const now = Date.now();
-    for (const [btn, entry] of Array.from(quotaRetryEntries.entries())) {
-      if (!btn.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
-        removeQuotaRetryEntry(btn);
+    for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (entry.mode === 'continue') {
+        const st = entry.backoff?.status;
+        if (st === 'verifying') {
+          if (!entry.view?.isConnected) {
+            removeQuotaRetryEntry(key);
+            continue;
+          }
+          evaluateQuotaContinueVerification(entry, now);
+          continue;
+        }
+        if (!entry.banner?.isConnected || !entry.view?.isConnected) {
+          removeQuotaRetryEntry(key);
+          continue;
+        }
+        if (st !== 'armed') continue;
+        if (!isQuotaRetryConversationActive(entry)) {
+          disarmQuotaRetryEntry(entry);
+          continue;
+        }
+        if (now >= entry.backoff.targetAt) {
+          fireQuotaContinueEntry(entry, now);
+          continue;
+        }
+        updateQuotaRetryEntryLabel(entry, now);
+        continue;
+      }
+
+      if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+        removeQuotaRetryEntry(key);
         continue;
       }
       if (!entry.armed) continue;
@@ -13609,9 +14117,14 @@
 
   function checkQuotaRetryConversationSwitches() {
     if (!quotaRetryEntries.size) return;
-    for (const entry of quotaRetryEntries.values()) {
-      if (entry.armed && !isQuotaRetryConversationActive(entry)) {
+    for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (!isQuotaEntryActive(entry)) continue;
+      const allowDetached = entry.mode === 'continue' && (entry.backoff?.status === 'verifying' || entry.sending);
+      if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: allowDetached })) {
         disarmQuotaRetryEntry(entry);
+        if (entry.mode === 'continue' && !entry.banner?.isConnected) {
+          removeQuotaRetryEntry(key);
+        }
       }
     }
   }
@@ -13622,14 +14135,17 @@
     const sourceCid = sourceView
       ? resolveQuotaRetryCascadeId(sourceView)
       : resolveActiveConversationIdForHost('', findHostReduxStore());
-    for (const entry of quotaRetryEntries.values()) {
-      if (!entry.armed) continue;
+    for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (!isQuotaEntryActive(entry)) continue;
       if (
         !sourceView ||
         entry.view === sourceView ||
         (sourceCid && entry.cascadeId && sameCascadeId(sourceCid, entry.cascadeId))
       ) {
         disarmQuotaRetryEntry(entry);
+        if (entry.mode === 'continue' && !entry.banner?.isConnected) {
+          removeQuotaRetryEntry(key);
+        }
       }
     }
   }
@@ -13647,12 +14163,25 @@
     return true;
   }
 
-  function mountQuotaRetryWidget(view, banner, retryBtn, durationMs) {
-    if (!quotaRetryCore || !retryBtn?.parentElement) return null;
+  function attachQuotaContinueWrapToActionRow(actionRow, anchorBtn, wrap) {
+    if (!actionRow || !wrap) return false;
+    const ref = anchorBtn && anchorBtn.parentElement === actionRow ? anchorBtn : actionRow.children?.[0] || null;
+    if (ref && ref !== wrap && typeof actionRow.insertBefore === 'function') {
+      actionRow.insertBefore(wrap, ref);
+    } else if (typeof actionRow.appendChild === 'function') {
+      actionRow.appendChild(wrap);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  function createQuotaCheckboxDom(mode) {
     const wrap = document.createElement('label');
     wrap.className = QUOTA_RETRY_WRAP_CLS;
     wrap.setAttribute('data-ag-no-i18n', '1');
     wrap.setAttribute('data-ag-cs-quota-retry', 'idle');
+    wrap.setAttribute('data-ag-cs-quota-retry-mode', mode);
 
     const input = document.createElement('input');
     input.type = 'checkbox';
@@ -13670,8 +14199,16 @@
     wrap.appendChild(input);
     wrap.appendChild(box);
     wrap.appendChild(textEl);
+    return { wrap, input, textEl };
+  }
+
+  function mountQuotaRetryWidget(view, banner, retryBtn, durationMs, resetAt = 0, resetKind = 'relative') {
+    if (!quotaRetryCore || !retryBtn?.parentElement) return null;
+    const { wrap, input, textEl } = createQuotaCheckboxDom('retry');
 
     const entry = {
+      key: retryBtn,
+      mode: 'retry',
       retryBtn,
       banner,
       view,
@@ -13681,6 +14218,8 @@
       cascadeId: resolveQuotaRetryCascadeId(view),
       pathname: typeof location !== 'undefined' ? String(location.pathname || '') : '',
       lastParsedMs: durationMs,
+      resetAt,
+      resetKind,
       armed: false,
       targetAt: 0,
       fired: false,
@@ -13694,18 +14233,23 @@
     entry.onChange = () => {
       if (destroyed) return;
       if (input.checked) {
+        const now = Date.now();
         const freshText = quotaRetryCore.extractBannerTextWithoutOwnNodes(entry.banner);
-        const freshMs = quotaRetryCore.parseResetDurationMs(freshText);
-        const effectiveMs = freshMs !== null ? freshMs : entry.lastParsedMs;
+        const info = quotaRetryCore.parseResetInfo(freshText, now);
+        const effectiveMs = info ? info.durationMs : entry.lastParsedMs;
         if (!effectiveMs || effectiveMs <= 0) {
           disarmQuotaRetryEntry(entry);
           return;
         }
         entry.lastParsedMs = effectiveMs;
+        entry.resetAt = info ? info.resetAt : Math.round(now + effectiveMs);
+        entry.resetKind = info ? info.kind : entry.resetKind;
         entry.cascadeId = resolveQuotaRetryCascadeId(entry.view);
         entry.pathname = typeof location !== 'undefined' ? String(location.pathname || '') : '';
-        const now = Date.now();
-        entry.targetAt = quotaRetryCore.computeTargetAt(now, effectiveMs, quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS);
+        entry.targetAt =
+          info && info.kind === 'absolute'
+            ? Math.max(Math.round(now + quotaRetryCore.MIN_DURATION_MS), Math.round(info.resetAt + quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS))
+            : quotaRetryCore.computeTargetAt(now, effectiveMs, quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS);
         entry.armed = true;
         entry.fired = false;
         updateQuotaRetryEntryLabel(entry, now);
@@ -13730,6 +14274,108 @@
     return entry;
   }
 
+  function mountQuotaContinueWidget(view, hit) {
+    if (!quotaRetryCore || !hit?.card || !hit?.actionRow) return null;
+    const { wrap, input, textEl } = createQuotaCheckboxDom('continue');
+
+    const entry = {
+      key: hit.card,
+      mode: 'continue',
+      retryBtn: null,
+      banner: hit.card,
+      actionRow: hit.actionRow,
+      anchorBtn: hit.anchorBtn,
+      closeBtn: null,
+      onCloseClick: null,
+      view,
+      wrap,
+      input,
+      textEl,
+      cascadeId: resolveQuotaRetryCascadeId(view),
+      pathname: typeof location !== 'undefined' ? String(location.pathname || '') : '',
+      lastParsedMs: hit.durationMs,
+      resetAt: hit.resetAt,
+      resetKind: hit.resetKind,
+      backoff: quotaRetryCore.createBackoffState(),
+      fireSnapshot: null,
+      fireGen: 0,
+      sending: false,
+      armed: false,
+      targetAt: 0,
+      onChange: null,
+      onWrapClick: null,
+    };
+
+    entry.onWrapClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    };
+    entry.onChange = () => {
+      if (destroyed) return;
+      if (input.checked) {
+        const now = Date.now();
+        const freshText = quotaRetryCore.extractBannerTextWithoutOwnNodes(entry.banner);
+        const info = quotaRetryCore.parseResetInfo(freshText, now);
+        const resetAt = info ? info.resetAt : entry.resetAt || (entry.lastParsedMs ? now + entry.lastParsedMs : 0);
+        if (!resetAt || resetAt <= 0) {
+          disarmQuotaRetryEntry(entry);
+          return;
+        }
+        entry.lastParsedMs = info ? info.durationMs : entry.lastParsedMs;
+        entry.resetAt = resetAt;
+        entry.resetKind = info ? info.kind : entry.resetKind;
+        entry.cascadeId = resolveQuotaRetryCascadeId(entry.view);
+        entry.pathname = typeof location !== 'undefined' ? String(location.pathname || '') : '';
+        entry.fireSnapshot = null;
+        entry.sending = false;
+        entry.backoff = quotaRetryCore.armBackoff(resetAt, now);
+        entry.armed = entry.backoff.status === 'armed';
+        entry.targetAt = entry.backoff.targetAt;
+        updateQuotaRetryEntryLabel(entry, now);
+        ensureQuotaRetryTicker();
+      } else {
+        disarmQuotaRetryEntry(entry);
+      }
+    };
+
+    if (typeof wrap.addEventListener === 'function') {
+      wrap.addEventListener('click', entry.onWrapClick);
+    }
+    if (typeof input.addEventListener === 'function') {
+      input.addEventListener('change', entry.onChange);
+    }
+    bindQuotaContinueCloseBtn(entry, hit.closeBtn);
+
+    if (!attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, wrap)) {
+      unbindQuotaContinueCloseBtn(entry);
+      return null;
+    }
+    quotaRetryEntries.set(hit.card, entry);
+    updateQuotaRetryEntryLabel(entry, Date.now());
+    return entry;
+  }
+
+  function adoptVerifyingContinueEntryForCard(view, hit, nowMs) {
+    const viewCid = resolveQuotaRetryCascadeId(view);
+    for (const [oldKey, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (entry.mode !== 'continue') continue;
+      if (entry.backoff?.status !== 'verifying' && !entry.sending) continue;
+      const sameView = entry.view === view || (viewCid && entry.cascadeId && sameCascadeId(viewCid, entry.cascadeId));
+      if (!sameView || oldKey === hit.card) continue;
+      quotaRetryEntries.delete(oldKey);
+      entry.key = hit.card;
+      entry.view = view;
+      entry.banner = hit.card;
+      entry.actionRow = hit.actionRow;
+      entry.anchorBtn = hit.anchorBtn;
+      bindQuotaContinueCloseBtn(entry, hit.closeBtn);
+      attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, entry.wrap);
+      quotaRetryEntries.set(hit.card, entry);
+      evaluateQuotaContinueVerification(entry, nowMs);
+      return entry;
+    }
+    return null;
+  }
+
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
     if (cfg.quotaAutoRetry === false) {
@@ -13737,7 +14383,8 @@
       return;
     }
     checkQuotaRetryConversationSwitches();
-    const seenButtons = new Set();
+    const now = Date.now();
+    const seenKeys = new Set();
     const views =
       typeof document.querySelectorAll === 'function'
         ? document.querySelectorAll('[data-testid="conversation-view"]')
@@ -13745,20 +14392,21 @@
     for (let i = 0; i < views.length; i += 1) {
       const view = views[i];
       if (!view || isOwnPluginNode(view)) continue;
+
+      // 1. Type A: native Retry button inside quota-exhausted banner
       const buttons = typeof view.querySelectorAll === 'function' ? view.querySelectorAll('button') : [];
       for (let j = 0; j < buttons.length; j += 1) {
         const btn = buttons[j];
         if (!btn || !quotaRetryCore.isRetryButton(btn)) continue;
         if (isOwnPluginNode(btn)) continue;
-        if (btn.closest && btn.closest('[data-testid="agent-input-box"], .surface-composer-card, pre, code')) {
-          continue;
-        }
+        if (quotaRetryCore.isExcludedQuotaCardContext(btn)) continue;
         const existing = quotaRetryEntries.get(btn);
         const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, {
           allowZeroDuration: Boolean(existing?.armed),
+          nowMs: now,
         });
         if (!hit) continue;
-        seenButtons.add(btn);
+        seenKeys.add(btn);
         if (existing) {
           existing.view = view;
           existing.banner = hit.banner;
@@ -13767,10 +14415,12 @@
           }
           if (hit.durationMs !== null && hit.durationMs !== existing.lastParsedMs) {
             existing.lastParsedMs = hit.durationMs;
+            existing.resetAt = hit.resetAt;
+            existing.resetKind = hit.resetKind;
             if (existing.armed) {
               existing.targetAt = quotaRetryCore.reconcileTargetAt(
                 existing.targetAt,
-                Date.now(),
+                now,
                 hit.durationMs,
                 quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS
               );
@@ -13779,27 +14429,110 @@
           if (existing.armed && !isQuotaRetryConversationActive(existing)) {
             disarmQuotaRetryEntry(existing);
           } else {
-            updateQuotaRetryEntryLabel(existing, Date.now());
+            updateQuotaRetryEntryLabel(existing, now);
           }
         } else if (hit.durationMs !== null) {
-          mountQuotaRetryWidget(view, hit.banner, btn, hit.durationMs);
+          mountQuotaRetryWidget(view, hit.banner, btn, hit.durationMs, hit.resetAt, hit.resetKind);
+        }
+      }
+
+      // 2. Type B: floating quota-limit card without Retry button (View plans / Enable overages)
+      const typeBCards = quotaRetryCore.findQuotaLimitCards(view, { allowZeroDuration: true, nowMs: now });
+      for (let k = 0; k < typeBCards.length; k += 1) {
+        const hit = typeBCards[k];
+        if (!hit || !hit.card || isOwnPluginNode(hit.card)) continue;
+        let existing = quotaRetryEntries.get(hit.card);
+        if (!existing) {
+          existing = adoptVerifyingContinueEntryForCard(view, hit, now);
+        }
+        if (existing) {
+          seenKeys.add(hit.card);
+          existing.view = view;
+          existing.banner = hit.card;
+          existing.actionRow = hit.actionRow;
+          existing.anchorBtn = hit.anchorBtn;
+          bindQuotaContinueCloseBtn(existing, hit.closeBtn);
+          if (!existing.wrap.isConnected && hit.actionRow) {
+            attachQuotaContinueWrapToActionRow(hit.actionRow, hit.anchorBtn, existing.wrap);
+          }
+          if (hit.resetAt > 0) {
+            existing.lastParsedMs = hit.durationMs;
+            existing.resetKind = hit.resetKind;
+            if (existing.backoff?.status === 'armed' || existing.backoff?.status === 'verifying') {
+              const reanchor = quotaRetryCore.reanchorBackoffIfLater(existing.backoff, hit.resetAt, now);
+              if (reanchor.reanchored) {
+                existing.backoff = reanchor.state;
+                existing.resetAt = reanchor.state.resetAt;
+                existing.targetAt = reanchor.state.targetAt;
+                existing.armed = true;
+                existing.fireSnapshot = null;
+              } else if (existing.backoff.status === 'armed' && existing.backoff.attemptIndex === 0) {
+                if (hit.resetKind === 'relative' && hit.durationMs !== null) {
+                  const reconciled = quotaRetryCore.reconcileTargetAt(
+                    existing.backoff.targetAt,
+                    now,
+                    hit.durationMs,
+                    quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS
+                  );
+                  if (reconciled !== existing.backoff.targetAt) {
+                    existing.backoff = {
+                      ...existing.backoff,
+                      targetAt: reconciled,
+                      resetAt: Math.max(now, reconciled - quotaRetryCore.DEFAULT_SAFETY_BUFFER_MS),
+                    };
+                    existing.targetAt = reconciled;
+                    existing.resetAt = existing.backoff.resetAt;
+                  }
+                } else if (
+                  hit.resetKind === 'absolute' &&
+                  existing.backoff.resetAt - hit.resetAt > quotaRetryCore.TARGET_DRIFT_TOLERANCE_MS
+                ) {
+                  existing.backoff = quotaRetryCore.armBackoff(hit.resetAt, now);
+                  existing.resetAt = existing.backoff.resetAt;
+                  existing.targetAt = existing.backoff.targetAt;
+                }
+              }
+            } else {
+              existing.resetAt = hit.resetAt;
+            }
+          }
+          if (existing.backoff?.status === 'verifying') {
+            evaluateQuotaContinueVerification(existing, now);
+          } else if (existing.backoff?.status === 'armed' && !isQuotaRetryConversationActive(existing)) {
+            disarmQuotaRetryEntry(existing);
+          } else {
+            updateQuotaRetryEntryLabel(existing, now);
+          }
+        } else if (hit.durationMs !== null || hit.resetAt > 0) {
+          const mounted = mountQuotaContinueWidget(view, hit);
+          if (mounted) seenKeys.add(hit.card);
         }
       }
     }
-    for (const btn of Array.from(quotaRetryEntries.keys())) {
-      if (!seenButtons.has(btn)) {
-        removeQuotaRetryEntry(btn);
+
+    for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (seenKeys.has(key)) continue;
+      if (
+        entry.mode === 'continue' &&
+        (entry.backoff?.status === 'verifying' || entry.sending) &&
+        entry.view?.isConnected &&
+        isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })
+      ) {
+        continue;
       }
+      removeQuotaRetryEntry(key);
     }
   }
 
   function teardownQuotaAutoRetry() {
+    clearAllQuotaRetryPendingTimers();
+    quotaRetryComposing = false;
     if (quotaRetryTickTimer !== null) {
       clearInterval(quotaRetryTickTimer);
       quotaRetryTickTimer = null;
     }
-    for (const btn of Array.from(quotaRetryEntries.keys())) {
-      removeQuotaRetryEntry(btn);
+    for (const key of Array.from(quotaRetryEntries.keys())) {
+      removeQuotaRetryEntry(key);
     }
     quotaRetryEntries.clear();
     if (typeof document.querySelectorAll === 'function') {
@@ -14543,7 +15276,9 @@
 
   function markUserSubmitted(sourceEl = null) {
     lastUserSubmitAt = Date.now();
-    cancelQuotaRetryForComposer(sourceEl);
+    if (!quotaRetryInternalClick) {
+      cancelQuotaRetryForComposer(sourceEl);
+    }
     scheduleSync();
     for (const delay of [350, 1100]) {
       const id = setTimeout(() => {
@@ -14579,8 +15314,21 @@
       closeEffortPopover();
     }
     const submitBtn = ev?.target?.closest ? ev.target.closest('button') : null;
-    if (submitBtn && !quotaRetryInternalClick && quotaRetryEntries.has(submitBtn)) {
-      disarmQuotaRetryEntry(quotaRetryEntries.get(submitBtn));
+    if (submitBtn && !quotaRetryInternalClick) {
+      if (quotaRetryEntries.has(submitBtn)) {
+        disarmQuotaRetryEntry(quotaRetryEntries.get(submitBtn));
+      } else if (quotaRetryEntries.size) {
+        for (const entry of quotaRetryEntries.values()) {
+          if (
+            entry.mode === 'continue' &&
+            isQuotaEntryActive(entry) &&
+            (submitBtn === entry.closeBtn ||
+              (entry.banner?.contains?.(submitBtn) && quotaRetryCore?.isQuotaCardCloseButton(submitBtn)))
+          ) {
+            disarmQuotaRetryEntry(entry);
+          }
+        }
+      }
     }
     if (submitBtn && submitBtn.closest && submitBtn.closest('[data-testid="agent-input-box"]')) {
       const tid = String(submitBtn.getAttribute('data-testid') || '');
@@ -15091,8 +15839,10 @@
     ['focusin', onDocCaretEvent],
     ['focusout', onDocCaretEvent],
     ['scroll', onDocCaretEvent],
+    ['compositionstart', onDocQuotaCompositionStart],
     ['compositionupdate', onDocCaretEvent],
     ['compositionend', onDocCaretEvent],
+    ['compositionend', onDocQuotaCompositionEnd],
     ['transitionend', onDocTransitionEnd],
   ];
 

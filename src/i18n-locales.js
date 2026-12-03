@@ -3191,6 +3191,14 @@
     // ── AGY 2.37.0 Dynamic Rules (Model Usage & Quota Limits) ──
     ['^(\\d+(?:\\.\\d+)?)%\\s+left$', '', '剩余 $1%', '剩餘 $1%', '剩餘 $1%', '残り $1%'],
     ['^(\\d+[smhd])\\s+limit$', '', '$D1额度', '$D1額度', '$D1額度', '$D1上限'],
+    [
+      "^Your plan's baseline quota will refresh on (.+?)\\. To continue using this model now, enable AI Credit overages\\.$",
+      '',
+      '你当前套餐的基础配额将于 $1 刷新。如需立即继续使用此模型，请开启 AI 额度超额计费。',
+      '你目前方案的基礎配額將於 $1 刷新。如需立即繼續使用此模型，請開啟 AI 額度超額計費。',
+      '你目前方案嘅基礎配額將會喺 $1 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。',
+      '現在のプランの基本クォータは $1 にリセットされます。今すぐこのモデルを引き続き使用するには、AI クレジットの超過利用を有効にしてください。',
+    ],
   ];
 
   // Relative timestamp rows in sidebar conversation lists: [pattern, flags, zh-CN, zh-TW, yue, ja]
@@ -3207,7 +3215,7 @@
   ];
 
   const LOCALE_PACK_VERSION = '2.37.0';
-  const LOCALE_PACK_UPDATED_AT = '2026-12-02';
+  const LOCALE_PACK_UPDATED_AT = '2026-12-03';
   const BUNDLE_CACHE = {};
   const BUNDLE_COLS = {
     'zh-CN': { dict: 1, rule: 2, sent: 0 },
