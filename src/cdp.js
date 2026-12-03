@@ -13,6 +13,10 @@ const STARTUP_GRACE_SECONDS = 90;
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 
+function parseJsonText(raw) {
+  return JSON.parse(String(raw).replace(/^\uFEFF/, ''));
+}
+
 function resolveHostPluginConfigPath({ env = process.env, homeDir = os.homedir() } = {}) {
   const override = String(env.AGY_CLAUDE_STUDIO_ANTIGRAVITY_CONFIG || env.AGY_CLAUDE_STYLE_ANTIGRAVITY_CONFIG || '').trim();
   return override ? path.resolve(override) : path.join(homeDir, '.gemini', 'config', 'config.json');
@@ -23,7 +27,7 @@ function createWatcherEnabledReader(configPath = resolveHostPluginConfigPath()) 
   return () => {
     if (!configPath) return true;
     try {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
+      const config = parseJsonText(fs.readFileSync(configPath, 'utf8'));
       if (config && typeof config === 'object' && !Array.isArray(config)) {
         enabled = config.plugins?.['agy-claude-studio']?.enabled !== false;
       }
@@ -390,7 +394,7 @@ function readI18nCompatData(pluginDataDir = PLUGIN_DATA_DIR) {
   let bundled = { version: 1, updatedAt: '', protocol: [], plugins: [] };
   try {
     if (fs.existsSync(I18N_COMPAT_FILE)) {
-      const parsed = parseI18nCompatJson(JSON.parse(fs.readFileSync(I18N_COMPAT_FILE, 'utf8')));
+      const parsed = parseI18nCompatJson(parseJsonText(fs.readFileSync(I18N_COMPAT_FILE, 'utf8')));
       if (parsed) bundled = parsed;
     }
   } catch {}
@@ -399,7 +403,7 @@ function readI18nCompatData(pluginDataDir = PLUGIN_DATA_DIR) {
   const remoteFile = pluginDataDir ? path.join(pluginDataDir, 'i18n-compat-remote.json') : '';
   try {
     if (remoteFile && fs.existsSync(remoteFile)) {
-      remote = parseI18nCompatJson(JSON.parse(fs.readFileSync(remoteFile, 'utf8')));
+      remote = parseI18nCompatJson(parseJsonText(fs.readFileSync(remoteFile, 'utf8')));
     }
   } catch {}
 
@@ -521,7 +525,7 @@ function ensureMigratedPluginConfig({
     try {
       if (!fs.existsSync(cand)) continue;
       const raw = fs.readFileSync(cand, 'utf8');
-      const { config: upgraded } = upgradePersistedConfig(JSON.parse(raw));
+      const { config: upgraded } = upgradePersistedConfig(parseJsonText(raw));
       atomicWriteFileSync(configFile, JSON.stringify(upgraded, null, 2) + '\n');
       return true;
     } catch {
@@ -536,7 +540,7 @@ function readConfig(configPath = CONFIG_FILE) {
     ensureMigratedPluginConfig();
   }
   try {
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const raw = parseJsonText(fs.readFileSync(configPath, 'utf8'));
     const { config, migrated } = upgradePersistedConfig(raw);
     if (migrated) {
       try {
@@ -551,14 +555,63 @@ function readConfig(configPath = CONFIG_FILE) {
   }
 }
 
+function backupCorruptConfig(configPath) {
+  try {
+    const raw = fs.readFileSync(configPath, 'utf8');
+    if (!raw.trim()) return false;
+    try {
+      parseJsonText(raw);
+      return false;
+    } catch {
+      fs.writeFileSync(configPath + '.corrupt.bak', raw);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+}
+
 function updateConfigSetting(key, value, configPath = CONFIG_FILE) {
   if (!validateConfigSetting(key, value)) return false;
   if (path.resolve(configPath) === path.resolve(CONFIG_FILE)) {
     ensureMigratedPluginConfig();
   }
+  backupCorruptConfig(configPath);
   const next = { ...readConfig(configPath), [key]: value };
   writeFileAtomic(configPath, JSON.stringify(next, null, 2) + '\n');
   return true;
+}
+
+const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+// Append missing loopback hosts to NO_PROXY / no_proxy without clobbering user entries.
+function ensureLoopbackNoProxy(env = process.env) {
+  for (const key of ['NO_PROXY', 'no_proxy']) {
+    const current = String(env[key] || '');
+    const have = new Set(current.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+    const missing = LOOPBACK_NO_PROXY_ENTRIES.filter((h) => !have.has(h));
+    if (missing.length === 0) continue;
+    const base = current.replace(/[\s,]+$/, '');
+    env[key] = base ? base + ',' + missing.join(',') : missing.join(',');
+  }
+  return env;
+}
+
+// Long-running background processes must not pin the plugin directory as their cwd
+// (a locked cwd blocks in-place upgrades on Windows). Call from entrypoints only.
+function prepareBackgroundProcess({ stateDir = STATE_DIR, env = process.env, chdir = process.chdir.bind(process), createDir = true } = {}) {
+  let changedDir = false;
+  try {
+    if (stateDir && path.resolve(stateDir) !== path.resolve(ROOT_DIR)) {
+      if (createDir) fs.mkdirSync(stateDir, { recursive: true });
+      if (fs.existsSync(stateDir)) {
+        chdir(stateDir);
+        changedDir = true;
+      }
+    }
+  } catch {}
+  ensureLoopbackNoProxy(env);
+  return { changedDir };
 }
 
 function resolvePortCandidates() {
@@ -863,7 +916,7 @@ function readPluginLogoDataUri(pluginName, { pluginRoots } = {}) {
     try {
       const manifestPath = path.join(realPluginDir, 'plugin.json');
       if (fs.existsSync(manifestPath)) {
-        const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const parsed = parseJsonText(fs.readFileSync(manifestPath, 'utf8'));
         if (typeof parsed?.logo === 'string' && parsed.logo.trim()) {
           logoRel = parsed.logo.trim();
         }
@@ -1960,6 +2013,28 @@ async function ensureAntigravityWithCdp(opts = {}) {
   return { ok: false, action: 'executable-not-found' };
 }
 
+// Ask the browser itself to exit over loopback CDP. Unlike a window-close request,
+// Browser.close also works when Antigravity keeps running in the background.
+async function closeBrowserViaCdp(port, { timeoutMs = 2500, fetchFn = fetch, connect = CdpSession.connect } = {}) {
+  if (!Number.isInteger(port) || port <= 0) return false;
+  try {
+    const res = await fetchFn(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
+    const info = await res.json();
+    const wsUrl = String(info && info.webSocketDebuggerUrl || '');
+    if (!/^wss?:\/\//i.test(wsUrl) || !LOOPBACK_HOSTS.has(new URL(wsUrl.replace(/^ws/i, 'http')).hostname.toLowerCase())) return false;
+    const session = await connect(wsUrl, timeoutMs);
+    try {
+      await session.send('Browser.close', {}, timeoutMs);
+    } catch {
+      // The socket usually drops while the browser is exiting.
+    }
+    try { session.close(); } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function relaunchAntigravityWithCdp(opts = {}) {
   const waitMs = Number.isInteger(opts.waitMs) && opts.waitMs > 0 ? opts.waitMs : 8000;
   const detectFn = typeof opts.detectProcess === 'function' ? opts.detectProcess : detectAntigravityProcess;
@@ -2013,8 +2088,28 @@ async function relaunchAntigravityWithCdp(opts = {}) {
     return { relaunched: false, reason: 'executable-not-found' };
   }
 
+  const closeBrowserFn =
+    typeof opts.closeBrowser === 'function'
+      ? opts.closeBrowser
+      : typeof opts.terminate === 'function'
+      ? null
+      : closeBrowserViaCdp;
+  let closedGracefully = false;
+  if (closeBrowserFn && initialProc && initialProc.running !== false) {
+    try {
+      const activePort = typeof opts.readPort === 'function' ? opts.readPort() : readPort();
+      if (activePort && (await closeBrowserFn(activePort))) {
+        const closeDeadline = Date.now() + Math.min(waitMs, 3000);
+        while (Date.now() < closeDeadline && detectFn().running) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        closedGracefully = !detectFn().running;
+      }
+    } catch {}
+  }
+
   try {
-    killFn(initialPids);
+    if (!closedGracefully) killFn(initialPids);
   } catch {}
 
   const deadline = Date.now() + waitMs;
@@ -2396,6 +2491,10 @@ module.exports = {
   activateAntigravityWindow,
   launchAntigravityWithCdp,
   relaunchAntigravityWithCdp,
+  closeBrowserViaCdp,
+  parseJsonText,
+  ensureLoopbackNoProxy,
+  prepareBackgroundProcess,
   ensureAntigravityWithCdp,
   formatCdpUnavailableMessage,
   SAFE_OPEN_FILE_EXTS,

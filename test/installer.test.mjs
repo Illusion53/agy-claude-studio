@@ -416,7 +416,8 @@ test('Windows C# sources define native plugin installer contract and stay strict
   assert.ok(csSetup.includes('AGYClaudeStudioStop_'));
   assert.ok(csSetup.includes('AGYClaudeStyleStop_'));
   assert.ok(csSetup.includes('WatcherPidStatus.Owned'));
-  assert.ok(csSetup.includes('-LiteralPath'));
+  assert.equal(csSetup.includes('-EncodedCommand'), false);
+  assert.ok(csSetup.includes('new ProcessStartInfo("cmd.exe"'));
   assert.ok(csSetup.includes('SetHostPluginEnabled'));
 
   const csFiles = listCsFiles(path.join(ROOT_DIR, 'installer'));

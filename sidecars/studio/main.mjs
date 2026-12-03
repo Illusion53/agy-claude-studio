@@ -81,7 +81,7 @@ function detectUsageMonitorInstalled(pluginDirs) {
         const manifestPath = join(root, entry.name, 'plugin.json');
         if (!existsSync(manifestPath)) continue;
         try {
-          const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+          const parsed = cdp.parseJsonText(readFileSync(manifestPath, 'utf8'));
           const name = String(parsed?.name || '').toLowerCase();
           if (name === 'usage-monitor' || name === 'antigravity-usage-monitor' || /usage-monitor/.test(name)) {
             return true;
@@ -581,7 +581,7 @@ function isValidStudioPluginDir(pluginDir) {
   const manifestPath = join(pluginDir, 'plugin.json');
   if (!existsSync(manifestPath)) return false;
   try {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const manifest = cdp.parseJsonText(readFileSync(manifestPath, 'utf8'));
     const name = String(manifest?.name || '').trim().toLowerCase();
     return name === 'agy-claude-studio' || name.startsWith('agy-claude-');
   } catch {
@@ -1007,8 +1007,8 @@ function isManifestRuntimeChanged(relPath, srcPath, dstPath) {
   const norm = String(relPath || '').trim().replace(/\\/g, '/').toLowerCase();
   if (norm !== 'plugin.json' && norm !== 'package.json') return true;
   try {
-    const nextJson = JSON.parse(readFileSync(srcPath, 'utf8'));
-    const prevJson = JSON.parse(readFileSync(dstPath, 'utf8'));
+    const nextJson = cdp.parseJsonText(readFileSync(srcPath, 'utf8'));
+    const prevJson = cdp.parseJsonText(readFileSync(dstPath, 'utf8'));
     if (!nextJson || typeof nextJson !== 'object' || !prevJson || typeof prevJson !== 'object') return true;
     if (norm === 'plugin.json') {
       const stripVersion = (obj) => {
@@ -1149,7 +1149,7 @@ async function performArchiveSelfUpdate({
 
     let nextVersion = normalizedTag.replace(/^v/i, '');
     try {
-      const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
+      const pkg = cdp.parseJsonText(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
       if (pkg?.version) nextVersion = String(pkg.version);
     } catch {}
 
@@ -1242,7 +1242,7 @@ async function performStudioSelfUpdate({
     const updated = !/already up[ -]to[ -]date/i.test(pullOut);
     let nextVersion = cdp.PLUGIN_VERSION;
     try {
-      const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
+      const pkg = cdp.parseJsonText(readFileSync(join(pluginDir, 'package.json'), 'utf8'));
       if (pkg?.version) nextVersion = String(pkg.version);
     } catch {}
     updateCheckCache = { at: 0, value: null };
@@ -2732,7 +2732,7 @@ function scanMcpAndConnectors(appDataDir, configDir) {
         let slug = ent.name.toLowerCase();
         if (existsSync(manifestPath)) {
           try {
-            const p = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            const p = cdp.parseJsonText(readFileSync(manifestPath, 'utf8'));
             if (p?.name) slug = String(p.name).toLowerCase();
             if (p?.displayName) display = String(p.displayName);
           } catch {}
@@ -3798,6 +3798,7 @@ function isSameEntryPath(a, b) {
 const invokedPath = process.argv[1] ? safeRealpath(process.argv[1]) : '';
 const currentPath = safeRealpath(fileURLToPath(import.meta.url));
 if (isSameEntryPath(invokedPath, currentPath)) {
+  cdp.prepareBackgroundProcess();
   startStudioSidecar().catch((err) => {
     console.error('[agy-claude-studio sidecar] failed:', err?.message || err);
     process.exit(1);

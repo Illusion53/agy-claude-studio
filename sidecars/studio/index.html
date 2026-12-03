@@ -7,7 +7,7 @@
   <script src="/preload.js"></script>
   <style>
     :root {
-      color-scheme: light dark;
+      color-scheme: dark;
       --bg: var(--background, #141518);
       --fg: var(--foreground, #eceef2);
       --muted-fg: var(--muted-foreground, #969aa6);
@@ -39,6 +39,7 @@
     }
     @media (prefers-color-scheme: light) {
       :root:not([data-theme="dark"]) {
+        color-scheme: light;
         --bg: var(--background, #ffffff);
         --fg: var(--foreground, #181a1f);
         --muted-fg: var(--muted-foreground, #646974);
@@ -64,6 +65,7 @@
       }
     }
     :root[data-theme="light"] {
+      color-scheme: light;
       --bg: var(--background, #ffffff);
       --fg: var(--foreground, #181a1f);
       --muted-fg: var(--muted-foreground, #646974);
@@ -88,6 +90,7 @@
       --shadow-sm: none;
     }
     :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg: var(--background, #141518);
       --fg: var(--foreground, #eceef2);
       --muted-fg: var(--muted-foreground, #969aa6);
@@ -242,6 +245,12 @@
       --toast-border: rgba(244, 249, 255, 0.12);
       --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
       --shadow-sm: none;
+    }
+    /* Windows renders native dropdown lists with the OS palette; keep them opaque and theme-matched. */
+    select option,
+    select optgroup {
+      background-color: var(--select-bg);
+      color: var(--fg);
     }
     :root[data-palette="claude"] body,
     :root[data-palette="obsidian"] body,

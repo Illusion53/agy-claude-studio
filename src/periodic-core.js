@@ -184,6 +184,7 @@
     high: 'High',
     xhigh: 'XHigh',
     extra: 'Extra',
+    'extra high': 'Extra High',
     max: 'Max',
     ultra: 'Ultra',
   };
@@ -205,13 +206,13 @@
   function parseOptionEffort(label) {
     const raw = String(label || '').trim();
     const m = raw.match(
-      /^(.+?)\s*(?:\((None|Off|Minimal|Light|Low|Medium|High|Extra|XHigh|Max|Ultra)\)|\s+(None|Off|Minimal|Light|Low|Medium|High|Extra|XHigh|Max|Ultra))\s*$/i
+      /^(.+?)\s*(?:\((None|Off|Minimal|Light|Low|Medium|Extra\s+High|High|Extra|XHigh|Max|Ultra)\)|\s+(None|Off|Minimal|Light|Low|Medium|Extra\s+High|High|Extra|XHigh|Max|Ultra))\s*$/i
     );
     if (!m) {
       return { base: raw, effortId: '', effortDisplay: '' };
     }
-    const rawEff = (m[2] || m[3] || '').toLowerCase();
-    const effortId = rawEff === 'extra' ? 'xhigh' : rawEff;
+    const rawEff = (m[2] || m[3] || '').toLowerCase().replace(/\s+/g, ' ');
+    const effortId = rawEff === 'extra' || rawEff === 'extra high' ? 'xhigh' : rawEff;
     const effortDisplay = EFFORT_DISPLAY_MAP[rawEff] || m[2] || m[3] || rawEff;
     return {
       base: m[1].trim(),
@@ -443,12 +444,21 @@
     };
   }
 
-  function resolveOrchestratorPlanner(orchestratorPlanners, orchestratorPick, orchestratorDefaultPlanner) {
+  function resolveOrchestratorPlanner(orchestratorPlanners, orchestratorPick, orchestratorDefaultPlanner, hostPrefHint) {
     const planners = Array.isArray(orchestratorPlanners) ? orchestratorPlanners.filter((p) => p && !p.disabled) : [];
     const pickVal = orchestratorPick && typeof orchestratorPick === 'object' ? orchestratorPick.model : orchestratorPick;
     if (pickVal !== undefined && pickVal !== null && pickVal !== 0) {
       const hit = planners.find((p) => p.value === pickVal || p.modelId === pickVal);
       if (hit) return hit;
+    }
+    if (hostPrefHint !== undefined && hostPrefHint !== null && hostPrefHint !== '' && hostPrefHint !== 0 && (pickVal === 0 || pickVal === undefined || pickVal === null)) {
+      const hint = hostPrefHint && typeof hostPrefHint === 'object' ? (hostPrefHint.model ?? hostPrefHint.value ?? hostPrefHint.label) : hostPrefHint;
+      if (hint !== undefined && hint !== null && hint !== '') {
+        const hintText = String(hint).trim().toLowerCase();
+        const hintHit = planners.find((p) => p.value === hint || p.modelId === hint ||
+          (hintText && (String(p.label || '').trim().toLowerCase() === hintText || String(p.modelId || '').trim().toLowerCase() === hintText)));
+        if (hintHit) return hintHit;
+      }
     }
     if (orchestratorDefaultPlanner && !orchestratorDefaultPlanner.disabled) {
       const matchedDefault = planners.find((p) => isSameOption(p, orchestratorDefaultPlanner));
