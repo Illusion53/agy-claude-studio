@@ -165,9 +165,12 @@
   // Conversation content containers: prose/user messages untouched except interactive controls inside.
   const CONTENT = [
     '[data-testid="planner-response-text"]',
+    '[data-testid="agent-response"] .select-text',
     '[data-testid="user-message-content"]',
     '[data-testid="user-input-step"] .bg-card',
     '[class*="_code:not(pre_code)"]',
+    '[class*="_code:not(pre>code)"]',
+    '.md-divider-spacing',
     '.prose',
     '.markdown',
     '.markdown-alert',
