@@ -1255,6 +1255,31 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
     el.removeAttribute('data-ag-cs-crab-tucked');
   });
+  document.querySelectorAll('[data-ag-cs-crab-lifted]').forEach((el) => {
+    el.removeAttribute('data-ag-cs-crab-lifted');
+    el.style?.removeProperty?.('--ag-cs-crab-lift');
+  });
+  document
+    .querySelectorAll(
+      '[data-ag-cs-quota-banner], [data-ag-cs-quota-slot], [data-ag-cs-quota-slim-active], [data-ag-cs-quota-head], [data-ag-cs-quota-head-has-close], [data-ag-cs-quota-unwrap], [data-ag-cs-quota-title], [data-ag-cs-quota-no-icon], [data-ag-cs-quota-body], [data-ag-cs-quota-summary], [data-ag-cs-quota-actions], [data-ag-cs-quota-plans-hidden], [data-ag-cs-quota-close], [data-ag-cs-quota-trim-turn], [data-ag-cs-quota-typea-hidden]'
+    )
+    .forEach((el) => {
+      el.removeAttribute('data-ag-cs-quota-banner');
+      el.removeAttribute('data-ag-cs-quota-slot');
+      el.removeAttribute('data-ag-cs-quota-slim-active');
+      el.removeAttribute('data-ag-cs-quota-head');
+      el.removeAttribute('data-ag-cs-quota-head-has-close');
+      el.removeAttribute('data-ag-cs-quota-unwrap');
+      el.removeAttribute('data-ag-cs-quota-title');
+      el.removeAttribute('data-ag-cs-quota-no-icon');
+      el.removeAttribute('data-ag-cs-quota-body');
+      el.removeAttribute('data-ag-cs-quota-summary');
+      el.removeAttribute('data-ag-cs-quota-actions');
+      el.removeAttribute('data-ag-cs-quota-plans-hidden');
+      el.removeAttribute('data-ag-cs-quota-close');
+      el.removeAttribute('data-ag-cs-quota-trim-turn');
+      el.removeAttribute('data-ag-cs-quota-typea-hidden');
+    });
   document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
     el.removeAttribute('data-ag-cs-convo-crab');
   });
@@ -1289,7 +1314,7 @@ const REMOVE_EXPRESSION = `(() => {
     el.removeAttribute('data-ag-cs-has-glyph');
   });
   const nodes = document.querySelectorAll(
-    'style#${STYLE_ID}, style#${LEGACY_STYLE_ID}, style#ag-cs-aurora-theme-css, style#ag-token-hud-style, .ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
+    'style#${STYLE_ID}, style#${LEGACY_STYLE_ID}, style#ag-cs-aurora-theme-css, style#ag-token-hud-style, .ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
   );
   nodes.forEach((n) => n.remove());
   try {
