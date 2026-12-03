@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.__agCsQuotaRetryCore = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
-  const RETRY_BACKOFF_OFFSETS_MS = Object.freeze([5000, 30000, 60000, 300000]);
+  const RETRY_BACKOFF_OFFSETS_MS = Object.freeze([60000, 300000, 1800000]);
   const DEFAULT_SAFETY_BUFFER_MS = RETRY_BACKOFF_OFFSETS_MS[0];
   const VERIFY_WINDOW_MS = 12000;
   const PAST_GRACE_MS = 60000;
@@ -117,35 +117,35 @@
   const FALLBACK_LABELS = {
     'zh-CN': {
       idle: '额度恢复后自动重试',
-      tooltip: '勾选后将在额度重置倒计时结束时自动点击重试（含 5 秒缓冲）',
+      tooltip: '勾选后将在配额恢复 1 分钟后自动重试（将在 1 / 5 / 30 分钟处最多尝试 3 次）',
       armed: (countdown) => `将于 ${countdown} 后自动重试`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次尝试 · ${countdown} 后自动重试`,
       verifying: '正在确认重试结果…',
     },
     'zh-TW': {
       idle: '額度恢復後自動重試',
-      tooltip: '勾選後將在額度重設倒數結束時自動點擊重試（含 5 秒緩衝）',
+      tooltip: '勾選後將在配額恢復 1 分鐘後自動重試（將於 1 / 5 / 30 分鐘處最多嘗試 3 次）',
       armed: (countdown) => `將於 ${countdown} 後自動重試`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次嘗試 · ${countdown} 後自動重試`,
       verifying: '正在確認重試結果…',
     },
     yue: {
       idle: '額度恢復後自動重試',
-      tooltip: '剔咗之後會喺額度重設倒數完嗰陣自動撳重試（包 5 秒緩衝）',
+      tooltip: '剔咗之後會喺配額恢復 1 分鐘後自動重試（會喺 1 / 5 / 30 分鐘最多試 3 次）',
       armed: (countdown) => `將於 ${countdown} 後自動重試`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次嘗試 · ${countdown} 後自動重試`,
       verifying: '確認緊重試結果…',
     },
     en: {
       idle: 'Auto-retry when quota resets',
-      tooltip: 'Automatically clicks Retry after the reset countdown finishes (includes a 5s buffer)',
+      tooltip: 'Automatically clicks Retry 1m after quota resets (up to 3 attempts at +1m / +5m / +30m)',
       armed: (countdown) => `Retrying in ${countdown}`,
       backoff: (attempt, maxAttempts, countdown) => `Attempt ${attempt}/${maxAttempts} · Retrying in ${countdown}`,
       verifying: 'Checking retry status…',
     },
     ja: {
       idle: 'クォータ回復後に自動再試行',
-      tooltip: 'チェックするとリセット待機終了後に自動で再試行します（5秒の余裕を含みます）',
+      tooltip: 'チェックすると回復1分後に自動で再試行します（+1分 / +5分 / +30分で最大3回）',
       armed: (countdown) => `${countdown} 後に自動再試行`,
       backoff: (attempt, maxAttempts, countdown) => `${attempt}/${maxAttempts} 回目の試行 · ${countdown} 後に自動再試行`,
       verifying: '再試行の結果を確認中…',
@@ -155,35 +155,35 @@
   const CONTINUE_LABELS = {
     'zh-CN': {
       idle: '额度恢复后自动继续',
-      tooltip: '勾选后将在配额恢复时自动发送续作提示继续当前任务（最多尝试 4 次）',
+      tooltip: '勾选后将在配额恢复 1 分钟后自动发送续作提示继续当前任务（将在 1 / 5 / 30 分钟处最多尝试 3 次）',
       armed: (countdown) => `将于 ${countdown} 后自动继续`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次尝试 · ${countdown} 后自动继续`,
       verifying: '正在确认任务恢复…',
     },
     'zh-TW': {
       idle: '額度恢復後自動繼續',
-      tooltip: '勾選後將在配額恢復時自動傳送續作提示繼續目前任務（最多嘗試 4 次）',
+      tooltip: '勾選後將在配額恢復 1 分鐘後自動傳送續作提示繼續目前任務（將於 1 / 5 / 30 分鐘處最多嘗試 3 次）',
       armed: (countdown) => `將於 ${countdown} 後自動繼續`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次嘗試 · ${countdown} 後自動繼續`,
       verifying: '正在確認任務恢復…',
     },
     yue: {
       idle: '額度恢復後自動繼續',
-      tooltip: '剔咗之後會喺配額恢復嗰陣自動發送續作提示繼續任務（最多試 4 次）',
+      tooltip: '剔咗之後會喺配額恢復 1 分鐘後自動發送續作提示繼續任務（會喺 1 / 5 / 30 分鐘最多試 3 次）',
       armed: (countdown) => `將於 ${countdown} 後自動繼續`,
       backoff: (attempt, maxAttempts, countdown) => `第 ${attempt}/${maxAttempts} 次嘗試 · ${countdown} 後自動繼續`,
       verifying: '確認緊任務有冇恢復…',
     },
     en: {
       idle: 'Auto-continue when quota resets',
-      tooltip: 'Automatically sends a resume prompt once quota resets (up to 4 attempts)',
+      tooltip: 'Automatically sends a resume prompt 1m after quota resets (up to 3 attempts at +1m / +5m / +30m)',
       armed: (countdown) => `Continuing in ${countdown}`,
       backoff: (attempt, maxAttempts, countdown) => `Attempt ${attempt}/${maxAttempts} · Continuing in ${countdown}`,
       verifying: 'Checking if task resumed…',
     },
     ja: {
       idle: 'クォータ回復後に自動続行',
-      tooltip: 'チェックするとクォータ回復後に再開プロンプトを自動送信します（最大4回）',
+      tooltip: 'チェックすると回復1分後に再開プロンプトを自動送信します（+1分 / +5分 / +30分で最大3回）',
       armed: (countdown) => `${countdown} 後に自動続行`,
       backoff: (attempt, maxAttempts, countdown) => `${attempt}/${maxAttempts} 回目の試行 · ${countdown} 後に自動続行`,
       verifying: 'タスクの再開を確認中…',

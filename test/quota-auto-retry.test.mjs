@@ -751,31 +751,33 @@ test('mounts checkbox beside native Retry button without moving it, runs 0 timer
   // ZERO active 1s countdown timers while unchecked
   assert.equal(env.countActiveIntervals(), 0);
 
-  // Check the box -> arms for 10s + 5s buffer = 15s
+  // Check the box -> arms for 10s + 60s buffer = 70s (01:10)
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:15 后自动重试');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:10 后自动重试');
   assert.equal(env.countActiveIntervals(), 1);
 
-  // Advance 5 seconds -> countdown ticks to 00:10, Retry not yet clicked
+  // Advance 5 seconds -> countdown ticks to 01:05, Retry not yet clicked
   env.advanceMs(5000);
   assert.equal(dom.retryBtn.clicks, 0);
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:10 后自动重试');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:05 后自动重试');
 
   // Switch language live to English -> countdown updates in English
   env.sandbox.window.__agClaudeStudio.refreshConfig({ language: 'en' });
   env.advanceMs(100);
-  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('Retrying in 00:'));
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('Retrying in 01:'));
 
-  // Advance past expiry (10s more) -> clicks Retry ONCE, disarms cleanly, stops timer
-  env.advanceMs(10_500);
+  // Advance past expiry (65.5s more) -> clicks Retry ONCE and enters verifying; removing banner completes & stops timer
+  env.advanceMs(65_500);
   assert.equal(dom.retryBtn.clicks, 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+  dom.banner.remove();
+  env.advanceMs(13_000);
   assert.equal(input.checked, false);
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Auto-retry when quota resets');
   assert.equal(env.countActiveIntervals(), 0);
 
   // Advancing further NEVER double-fires
@@ -796,23 +798,25 @@ test('reconciles armed countdown without jitter when host banner text updates to
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
-  // Initial target: 120s + 5s = 125s -> 02:05
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:05');
+  // Initial target: 120s + 60s buffer = 180s -> 03:00
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 03:00');
 
-  // After 5s, host updates text to 1m (60s + 5s = 65s vs remaining 120s -> >15s shorter -> tightens!)
+  // After 5s, host updates text to 1m (60s + 60s = 120s vs remaining 175s -> >15s shorter -> tightens!)
   env.advanceMs(5000);
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:00');
 
   // Minor jitter (+3s) must NOT push target backwards or jitter countdown
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m 3s.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:00');
 
-  // Fires right after tightened 65s mark
-  env.advanceMs(65_500);
+  // Fires right after tightened 120s mark
+  env.advanceMs(120_500);
   assert.equal(dom.retryBtn.clicks, 1);
+  dom.banner.remove();
+  env.advanceMs(13_000);
   assert.equal(env.countActiveIntervals(), 0);
 
   env.remove();
@@ -966,7 +970,7 @@ test('auto-cancels cleanly on uncheck, manual Retry click, manual composer send 
     input.dispatchEvent({ type: 'change' });
 
     dom.retryBtn.disabled = true;
-    env.advanceMs(12_000);
+    env.advanceMs(67_000);
     assert.equal(dom.retryBtn.clicks, 0);
     assert.equal(input.checked, false);
     assert.equal(env.countActiveIntervals(), 0);
@@ -1169,60 +1173,54 @@ test('5-locale Claude-style resume prompts and Type B labels match specification
   assert.equal(zh.backoff(4, 300_000, 4), '第 4/4 次尝试 · 05:00 后自动继续');
 });
 
-test('pure 4-step backoff state machine transitions through +5s/+30s/+60s/+300s, re-anchors on later resetAt, and stops after 4th attempt', () => {
-  assert.deepEqual(Array.from(quotaRetryCore.RETRY_BACKOFF_OFFSETS_MS), [5000, 30000, 60000, 300000]);
+test('pure 3-step backoff state machine transitions through +1m/+5m/+30m, re-anchors on later resetAt, and stops after 3rd attempt', () => {
+  assert.deepEqual(Array.from(quotaRetryCore.RETRY_BACKOFF_OFFSETS_MS), [60_000, 300_000, 1_800_000]);
 
   const resetAt = 1_700_000_060_000;
   let st = quotaRetryCore.armBackoff(resetAt, resetAt - 60_000);
   assert.equal(st.status, 'armed');
   assert.equal(st.attemptIndex, 0);
-  assert.equal(st.targetAt, resetAt + 5000);
-
-  // Attempt 1 fires at resetAt + 5s -> verifying until +17s -> fails -> Attempt 2 at resetAt + 30s
-  st = quotaRetryCore.markBackoffFired(st, resetAt + 5000);
-  assert.equal(st.status, 'verifying');
-  assert.equal(st.verifyUntil, resetAt + 5000 + quotaRetryCore.VERIFY_WINDOW_MS);
-
-  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 17_000);
-  assert.equal(st.status, 'armed');
-  assert.equal(st.attemptIndex, 1);
-  assert.equal(st.targetAt, resetAt + 30_000);
-
-  // Attempt 2 fires -> fails -> Attempt 3 at resetAt + 60s
-  st = quotaRetryCore.markBackoffFired(st, resetAt + 30_000);
-  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 42_000);
-  assert.equal(st.status, 'armed');
-  assert.equal(st.attemptIndex, 2);
+  assert.equal(st.maxAttempts, 3);
   assert.equal(st.targetAt, resetAt + 60_000);
 
-  // Attempt 3 fires -> fails -> Attempt 4 at resetAt + 300s
+  // Attempt 1 fires at resetAt + 1m -> verifying until +72s -> fails -> Attempt 2 at resetAt + 5m
   st = quotaRetryCore.markBackoffFired(st, resetAt + 60_000);
+  assert.equal(st.status, 'verifying');
+  assert.equal(st.verifyUntil, resetAt + 60_000 + quotaRetryCore.VERIFY_WINDOW_MS);
+
   st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 72_000);
   assert.equal(st.status, 'armed');
-  assert.equal(st.attemptIndex, 3);
+  assert.equal(st.attemptIndex, 1);
   assert.equal(st.targetAt, resetAt + 300_000);
 
-  // Attempt 4 fires -> fails -> exhausted (never schedules attempt 5)
+  // Attempt 2 fires at resetAt + 5m -> fails -> Attempt 3 at resetAt + 30m
   st = quotaRetryCore.markBackoffFired(st, resetAt + 300_000);
   st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 312_000);
+  assert.equal(st.status, 'armed');
+  assert.equal(st.attemptIndex, 2);
+  assert.equal(st.targetAt, resetAt + 1_800_000);
+
+  // Attempt 3 fires -> fails -> exhausted (never schedules attempt 4)
+  st = quotaRetryCore.markBackoffFired(st, resetAt + 1_800_000);
+  st = quotaRetryCore.advanceBackoffAfterFailure(st, resetAt + 1_812_000);
   assert.equal(st.status, 'exhausted');
   assert.equal(st.targetAt, 0);
 
-  // Re-anchoring: minor drift (< 30s) does NOT re-anchor; genuinely later resetAt (>= 30s) resets to attempt 1 (newResetAt + 5s)
+  // Re-anchoring: minor drift (< 30s) does NOT re-anchor; genuinely later resetAt (>= 30s) resets to attempt 1 (newResetAt + 1m)
   let mid = quotaRetryCore.armBackoff(resetAt, resetAt - 60_000);
-  mid = quotaRetryCore.markBackoffFired(mid, resetAt + 5000);
-  mid = quotaRetryCore.advanceBackoffAfterFailure(mid, resetAt + 17_000); // attempt 2/4
-  const minor = quotaRetryCore.reanchorBackoffIfLater(mid, resetAt + 10_000, resetAt + 18_000);
+  mid = quotaRetryCore.markBackoffFired(mid, resetAt + 60_000);
+  mid = quotaRetryCore.advanceBackoffAfterFailure(mid, resetAt + 72_000); // attempt 2/3
+  const minor = quotaRetryCore.reanchorBackoffIfLater(mid, resetAt + 10_000, resetAt + 73_000);
   assert.equal(minor.reanchored, false);
   assert.equal(minor.state.attemptIndex, 1);
 
   const laterResetAt = resetAt + 600_000; // +10 minutes
-  const reanchored = quotaRetryCore.reanchorBackoffIfLater(mid, laterResetAt, resetAt + 18_000);
+  const reanchored = quotaRetryCore.reanchorBackoffIfLater(mid, laterResetAt, resetAt + 73_000);
   assert.equal(reanchored.reanchored, true);
   assert.equal(reanchored.state.status, 'armed');
   assert.equal(reanchored.state.attemptIndex, 0);
   assert.equal(reanchored.state.resetAt, laterResetAt);
-  assert.equal(reanchored.state.targetAt, laterResetAt + 5000);
+  assert.equal(reanchored.state.targetAt, laterResetAt + 60_000);
 
   const done = quotaRetryCore.completeBackoff(reanchored.state);
   assert.equal(done.status, 'completed');
@@ -1388,16 +1386,16 @@ test('Type B runtime happy path: mounts bottom-left unchecked, inserts via execC
   assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动继续');
   assert.equal(env.countActiveIntervals(), 0);
 
-  // Arm checkbox -> 60s + 5s = 65s -> 01:05
+  // Arm checkbox -> 60s + 60s = 120s -> 02:00
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 01:05 后自动继续');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 02:00 后自动继续');
   assert.equal(env.countActiveIntervals(), 1);
 
-  // Advance to resetAt + 5s (65s) -> triggers Lexical execCommand('insertText')
-  env.advanceMs(65_000);
+  // Advance to resetAt + 1m (120s) -> triggers Lexical execCommand('insertText')
+  env.advanceMs(120_000);
   assert.equal(insertedTexts.length, 1);
   assert.equal(insertedTexts[0], quotaRetryCore.getQuotaResumePrompt('zh-CN'));
   assert.equal(directTextContentMutations, 0, 'Must NEVER mutate editor.textContent directly');
@@ -1428,8 +1426,8 @@ test('Type B runtime happy path: mounts bottom-left unchecked, inserts via execC
   env.remove();
 });
 
-test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanly after 4th attempt and re-anchors on later resetAt', async () => {
-  // Part A: Full 4-step backoff ladder when quota card keeps staying visible
+test('Type B runtime 3-step backoff ladder (+1m, +5m, +30m) stops cleanly after 3rd attempt and re-anchors on later resetAt', async () => {
+  // Part A: Full 3-step backoff ladder when quota card keeps staying visible
   {
     const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
     let dom;
@@ -1468,45 +1466,37 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
       env.advanceMs(50);
     };
 
-    // Attempt 1 at resetAt + 5s (T = 65s)
-    await fireAndFlush(65_000);
+    // Attempt 1 at resetAt + 1m (T = 120s)
+    await fireAndFlush(120_000);
     assert.equal(dom.sendBtn.clicks, 1);
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
 
-    // Verification window expires (12s) while card is still visible -> arms Attempt 2/4 at resetAt + 30s
+    // Verification window expires (12s) while card is still visible -> arms Attempt 2/3 at resetAt + 5m
     env.advanceMs(12_500);
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/4 次尝试 · '));
+    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
 
-    // Attempt 2 fires at resetAt + 30s (remaining ~12.5s)
-    await fireAndFlush(13_000);
+    // Attempt 2 fires at resetAt + 5m (remaining ~227.5s)
+    await fireAndFlush(228_000);
     assert.equal(dom.sendBtn.clicks, 2);
 
-    // Verification window expires -> arms Attempt 3/4 at resetAt + 60s
+    // Verification window expires -> arms Attempt 3/3 at resetAt + 30m
     env.advanceMs(12_500);
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/4 次尝试 · '));
+    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/3 次尝试 · '));
 
-    // Attempt 3 fires at resetAt + 60s
-    await fireAndFlush(18_000);
+    // Attempt 3 fires at resetAt + 30m (remaining ~1487.5s)
+    await fireAndFlush(1_488_000);
     assert.equal(dom.sendBtn.clicks, 3);
 
-    // Verification window expires -> arms Attempt 4/4 at resetAt + 300s
-    env.advanceMs(12_500);
-    assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 4/4 次尝试 · '));
-
-    // Attempt 4 fires at resetAt + 300s
-    await fireAndFlush(228_000);
-    assert.equal(dom.sendBtn.clicks, 4);
-
-    // Verification window expires -> stops cleanly after 4th attempt
+    // Verification window expires -> stops cleanly after 3rd attempt
     env.advanceMs(12_500);
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
     assert.equal(input.checked, false);
     assert.equal(env.countActiveIntervals(), 0);
 
-    // Advancing another 10 minutes NEVER fires a 5th time
-    env.advanceMs(600_000);
-    assert.equal(dom.sendBtn.clicks, 4);
+    // Advancing another 30 minutes NEVER fires a 4th time
+    env.advanceMs(1_800_000);
+    assert.equal(dom.sendBtn.clicks, 3);
     env.remove();
   }
 
@@ -1540,8 +1530,8 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
     input.checked = true;
     input.dispatchEvent({ type: 'change' });
 
-    // Attempt 1 fires at 17:01:05
-    env.advanceMs(65_000);
+    // Attempt 1 fires at 17:02:00 (resetAt 17:01:00 + 1m)
+    env.advanceMs(120_000);
     await Promise.resolve();
     await Promise.resolve();
     env.advanceMs(50);
@@ -1552,11 +1542,11 @@ test('Type B runtime 4-step backoff ladder (+5s, +30s, +60s, +300s) stops cleanl
       "Your plan's baseline quota will refresh on 2026/12/3 17:11:00. To continue using this model now, enable AI Credit overages.";
     env.advanceMs(1200);
 
-    // Must re-anchor to attempt 1/4 for 17:11:05 instead of firing at 17:01:30
+    // Must re-anchor to attempt 1/3 for 17:12:00 instead of firing at 17:06:00
     assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
     assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('将于 '));
-    env.advanceMs(60_000);
-    assert.equal(dom.sendBtn.clicks, 1, 'Must NOT hammer at +30s after re-anchoring to +10m');
+    env.advanceMs(300_000);
+    assert.equal(dom.sendBtn.clicks, 1, 'Must NOT hammer at +5m after re-anchoring to +10m');
     env.remove();
   }
 });
@@ -1578,7 +1568,7 @@ test('Type B cancellation guards: non-empty draft, IME composition, close button
     input.dispatchEvent({ type: 'change' });
 
     dom.editor.appendChild(env.makeEl('p', { text: 'My unfinished draft' }));
-    env.advanceMs(66_000);
+    env.advanceMs(121_000);
     assert.equal(dom.editor.textContent.trim(), 'My unfinished draft');
     assert.equal(dom.sendBtn.clicks, 0);
     assert.equal(input.checked, false);
@@ -1600,7 +1590,7 @@ test('Type B cancellation guards: non-empty draft, IME composition, close button
     input.dispatchEvent({ type: 'change' });
 
     dom.editor.dispatchEvent({ type: 'compositionstart' });
-    env.advanceMs(66_000);
+    env.advanceMs(121_000);
     assert.equal(dom.sendBtn.clicks, 0);
     assert.equal(input.checked, false);
     assert.equal(env.countActiveIntervals(), 0);
@@ -1697,8 +1687,8 @@ test('P0: transient agent-loading + sr-only agent-response at 100ms stays verify
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
-  // Fire Attempt 1 at resetAt + 5s (T = 65s)
-  env.advanceMs(65_000);
+  // Fire Attempt 1 at resetAt + 1m (T = 120s)
+  env.advanceMs(120_000);
   await Promise.resolve();
   await Promise.resolve();
   env.advanceMs(50);
@@ -1729,12 +1719,12 @@ test('P0: transient agent-loading + sr-only agent-response at 100ms stays verify
   dom.stepRows.appendChild(nextErrStep);
   env.advanceMs(1000);
 
-  // Must advance cleanly to Attempt 2/4 (+30s from resetAt)
+  // Must advance cleanly to Attempt 2/3 (+5m from resetAt)
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
   assert.equal(input.checked, true);
   assert.ok(
-    wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/4 次尝试 · '),
-    `Expected Attempt 2/4 label, got: ${wrap.querySelector('.ag-cs-quota-retry-text').textContent}`
+    wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '),
+    `Expected Attempt 2/3 label, got: ${wrap.querySelector('.ag-cs-quota-retry-text').textContent}`
   );
   assert.equal(env.countActiveIntervals(), 1);
   env.remove();
@@ -1765,8 +1755,8 @@ test('P0: sustained input-cancel-button with dismissed card and no error step co
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
-  // Fire Attempt 1 at T = 65s
-  env.advanceMs(65_000);
+  // Fire Attempt 1 at T = 120s
+  env.advanceMs(120_000);
   await Promise.resolve();
   await Promise.resolve();
   env.advanceMs(50);
@@ -1819,7 +1809,7 @@ test('P0: real substantive output (thinking-collapsible-trigger or non-error .se
     input.checked = true;
     input.dispatchEvent({ type: 'change' });
 
-    env.advanceMs(65_000);
+    env.advanceMs(120_000);
     await Promise.resolve();
     await Promise.resolve();
     env.advanceMs(50);
@@ -1845,7 +1835,7 @@ test('P0: real substantive output (thinking-collapsible-trigger or non-error .se
   }
 });
 
-test('P1: detached old card + error step arriving before replacement card preserves Attempt 2/4 and adopts replacement card seamlessly', async () => {
+test('P1: detached old card + error step arriving before replacement card preserves Attempt 2/3 and adopts replacement card seamlessly', async () => {
   const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
   let dom;
   const env = createSimulatedRuntimeEnv({
@@ -1875,8 +1865,8 @@ test('P1: detached old card + error step arriving before replacement card preser
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
-  // Fire Attempt 1 at T = 65s
-  env.advanceMs(65_000);
+  // Fire Attempt 1 at T = 120s
+  env.advanceMs(120_000);
   await Promise.resolve();
   await Promise.resolve();
   env.advanceMs(50);
@@ -1889,13 +1879,13 @@ test('P1: detached old card + error step arriving before replacement card preser
   });
   dom.stepRows.appendChild(nextErrStep);
 
-  // Tick evaluates failure while detached -> transitions to armed Attempt 2/4 with awaitingCardUntil grace
+  // Tick evaluates failure while detached -> transitions to armed Attempt 2/3 with awaitingCardUntil grace
   env.advanceMs(1000);
   // Sync runs while replacement card still hasn't mounted -> MUST NOT discard entry!
   env.triggerSync();
   assert.equal(env.countActiveIntervals(), 1, 'Detached armed entry within grace window must survive sync');
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/4 次尝试 · '));
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
 
   // One frame later, replacement floating card mounts with fresh DOM nodes
   const newCard = env.makeEl('div', { className: 'floating-quota-card' });
@@ -1915,15 +1905,15 @@ test('P1: detached old card + error step arriving before replacement card preser
 
   env.triggerSync();
 
-  // Replacement card must seamlessly adopt the existing checkbox & keep Attempt 2/4 (no duplicate widget, no reset to idle)
+  // Replacement card must seamlessly adopt the existing checkbox & keep Attempt 2/3 (no duplicate widget, no reset to idle)
   assert.equal(env.doc.querySelectorAll('.ag-cs-quota-retry-wrap').length, 1);
   assert.equal(newActionRow.firstChild, wrap);
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
   assert.equal(input.checked, true);
-  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/4 次尝试 · '));
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
 
-  // Advance to Attempt 2 (+30s from resetAt) -> fires second attempt cleanly!
-  env.advanceMs(25_000);
+  // Advance to Attempt 2 (+5m from resetAt, ~239s remaining) -> fires second attempt cleanly!
+  env.advanceMs(240_000);
   await Promise.resolve();
   await Promise.resolve();
   env.advanceMs(50);
@@ -2017,7 +2007,7 @@ test('P2: Cantonese 發送 click cancels armed retry, Close banner/Dismiss notif
     input.checked = true;
     input.dispatchEvent({ type: 'change' });
 
-    env.advanceMs(65_000);
+    env.advanceMs(120_000);
     await Promise.resolve();
     await Promise.resolve();
     env.advanceMs(50);
@@ -2027,4 +2017,50 @@ test('P2: Cantonese 發送 click cancels armed retry, Close banner/Dismiss notif
     assert.equal(dom.sendBtn.clicks, 1);
     env.remove();
   }
+});
+
+test('Type A native Retry banner runs the same 3-step backoff ladder (+1m, +5m, +30m) and stops cleanly after 3rd attempt', () => {
+  const env = createSimulatedRuntimeEnv({ language: 'zh-CN' });
+  const dom = buildConversationWithQuotaBanner(env, {
+    bannerText: 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1m.',
+  });
+  env.inject();
+
+  const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const input = wrap.querySelector('.ag-cs-quota-retry-input');
+  input.checked = true;
+  input.dispatchEvent({ type: 'change' });
+
+  // Attempt 1 fires at resetAt + 1m (120s)
+  env.advanceMs(120_000);
+  assert.equal(dom.retryBtn.clicks, 1);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'verifying');
+
+  // Still visible after 12s verify window -> arms Attempt 2/3 at resetAt + 5m
+  env.advanceMs(12_500);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 2/3 次尝试 · '));
+
+  // Attempt 2 fires at resetAt + 5m (~227.5s remaining)
+  env.advanceMs(228_000);
+  assert.equal(dom.retryBtn.clicks, 2);
+
+  // Still visible after 12s verify window -> arms Attempt 3/3 at resetAt + 30m
+  env.advanceMs(12_500);
+  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('第 3/3 次尝试 · '));
+
+  // Attempt 3 fires at resetAt + 30m (~1487.5s remaining)
+  env.advanceMs(1_488_000);
+  assert.equal(dom.retryBtn.clicks, 3);
+
+  // Still visible after 12s verify window -> stops cleanly after 3rd attempt
+  env.advanceMs(12_500);
+  assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
+  assert.equal(input.checked, false);
+  assert.equal(env.countActiveIntervals(), 0);
+
+  // Never fires a 4th time
+  env.advanceMs(1_800_000);
+  assert.equal(dom.retryBtn.clicks, 3);
+  env.remove();
 });
