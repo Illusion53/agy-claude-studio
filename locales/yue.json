@@ -249,13 +249,28 @@
     "Thinking...": "諗緊嘢…",
     "Copy thinking": "複製思考過程",
     "Running": "行緊",
+    "Running...": "行緊…",
+    "Running (Dev only)": "行緊（只限開發模式）",
+    "Running processes are killed. This cannot be undone.": "行緊嘅進程會被停掉，唔可以復原。",
     "Working": "做緊嘢",
     "Working...": "做緊嘢…",
+    "Worked": "做咗嘢",
     "Analyzing": "分析緊",
     "Analyzed": "分析咗",
     "Analyzed content": "分析咗內容",
     "Editing": "改緊",
+    "Editing file": "改緊檔案",
+    "Editing files": "改緊檔案",
+    "Editing artifact": "改緊產物",
+    "Editing artifacts": "改緊產物",
     "Edited": "改咗",
+    "Edited file": "改咗檔案",
+    "Edited files": "改咗檔案",
+    "Edited artifact": "改咗產物",
+    "Edited artifacts": "改咗產物",
+    "Reading": "讀緊",
+    "Reading page": "讀緊頁面",
+    "Reading Browser Page in Browser": "喺瀏覽器讀緊網頁",
     "Created": "建立咗",
     "Created outline": "整咗大綱",
     "Deleted": "刪咗",
@@ -263,9 +278,15 @@
     "Searched web": "搵過網頁",
     "Searched files": "搵過檔案",
     "Searched for files": "搵過檔案",
+    "Searching older messages": "搵緊舊啲訊息",
     "Scrolled": "碌過",
     "Clicked": "撳咗",
+    "Exploring": "探索緊",
     "Explored": "探索咗",
+    "Explored file": "探索咗檔案",
+    "Explored files": "探索咗檔案",
+    "Explored artifact": "探索咗產物",
+    "Explored artifacts": "探索咗產物",
     "Tested": "試過",
     "Viewed": "睇過",
     "Opened browser": "開咗瀏覽器",
@@ -274,7 +295,10 @@
     "Checked command status": "查過指令狀態",
     "Ran": "行咗",
     "Ran command": "行咗指令",
+    "Ran commands": "行咗指令",
     "Running command": "行緊指令",
+    "Waiting for your approval": "等你批核",
+    "Model unavailable, retrying": "模型暫時用唔到，重試緊",
     "Starting": "開緊",
     "Stopped": "停咗",
     "Completed": "搞掂",
@@ -2186,6 +2210,11 @@
       "顯示 $1 項明細"
     ],
     [
+      "^Worked for (.+?) · (.+)$",
+      "",
+      "做咗 $D1 · $2"
+    ],
+    [
       "^Worked for (.+)$",
       "",
       "做咗 $D1"
@@ -2196,14 +2225,104 @@
       "諗咗 $D1"
     ],
     [
+      "^Thinking for (.+?)…$",
+      "",
+      "諗緊 $D1…"
+    ],
+    [
       "^Thinking for (.+)$",
       "",
       "諗咗 $D1"
     ],
     [
+      "^Thinking \\((.+?)\\)…$",
+      "",
+      "諗緊（$D1）…"
+    ],
+    [
       "^Ran for (.+)$",
       "",
       "行咗 $D1"
+    ],
+    [
+      "^Running for (.+)$",
+      "",
+      "行咗 $D1"
+    ],
+    [
+      "^Compacting · (.+)$",
+      "",
+      "壓縮緊對話 · $D1"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s) \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "模型暫時用唔到，$D1後重試（第 $2/$3 次）"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s)$",
+      "",
+      "模型暫時用唔到，$D1後重試"
+    ],
+    [
+      "^Model unavailable, retrying \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "模型暫時用唔到，重試緊（第 $1/$2 次）"
+    ],
+    [
+      "^Waiting for (\\d+) timers?$",
+      "",
+      "等緊 $1 個計時器"
+    ],
+    [
+      "^Waiting for command completion \\(up to (\\d+) seconds?\\)$",
+      "",
+      "等緊指令行完（最多 $1 秒）"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?), (ran commands?), (edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1，$T2，$T3"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?|Ran commands?), (ran commands?|edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1，$T2"
+    ],
+    [
+      "^Running “(.+)” now$",
+      "",
+      "即刻行緊「$1」"
+    ],
+    [
+      "^Running (?!\\()(?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "行緊 $1"
+    ],
+    [
+      "^Editing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "改緊 $1"
+    ],
+    [
+      "^Reading (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "讀緊 $1"
+    ],
+    [
+      "^Listing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "列緊 $1"
+    ],
+    [
+      "^Searching as (.+)$",
+      "",
+      "用緊 $1 身份搵"
+    ],
+    [
+      "^Searching (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "搵緊 $1"
     ],
     [
       "^(.+) ago$",
