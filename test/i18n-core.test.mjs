@@ -1357,3 +1357,131 @@ test('AGY v2.37.0 agent-response .select-text protects assistant Markdown prose 
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('AGY v2.37.0 tool-group summary phrases and running step labels translate across all 4 locales without false positives', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+  try {
+    const cases = [
+      // Completed tool-group single & combined summaries (Q1c)
+      ['Explored file', '已探索文件', '已探索檔案', '探索咗檔案', 'ファイルを探索'],
+      ['Explored files', '已探索文件', '已探索檔案', '探索咗檔案', 'ファイルを探索'],
+      ['Explored artifact', '已探索产物', '已探索產物', '探索咗產物', 'アーティファクトを探索'],
+      ['Explored artifacts', '已探索产物', '已探索產物', '探索咗產物', 'アーティファクトを探索'],
+      ['Ran commands', '已运行命令', '已執行指令', '行咗指令', 'コマンドを実行'],
+      ['Edited files', '已编辑文件', '已編輯檔案', '改咗檔案', 'ファイルを編集'],
+      ['Edited artifacts', '已编辑产物', '已編輯產物', '改咗產物', 'アーティファクトを編集'],
+      ['Explored files, ran commands', '已探索文件，已运行命令', '已探索檔案，已執行指令', '探索咗檔案，行咗指令', 'ファイルを探索・コマンドを実行'],
+      ['Explored, ran command', '已探索，已运行命令', '已探索，已執行指令', '探索咗，行咗指令', '探索完了・コマンドを実行'],
+      ['Explored files, edited file', '已探索文件，已编辑文件', '已探索檔案，已編輯檔案', '探索咗檔案，改咗檔案', 'ファイルを探索・ファイルを編集'],
+      ['Ran commands, edited files', '已运行命令，已编辑文件', '已執行指令，已編輯檔案', '行咗指令，改咗檔案', 'コマンドを実行・ファイルを編集'],
+      [
+        'Explored files, ran commands, edited files',
+        '已探索文件，已运行命令，已编辑文件',
+        '已探索檔案，已執行指令，已編輯檔案',
+        '探索咗檔案，行咗指令，改咗檔案',
+        'ファイルを探索・コマンドを実行・ファイルを編集',
+      ],
+      [
+        'Explored artifacts, ran command, edited artifact',
+        '已探索产物，已运行命令，已编辑产物',
+        '已探索產物，已執行指令，已編輯產物',
+        '探索咗產物，行咗指令，改咗產物',
+        'アーティファクトを探索・コマンドを実行・アーティファクトを編集',
+      ],
+      // Running / live tool-group step labels (P1c / O1c / F1c / L1c / V1c)
+      ['Exploring', '探索中', '探索中', '探索緊', '探索中'],
+      ['Editing files', '正在编辑文件', '正在編輯檔案', '改緊檔案', 'ファイルを編集中'],
+      ['Running npm test', '正在运行 npm test', '正在執行 npm test', '行緊 npm test', 'npm test を実行中'],
+      ['Running build.mjs', '正在运行 build.mjs', '正在執行 build.mjs', '行緊 build.mjs', 'build.mjs を実行中'],
+      ['Running unit tests...', '正在运行 unit tests...', '正在執行 unit tests...', '行緊 unit tests...', 'unit tests... を実行中'],
+      ['Running for 12s', '已运行 12秒', '已執行 12秒', '行咗 12秒', '12秒 実行中'],
+      ['Running “Daily Digest” now', '正在立即运行“Daily Digest”', '正在立即執行「Daily Digest」', '即刻行緊「Daily Digest」', '「Daily Digest」を今すぐ実行中'],
+      ['Editing src/i18n-locales.js', '正在编辑 src/i18n-locales.js', '正在編輯 src/i18n-locales.js', '改緊 src/i18n-locales.js', 'src/i18n-locales.js を編集中'],
+      ['Reading package.json', '正在读取 package.json', '正在讀取 package.json', '讀緊 package.json', 'package.json を読み込み中'],
+      ['Reading page', '正在读取页面', '正在讀取頁面', '讀緊頁面', 'ページを読み込み中'],
+      ['Listing src', '正在列出 src', '正在列出 src', '列緊 src', 'src を一覧取得中'],
+      ['Searching quotaRetry', '正在搜索 quotaRetry', '正在搜尋 quotaRetry', '搵緊 quotaRetry', 'quotaRetry を検索中'],
+      ['Searching older messages', '正在搜索更早消息', '正在搜尋較早訊息', '搵緊舊啲訊息', '以前のメッセージを検索中'],
+      ['Searching as Alice', '正以 Alice 身份搜索', '正以 Alice 身分搜尋', '用緊 Alice 身份搵', 'Alice として検索中'],
+      ['Worked for 14s · 3 tools', '已运行 14秒 · 3 tools', '已執行 14秒 · 3 tools', '做咗 14秒 · 3 tools', '14秒 作業 · 3 tools'],
+      ['Thinking (8s)…', '思考中（8秒）…', '思考中（8秒）…', '諗緊（8秒）…', '思考中（8秒）…'],
+      ['Thinking for 5s…', '已思考 5秒…', '已思考 5秒…', '諗緊 5秒…', '5秒 思考中…'],
+      ['Compacting · 1m 20s', '正在压缩对话 · 1分钟20秒', '正在壓縮對話 · 1分鐘20秒', '壓縮緊對話 · 1分鐘20秒', '会話を圧縮中 · 1分20秒'],
+      ['Model unavailable, retrying in 5s (attempt 2/5)', '模型暂不可用，5秒后重试（第 2/5 次）', '模型暫時無法使用，5秒後重試（第 2/5 次）', '模型暫時用唔到，5秒後重試（第 2/5 次）', 'モデル利用不可、5秒後に再試行（2/5回目）'],
+      ['Model unavailable, retrying in 3s', '模型暂不可用，3秒后重试', '模型暫時無法使用，3秒後重試', '模型暫時用唔到，3秒後重試', 'モデル利用不可、3秒後に再試行'],
+      ['Model unavailable, retrying (attempt 1/3)', '模型暂不可用，正在重试（第 1/3 次）', '模型暫時無法使用，正在重試（第 1/3 次）', '模型暫時用唔到，重試緊（第 1/3 次）', 'モデル利用不可、再試行中（1/3回目）'],
+      ['Model unavailable, retrying', '模型暂不可用，正在重试', '模型暫時無法使用，正在重試', '模型暫時用唔到，重試緊', 'モデル利用不可、再試行中'],
+      ['Waiting for your approval', '等待你的批准', '等待您的核准', '等你批核', '承認待ち'],
+      ['Waiting for 2 timers', '等待 2 个计时器', '等待 2 個計時器', '等緊 2 個計時器', '2 件のタイマーを待機中'],
+      ['Waiting for command completion (up to 30 seconds)', '等待命令完成（最多 30 秒）', '等待指令完成（最多 30 秒）', '等緊指令行完（最多 30 秒）', 'コマンドの完了を待機中（最大 30 秒）'],
+      // Non-tool static UI phrases must hit exact dict rather than generic Running rule
+      ['Running (Dev only)', '运行中（仅开发模式）', '執行中（僅開發模式）', '行緊（只限開發模式）', '実行中（開発のみ）'],
+      [
+        'Running processes are killed. This cannot be undone.',
+        '正在运行的进程将被终止，此操作无法撤销。',
+        '執行中的處理程序將被終止，此操作無法復原。',
+        '行緊嘅進程會被停掉，唔可以復原。',
+        '実行中のプロセスは強制終了されます。この操作は元に戻せません。',
+      ],
+    ];
+
+    // Also verify prose sentences ending in period do NOT match generic verb rules
+    const guardedProse = [
+      'Running the server requires Node 22. Please upgrade first.',
+      'Reading this guide takes five minutes.',
+    ];
+
+    const nodes = cases.map(([en]) => {
+      const btn = makeEl('button', {
+        attrs: { 'data-testid': 'tool-group-collapsible', 'aria-label': en, title: en },
+      });
+      const span = makeEl('span', { className: 'shimmer-text-content', text: en });
+      btn.append(span);
+      body.append(btn);
+      return { btn, span, en };
+    });
+    const proseNodes = guardedProse.map((en) => {
+      const p = makeEl('div', { text: en });
+      body.append(p);
+      return { p, en };
+    });
+
+    const tr = i18nCore.createDomTranslator((lang) => i18nLocales.resolveLocaleBundle(lang));
+    const langs = [
+      ['zh-CN', 1],
+      ['zh-TW', 2],
+      ['yue', 3],
+      ['ja', 4],
+    ];
+
+    for (const [lang, col] of langs) {
+      tr.setLanguage(lang, doc);
+      for (let i = 0; i < cases.length; i += 1) {
+        const expected = cases[i][col];
+        assert.equal(nodes[i].span.textContent, expected, `[${lang}] text mismatch for "${cases[i][0]}"`);
+        assert.equal(nodes[i].btn.getAttribute('aria-label'), expected, `[${lang}] aria-label mismatch for "${cases[i][0]}"`);
+        assert.equal(nodes[i].btn.getAttribute('title'), expected, `[${lang}] title mismatch for "${cases[i][0]}"`);
+      }
+      for (const item of proseNodes) {
+        assert.equal(item.p.textContent, item.en, `[${lang}] sentence ending with period must not match generic verb rule: "${item.en}"`);
+      }
+    }
+
+    // Revert cleanly back to English
+    tr.setLanguage('en', doc);
+    for (const n of nodes) {
+      assert.equal(n.span.textContent, n.en);
+      assert.equal(n.btn.getAttribute('aria-label'), n.en);
+      assert.equal(n.btn.getAttribute('title'), n.en);
+    }
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});

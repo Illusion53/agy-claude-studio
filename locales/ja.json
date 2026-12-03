@@ -249,13 +249,28 @@
     "Thinking...": "思考中…",
     "Copy thinking": "思考プロセスをコピー",
     "Running": "実行中",
+    "Running...": "実行中…",
+    "Running (Dev only)": "実行中（開発のみ）",
+    "Running processes are killed. This cannot be undone.": "実行中のプロセスは強制終了されます。この操作は元に戻せません。",
     "Working": "作業中",
     "Working...": "作業中…",
+    "Worked": "作業完了",
     "Analyzing": "分析中",
     "Analyzed": "分析完了",
     "Analyzed content": "コンテンツを分析",
     "Editing": "編集中",
+    "Editing file": "ファイルを編集中",
+    "Editing files": "ファイルを編集中",
+    "Editing artifact": "アーティファクトを編集中",
+    "Editing artifacts": "アーティファクトを編集中",
     "Edited": "編集完了",
+    "Edited file": "ファイルを編集",
+    "Edited files": "ファイルを編集",
+    "Edited artifact": "アーティファクトを編集",
+    "Edited artifacts": "アーティファクトを編集",
+    "Reading": "読み込み中",
+    "Reading page": "ページを読み込み中",
+    "Reading Browser Page in Browser": "ブラウザでページを読み込み中",
     "Created": "作成完了",
     "Created outline": "アウトラインを作成",
     "Deleted": "削除済み",
@@ -263,9 +278,15 @@
     "Searched web": "Web を検索",
     "Searched files": "ファイルを検索",
     "Searched for files": "ファイルを検索",
+    "Searching older messages": "以前のメッセージを検索中",
     "Scrolled": "スクロール済み",
     "Clicked": "クリック済み",
+    "Exploring": "探索中",
     "Explored": "探索完了",
+    "Explored file": "ファイルを探索",
+    "Explored files": "ファイルを探索",
+    "Explored artifact": "アーティファクトを探索",
+    "Explored artifacts": "アーティファクトを探索",
     "Tested": "テスト済み",
     "Viewed": "表示・確認済み",
     "Opened browser": "ブラウザを起動",
@@ -274,7 +295,10 @@
     "Checked command status": "コマンド状態を確認",
     "Ran": "実行",
     "Ran command": "コマンドを実行",
+    "Ran commands": "コマンドを実行",
     "Running command": "コマンドを実行中",
+    "Waiting for your approval": "承認待ち",
+    "Model unavailable, retrying": "モデル利用不可、再試行中",
     "Starting": "開始中",
     "Stopped": "停止済み",
     "Completed": "完了",
@@ -2186,6 +2210,11 @@
       "$1 件の内訳を表示"
     ],
     [
+      "^Worked for (.+?) · (.+)$",
+      "",
+      "$D1 作業 · $2"
+    ],
+    [
       "^Worked for (.+)$",
       "",
       "$D1 作業"
@@ -2196,14 +2225,104 @@
       "$D1 思考"
     ],
     [
+      "^Thinking for (.+?)…$",
+      "",
+      "$D1 思考中…"
+    ],
+    [
       "^Thinking for (.+)$",
       "",
       "$D1 思考中"
     ],
     [
+      "^Thinking \\((.+?)\\)…$",
+      "",
+      "思考中（$D1）…"
+    ],
+    [
       "^Ran for (.+)$",
       "",
       "$D1 実行"
+    ],
+    [
+      "^Running for (.+)$",
+      "",
+      "$D1 実行中"
+    ],
+    [
+      "^Compacting · (.+)$",
+      "",
+      "会話を圧縮中 · $D1"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s) \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "モデル利用不可、$D1後に再試行（$2/$3回目）"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s)$",
+      "",
+      "モデル利用不可、$D1後に再試行"
+    ],
+    [
+      "^Model unavailable, retrying \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "モデル利用不可、再試行中（$1/$2回目）"
+    ],
+    [
+      "^Waiting for (\\d+) timers?$",
+      "",
+      "$1 件のタイマーを待機中"
+    ],
+    [
+      "^Waiting for command completion \\(up to (\\d+) seconds?\\)$",
+      "",
+      "コマンドの完了を待機中（最大 $1 秒）"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?), (ran commands?), (edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1・$T2・$T3"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?|Ran commands?), (ran commands?|edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1・$T2"
+    ],
+    [
+      "^Running “(.+)” now$",
+      "",
+      "「$1」を今すぐ実行中"
+    ],
+    [
+      "^Running (?!\\()(?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "$1 を実行中"
+    ],
+    [
+      "^Editing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "$1 を編集中"
+    ],
+    [
+      "^Reading (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "$1 を読み込み中"
+    ],
+    [
+      "^Listing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "$1 を一覧取得中"
+    ],
+    [
+      "^Searching as (.+)$",
+      "",
+      "$1 として検索中"
+    ],
+    [
+      "^Searching (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "$1 を検索中"
     ],
     [
       "^(.+) ago$",

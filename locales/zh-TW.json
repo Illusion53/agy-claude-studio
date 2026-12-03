@@ -249,13 +249,28 @@
     "Thinking...": "思考中…",
     "Copy thinking": "複製思考過程",
     "Running": "執行中",
+    "Running...": "執行中…",
+    "Running (Dev only)": "執行中（僅開發模式）",
+    "Running processes are killed. This cannot be undone.": "執行中的處理程序將被終止，此操作無法復原。",
     "Working": "作業中",
     "Working...": "作業中…",
+    "Worked": "已執行",
     "Analyzing": "分析中",
     "Analyzed": "已分析",
     "Analyzed content": "已分析內容",
     "Editing": "編輯中",
+    "Editing file": "正在編輯檔案",
+    "Editing files": "正在編輯檔案",
+    "Editing artifact": "正在編輯產物",
+    "Editing artifacts": "正在編輯產物",
     "Edited": "已編輯",
+    "Edited file": "已編輯檔案",
+    "Edited files": "已編輯檔案",
+    "Edited artifact": "已編輯產物",
+    "Edited artifacts": "已編輯產物",
+    "Reading": "讀取中",
+    "Reading page": "正在讀取頁面",
+    "Reading Browser Page in Browser": "正在瀏覽器中讀取網頁",
     "Created": "已建立",
     "Created outline": "已建立大綱",
     "Deleted": "已刪除",
@@ -263,9 +278,15 @@
     "Searched web": "已搜尋網頁",
     "Searched files": "已搜尋檔案",
     "Searched for files": "已搜尋檔案",
+    "Searching older messages": "正在搜尋較早訊息",
     "Scrolled": "已捲動",
     "Clicked": "已點擊",
+    "Exploring": "探索中",
     "Explored": "已探索",
+    "Explored file": "已探索檔案",
+    "Explored files": "已探索檔案",
+    "Explored artifact": "已探索產物",
+    "Explored artifacts": "已探索產物",
     "Tested": "已測試",
     "Viewed": "已檢視",
     "Opened browser": "已開啟瀏覽器",
@@ -274,7 +295,10 @@
     "Checked command status": "已檢查指令狀態",
     "Ran": "已執行",
     "Ran command": "已執行指令",
+    "Ran commands": "已執行指令",
     "Running command": "正在執行指令",
+    "Waiting for your approval": "等待您的核准",
+    "Model unavailable, retrying": "模型暫時無法使用，正在重試",
     "Starting": "啟動中",
     "Stopped": "已停止",
     "Completed": "已完成",
@@ -2186,6 +2210,11 @@
       "顯示 $1 項明細"
     ],
     [
+      "^Worked for (.+?) · (.+)$",
+      "",
+      "已執行 $D1 · $2"
+    ],
+    [
       "^Worked for (.+)$",
       "",
       "已執行 $D1"
@@ -2196,14 +2225,104 @@
       "思考了 $D1"
     ],
     [
+      "^Thinking for (.+?)…$",
+      "",
+      "已思考 $D1…"
+    ],
+    [
       "^Thinking for (.+)$",
       "",
       "已思考 $D1"
     ],
     [
+      "^Thinking \\((.+?)\\)…$",
+      "",
+      "思考中（$D1）…"
+    ],
+    [
       "^Ran for (.+)$",
       "",
       "已執行 $D1"
+    ],
+    [
+      "^Running for (.+)$",
+      "",
+      "已執行 $D1"
+    ],
+    [
+      "^Compacting · (.+)$",
+      "",
+      "正在壓縮對話 · $D1"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s) \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "模型暫時無法使用，$D1後重試（第 $2/$3 次）"
+    ],
+    [
+      "^Model unavailable, retrying in (\\d+s)$",
+      "",
+      "模型暫時無法使用，$D1後重試"
+    ],
+    [
+      "^Model unavailable, retrying \\(attempt (\\d+)/(\\d+)\\)$",
+      "",
+      "模型暫時無法使用，正在重試（第 $1/$2 次）"
+    ],
+    [
+      "^Waiting for (\\d+) timers?$",
+      "",
+      "等待 $1 個計時器"
+    ],
+    [
+      "^Waiting for command completion \\(up to (\\d+) seconds?\\)$",
+      "",
+      "等待指令完成（最多 $1 秒）"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?), (ran commands?), (edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1，$T2，$T3"
+    ],
+    [
+      "^(Explored(?: (?:files?|artifacts?))?|Ran commands?), (ran commands?|edited(?: (?:files?|artifacts?))?)$",
+      "",
+      "$T1，$T2"
+    ],
+    [
+      "^Running “(.+)” now$",
+      "",
+      "正在立即執行「$1」"
+    ],
+    [
+      "^Running (?!\\()(?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "正在執行 $1"
+    ],
+    [
+      "^Editing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "正在編輯 $1"
+    ],
+    [
+      "^Reading (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "正在讀取 $1"
+    ],
+    [
+      "^Listing (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "正在列出 $1"
+    ],
+    [
+      "^Searching as (.+)$",
+      "",
+      "正以 $1 身分搜尋"
+    ],
+    [
+      "^Searching (?!.*\\.\\s)((?:.+[^.])|[^.]|.*\\.\\.\\.)$",
+      "",
+      "正在搜尋 $1"
     ],
     [
       "^(.+) ago$",
