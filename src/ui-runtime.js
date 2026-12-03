@@ -15966,11 +15966,19 @@
     if (!triggerBtn) return null;
     const parent = triggerBtn.parentElement;
     if (!parent) return null;
-    const pickDirectBody = (container) => {
+    const pickDirectBody = (container, afterEl) => {
       if (!container || !container.children) return null;
+      let startIdx = -1;
       for (let i = 0; i < container.children.length; i += 1) {
+        if (container.children[i] === afterEl) {
+          startIdx = i + 1;
+          break;
+        }
+      }
+      if (startIdx < 0) return null;
+      for (let i = startIdx; i < container.children.length; i += 1) {
         const ch = container.children[i];
-        if (!ch || ch === triggerBtn || isOwnPluginNode(ch)) continue;
+        if (!ch || ch === triggerBtn || ch === afterEl || isOwnPluginNode(ch)) continue;
         if (ch.tagName !== 'DIV') continue;
         if (ch.classList && ch.classList.contains('ag-cs-thought-tr-bar')) continue;
         if (ch.getAttribute && ch.getAttribute('data-testid') === 'step-plan-chip') continue;
@@ -15978,19 +15986,22 @@
       }
       return null;
     };
-    const direct = pickDirectBody(parent);
+    const direct = pickDirectBody(parent, triggerBtn);
     if (direct) return direct;
-    if (parent.parentElement && parent.classList && parent.classList.contains('flex')) {
-      const parentSiblingBody = pickDirectBody(parent.parentElement);
+    const parentIsFlex = Boolean(parent.classList && parent.classList.contains('flex'));
+    if (parent.parentElement && parentIsFlex) {
+      const parentSiblingBody = pickDirectBody(parent.parentElement, parent);
       if (parentSiblingBody) return parentSiblingBody;
     }
+    if (parentIsFlex) return null;
     const next = triggerBtn.nextElementSibling;
     if (
       next &&
       next.tagName === 'DIV' &&
       !isOwnPluginNode(next) &&
       !(next.classList && next.classList.contains('ag-cs-thought-tr-bar')) &&
-      !(next.getAttribute && next.getAttribute('data-testid') === 'step-plan-chip')
+      !(next.getAttribute && next.getAttribute('data-testid') === 'step-plan-chip') &&
+      !(typeof next.querySelector === 'function' && next.querySelector('[data-testid="step-plan-chip"]'))
     ) {
       return next;
     }
@@ -15999,12 +16010,10 @@
 
   function hasLeadingNativeIcon(headerRow) {
     if (!headerRow) return false;
-    const first = headerRow.firstElementChild;
-    if (!first) return false;
-    if (first.tagName === 'SVG' || first.tagName === 'svg' || first.tagName === 'IMG') return true;
-    const innerFirst = first.firstElementChild;
-    if (innerFirst && (innerFirst.tagName === 'SVG' || innerFirst.tagName === 'svg' || innerFirst.tagName === 'IMG')) {
-      return true;
+    let cur = headerRow.firstElementChild;
+    for (let depth = 0; depth < 3 && cur; depth += 1) {
+      if (cur.tagName === 'SVG' || cur.tagName === 'svg' || cur.tagName === 'IMG') return true;
+      cur = cur.firstElementChild;
     }
     return false;
   }
@@ -16107,6 +16116,8 @@
       if (typeof stepEl.querySelector !== 'function') continue;
       if (
         stepEl.querySelector('[data-testid="thinking-collapsible-trigger"]') ||
+        stepEl.querySelector('[data-testid="tool-group-collapsible"]') ||
+        stepEl.querySelector('[data-testid="worked-for-collapsible"]') ||
         stepEl.querySelector('[data-testid="planner-response-text"]') ||
         stepEl.querySelector('[data-testid="agent-loading"]')
       ) {
@@ -16114,6 +16125,15 @@
       }
       const headerRow = stepEl.querySelector('.group.flex.w-full.min-w-0.items-center');
       if (!headerRow || isOwnPluginNode(headerRow)) continue;
+      const headerTestId = headerRow.getAttribute ? headerRow.getAttribute('data-testid') : '';
+      if (
+        nextIconEls.has(headerRow) ||
+        headerTestId === 'thinking-collapsible-trigger' ||
+        headerTestId === 'tool-group-collapsible' ||
+        headerTestId === 'worked-for-collapsible'
+      ) {
+        continue;
+      }
       if (typeof headerRow.closest === 'function' && headerRow.closest('[data-step-index]') !== stepEl) continue;
 
       if (!hasLeadingNativeIcon(headerRow)) {
@@ -16128,7 +16148,7 @@
 
       if (headerRow.getAttribute('aria-expanded') === 'true') {
         const detail = headerRow.nextElementSibling;
-        if (detail && detail.tagName === 'DIV' && !isOwnPluginNode(detail)) {
+        if (detail && detail.tagName === 'DIV' && !isOwnPluginNode(detail) && !nextBodyEls.has(detail)) {
           setElAttrIfChanged(detail, 'data-ag-cs-step-body', 'tool-detail');
           nextBodyEls.add(detail);
         }
@@ -16205,11 +16225,25 @@
       if (!summary) continue;
 
       const parent = wfBtn.parentElement;
-      const hasPlanChip = Boolean(
-        parent &&
-        typeof parent.querySelector === 'function' &&
-        parent.querySelector('[data-testid="step-plan-chip"]')
-      );
+      let hasPlanChip = false;
+      if (parent && parent.classList && parent.classList.contains('flex') && parent.children) {
+        for (let i = 0; i < parent.children.length; i += 1) {
+          const ch = parent.children[i];
+          if (!ch || ch === wfBtn) continue;
+          if (ch.getAttribute && ch.getAttribute('data-testid') === 'step-plan-chip') {
+            hasPlanChip = true;
+            break;
+          }
+          if (
+            !(ch.classList && ch.classList.contains('overflow-y-auto')) &&
+            typeof ch.querySelector === 'function' &&
+            ch.querySelector('[data-testid="step-plan-chip"]')
+          ) {
+            hasPlanChip = true;
+            break;
+          }
+        }
+      }
       if (hasPlanChip && parent) {
         setElAttrIfChanged(wfBtn, 'data-ag-cs-wf-text', '');
         setElAttrIfChanged(parent, 'data-ag-cs-wf-row-summary', summary);
@@ -17289,6 +17323,19 @@
       ) {
         markUserSubmitted(submitBtn);
       }
+    }
+    if (
+      ev?.target?.closest &&
+      ev.target.closest(
+        'button[data-testid="thinking-collapsible-trigger"], button[data-testid="tool-group-collapsible"], button[data-testid="worked-for-collapsible"], [data-step-index] .group.flex.w-full.min-w-0.items-center'
+      )
+    ) {
+      scheduleSync();
+      const id = setTimeout(() => {
+        submitSyncTimers.delete(id);
+        if (!destroyed) scheduleSync();
+      }, 45);
+      submitSyncTimers.add(id);
     }
     if (
       ev?.target?.closest &&

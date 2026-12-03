@@ -10,6 +10,7 @@
   ]);
 
   const NON_TOOL_CASES = new Set([
+    'thinking',
     'plannerResponse',
     'userInput',
     'systemMessage',
@@ -165,9 +166,9 @@
     const t = typeof text === 'string' ? text.trim() : '';
     if (!t) return 'group';
     if (/^(?:Thinking|Thought|思考)/i.test(t)) return 'thought';
-    const hasRun = /\b(?:ran|running)\s+command|\bcommand|已运行|运行了|执行了|已執行|執行了|コマンドを実行/i.test(t);
+    const hasRun = /\b(?:ran|running)\s+command|\bcommand|已运行|正在运行|运行了|执行了|正在执行|已執行|正在執行|執行了|コマンドを実行/i.test(t);
     const hasEdit = /\b(?:edited|editing|created|wrote)\b|已编辑|编辑了|已创建|创建了|已編輯|編輯了|編集/i.test(t);
-    const hasExplore = /\b(?:explored|read|reading|searched|searching|listed|listing)\b|已探索|探索了|已查看|查看了|已搜索|搜索了|已搜尋|搜尋了|探索/i.test(t);
+    const hasExplore = /\b(?:explored|analyzed|viewed|read|reading|searched|searching|listed|listing)\b|已探索|探索了|已分析|已读取|已讀取|已查看|查看了|已搜索|搜索了|已搜尋|搜尋了|探索/i.test(t);
     const kindCount = (hasRun ? 1 : 0) + (hasEdit ? 1 : 0) + (hasExplore ? 1 : 0);
     if (kindCount === 1) {
       if (hasRun) return 'terminal';
@@ -210,7 +211,7 @@
     const sriTitle = sri && typeof sri.title === 'string' ? sri.title : '';
 
     if (stepCase === 'thinking') return 'thought';
-    if (stepCase === 'plannerResponse' || stepCase === 'userInput' || stepCase === 'systemMessage' || stepCase === 'errorMessage' || stepCase === 'checkpoint') {
+    if (NON_TOOL_CASES.has(stepCase)) {
       return null;
     }
 
@@ -299,6 +300,14 @@
     return null;
   }
 
+  function hasVisiblePlannerToolCalls(val) {
+    if (!val || !Array.isArray(val.toolCalls) || val.toolCalls.length === 0) return false;
+    return val.toolCalls.some((tc) => {
+      const name = tc && typeof tc.name === 'string' ? tc.name.trim() : '';
+      return !name || !META_HIDDEN_TOOLS.has(name);
+    });
+  }
+
   function summarizeWorkedForSteps(steps) {
     const counts = { progress: 0, tools: 0, thoughts: 0 };
     if (!Array.isArray(steps) || steps.length === 0) return counts;
@@ -318,6 +327,11 @@
       const c = st.step && st.step.case;
       if (!c) continue;
 
+      if (c === 'thinking') {
+        counts.thoughts += 1;
+        continue;
+      }
+
       if (c === 'plannerResponse') {
         const val = st.step.value || {};
         if (typeof val.thinking === 'string' && val.thinking.trim().length > 0) {
@@ -327,7 +341,7 @@
           ? val.modifiedResponse
           : (typeof val.response === 'string' ? val.response : '');
         if (rawResp.trim().length > 0) {
-          const hasToolCalls = Array.isArray(val.toolCalls) && val.toolCalls.length > 0;
+          const hasToolCalls = hasVisiblePlannerToolCalls(val);
           if (hasToolCalls || i < lastWorkIdx) {
             counts.progress += 1;
           }
@@ -384,18 +398,32 @@
 
   function computeSegmentSignature(steps) {
     if (!Array.isArray(steps) || steps.length === 0) return '0';
-    const last = steps[steps.length - 1];
-    const lastCase = (last && last.step && last.step.case) || '';
-    const lastStatus = (last && last.status) || 0;
-    const lastThinkLen =
-      lastCase === 'plannerResponse' && last.step && last.step.value && typeof last.step.value.thinking === 'string'
-        ? last.step.value.thinking.length
-        : 0;
-    const lastRespLen =
-      lastCase === 'plannerResponse' && last.step && last.step.value
-        ? ((last.step.value.modifiedResponse || last.step.value.response || '').length)
-        : 0;
-    return `${steps.length}:${lastCase}:${lastStatus}:${lastThinkLen}:${lastRespLen}`;
+    let fp = `${steps.length}|`;
+    for (let i = 0; i < steps.length; i += 1) {
+      const st = steps[i];
+      const c = (st && st.step && st.step.case) || '';
+      if (c === 'plannerResponse') {
+        const val = st.step.value || {};
+        const hasThink = typeof val.thinking === 'string' && val.thinking.trim().length > 0 ? '1' : '0';
+        const rawResp = typeof val.modifiedResponse === 'string' && val.modifiedResponse.trim()
+          ? val.modifiedResponse
+          : (typeof val.response === 'string' ? val.response : '');
+        const hasResp = rawResp.trim().length > 0 ? '1' : '0';
+        const hasTc = hasVisiblePlannerToolCalls(val) ? '1' : '0';
+        fp += `p${hasThink}${hasResp}${hasTc}`;
+      } else if (c === 'thinking') {
+        fp += 'h';
+      } else if (c === 'taskBoundary' || c === 'notifyUser') {
+        fp += 'u';
+      } else if (c === 'generic') {
+        fp += isHiddenMetaStep(st) ? 'x' : 'g';
+      } else if (c && !NON_TOOL_CASES.has(c)) {
+        fp += 't';
+      } else {
+        fp += 'o';
+      }
+    }
+    return fp;
   }
 
   return {

@@ -566,3 +566,156 @@ test('ui-runtime tags semantic step icons, expanded guide bodies, and Worked-for
     dom.cleanup();
   }
 });
+
+test('computeSegmentSignature avoids same-length collisions and streaming churn', () => {
+  const segA = [
+    makePlannerStep({ thinking: 'T1' }),
+    makeGenericStep('read_file'),
+    makeGenericStep('run_command'),
+  ];
+  const segB = [
+    makeGenericStep('read_file'),
+    makeGenericStep('edit_file'),
+    makeGenericStep('run_command'),
+  ];
+  assert.notEqual(core.computeSegmentSignature(segA), core.computeSegmentSignature(segB));
+
+  // Streaming text growth in thinking / response does not churn signature once non-empty
+  const stream1 = [makePlannerStep({ thinking: 'A', response: 'Hi' })];
+  const stream2 = [makePlannerStep({ thinking: 'A much longer thought...', response: 'Hi there, full answer' })];
+  assert.equal(core.computeSegmentSignature(stream1), core.computeSegmentSignature(stream2));
+
+  // Mid-step flipping hidden or trailing plannerResponse gaining a visible toolCall invalidates signature
+  const beforeHidden = [makeGenericStep('read_file'), makeGenericStep('run_command')];
+  const afterHidden = [makeGenericStep('read_file', { hidden: true }), makeGenericStep('run_command')];
+  assert.notEqual(core.computeSegmentSignature(beforeHidden), core.computeSegmentSignature(afterHidden));
+
+  const beforeTc = [makePlannerStep({ response: 'Working...' })];
+  const afterTc = [makePlannerStep({ response: 'Working...', toolCalls: [{ name: 'run_command' }] })];
+  assert.notEqual(core.computeSegmentSignature(beforeTc), core.computeSegmentSignature(afterTc));
+});
+
+test('summarizeWorkedForSteps and classifyStepAction handle standalone thinking, non-tool cases, and meta-only toolCalls', () => {
+  assert.equal(core.classifyStepAction({ stepCase: 'notifyUser', text: 'Ran command summary' }), null);
+  assert.equal(core.classifyStepAction({ stepCase: 'taskBoundary', text: 'Edited files' }), null);
+  assert.equal(core.classifyToolGroupText('已分析文件'), 'file');
+  assert.equal(core.classifyToolGroupText('正在运行 Unit tests'), 'terminal');
+
+  const counts = core.summarizeWorkedForSteps([
+    { step: { case: 'thinking', value: {} } },
+    makeGenericStep('read_file'),
+    // Trailing plannerResponse with only meta update_steps call should not count as progress
+    makePlannerStep({ response: 'Final reply', toolCalls: [{ name: 'update_steps' }] }),
+  ]);
+  assert.deepEqual(counts, { progress: 0, tools: 1, thoughts: 1 });
+});
+
+test('runtime edge cases: wfBtn reuse, Layout 1 nested plan-chip, tool-group inside step-index, 3-level native icon, and DOM fallback', async () => {
+  const dom = createMiniDom();
+  try {
+    // 1. Layout 1 expanded body containing a nested step-plan-chip + earlier sibling overflow-y-auto
+    const layout1Wrap = dom.makeEl('div', { className: 'relative' });
+    const earlierScrollDiv = dom.makeEl('div', { className: 'overflow-y-auto', text: 'Earlier unrelated scroll container' });
+    const wfBtn1 = dom.makeEl('button', {
+      className: 'group flex items-center w-full',
+      attrs: { 'data-testid': 'worked-for-collapsible', 'aria-expanded': 'true' },
+      text: '已运行 12秒',
+    });
+    wfBtn1.__reactFiber$test = {
+      return: {
+        memoizedProps: {
+          segment: {
+            steps: [
+              makePlannerStep({ thinking: 'T1' }),
+              makeGenericStep('read_file'),
+              makeGenericStep('run_command'),
+            ],
+          },
+        },
+      },
+    };
+    const layout1Body = dom.makeEl('div', { className: 'overflow-y-auto pl-3' });
+    const nestedChip = dom.makeEl('button', { attrs: { 'data-testid': 'step-plan-chip' }, text: '1/1' });
+    layout1Body.appendChild(nestedChip);
+    layout1Wrap.append(earlierScrollDiv, wfBtn1, layout1Body);
+
+    // 2. [data-step-index] wrapping tool-group-collapsible (must not overwrite icon or body="steps")
+    const tgStep = dom.makeEl('div', { className: 'flex flex-col', attrs: { 'data-step-index': '20' } });
+    const tgBtn = dom.makeEl('button', {
+      className: 'group flex w-full min-w-0 items-center',
+      attrs: { 'data-testid': 'tool-group-collapsible', 'aria-expanded': 'true' },
+      text: '已探索文件，已运行命令，已编辑文件',
+    });
+    const tgBody = dom.makeEl('div', { className: 'overflow-y-auto pl-3' });
+    tgStep.append(tgBtn, tgBody);
+
+    // 3. Tool step with 3-level nested native SVG icon (must skip data-ag-cs-step-icon)
+    const nativeIconStep = dom.makeEl('div', { className: 'flex flex-row', attrs: { 'data-step-index': '21' } });
+    const nativeIconRow = dom.makeEl('div', { className: 'group flex w-full min-w-0 items-center', text: '已运行 npm test' });
+    const span1 = dom.makeEl('span');
+    const span2 = dom.makeEl('span');
+    const svg = dom.makeEl('svg');
+    span2.appendChild(svg);
+    span1.appendChild(span2);
+    nativeIconRow.appendChild(span1);
+    nativeIconStep.__reactFiber$test = { return: { memoizedProps: { step: makeGenericStep('run_command') } } };
+    nativeIconStep.appendChild(nativeIconRow);
+
+    // 4. Fiber-less expanded worked-for-collapsible DOM fallback
+    const fallbackWrap = dom.makeEl('div', { className: 'relative' });
+    const wfFallbackBtn = dom.makeEl('button', {
+      attrs: { 'data-testid': 'worked-for-collapsible', 'aria-expanded': 'true' },
+      text: 'Worked for 8s',
+    });
+    const fallbackBody = dom.makeEl('div', { className: 'overflow-y-auto pl-3' });
+    const fbThink = dom.makeEl('button', { attrs: { 'data-testid': 'thinking-collapsible-trigger' }, text: 'Thought' });
+    const fbTool1 = dom.makeEl('div', { attrs: { 'data-step-index': '1' }, text: 'Read a.js' });
+    const fbTool2 = dom.makeEl('div', { attrs: { 'data-step-index': '2' }, text: 'Edit a.js' });
+    fallbackBody.append(fbThink, fbTool1, fbTool2);
+    fallbackWrap.append(wfFallbackBtn, fallbackBody);
+
+    dom.body.append(layout1Wrap, tgStep, nativeIconStep, fallbackWrap);
+
+    const cfg = {
+      ...cdp.DEFAULT_CONFIG,
+      language: 'zh-CN',
+      stepTimelineStyle: 'guide',
+      workedForSummary: true,
+      homeLayout: 'off',
+      mascot: 'off',
+      usageStatsEnabled: false,
+      quotaAutoRetry: false,
+    };
+    vm.runInNewContext(cdp.buildInjectExpression(cfg), dom.sandbox);
+
+    // Layout 1: summary stays on wfBtn1, not block layout1Wrap; body is layout1Body, not earlierScrollDiv
+    assert.equal(wfBtn1.getAttribute('data-ag-cs-wf-text'), '· 2 步工具 · 1 次思考');
+    assert.equal(layout1Wrap.hasAttribute('data-ag-cs-wf-row-summary'), false);
+    assert.equal(earlierScrollDiv.hasAttribute('data-ag-cs-step-body'), false);
+    assert.equal(layout1Body.getAttribute('data-ag-cs-step-body'), 'steps');
+
+    // tool-group inside [data-step-index] preserves 'group' icon & 'steps' body
+    assert.equal(tgBtn.getAttribute('data-ag-cs-step-icon'), 'group');
+    assert.equal(tgBody.getAttribute('data-ag-cs-step-body'), 'steps');
+
+    // 3-level nested native SVG icon is skipped
+    assert.equal(nativeIconRow.hasAttribute('data-ag-cs-step-icon'), false);
+
+    // Fiber-less fallback works
+    assert.equal(wfFallbackBtn.getAttribute('data-ag-cs-wf-text'), '· 2 步工具 · 1 次思考');
+
+    // Reusing wfBtn1 with a same-length but different segment refreshes summary; collapsing tgBtn clears body
+    wfBtn1.__reactFiber$test.return.memoizedProps.segment.steps = [
+      makeGenericStep('read_file'),
+      makeGenericStep('edit_file'),
+      makeGenericStep('run_command'),
+    ];
+    tgBtn.setAttribute('aria-expanded', 'false');
+    dom.sandbox.__agClaudeStudio.refreshConfig({ stepTimelineStyle: 'guide' });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(wfBtn1.getAttribute('data-ag-cs-wf-text'), '· 3 步工具');
+    assert.equal(tgBody.hasAttribute('data-ag-cs-step-body'), false);
+  } finally {
+    dom.cleanup();
+  }
+});

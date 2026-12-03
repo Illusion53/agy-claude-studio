@@ -6521,7 +6521,7 @@ html[data-ag-cs-style][data-ag-cs-step-timeline="card"] [data-ag-cs-step-body="s
   padding: 4px 6px !important;
   border: 1px solid color-mix(in srgb, var(--muted-foreground, currentColor) 16%, transparent);
   border-radius: 10px !important;
-  background: color-mix(in srgb, var(--muted, currentColor) 26%, transparent);
+  background: color-mix(in srgb, var(--muted, rgba(128, 128, 128, 0.1)) 65%, transparent);
 }
 
 html[data-ag-cs-style][data-ag-cs-step-timeline="card"] [data-ag-cs-step-body="steps"] [data-ag-cs-step-body="steps"] {
@@ -6544,7 +6544,7 @@ html[data-ag-cs-style][data-ag-cs-step-timeline="card"] [data-ag-cs-step-body="t
   padding: 8px 12px !important;
   border: 1px solid color-mix(in srgb, var(--muted-foreground, currentColor) 14%, transparent);
   border-radius: 9px !important;
-  background: color-mix(in srgb, var(--muted, currentColor) 22%, transparent);
+  background: color-mix(in srgb, var(--muted, rgba(128, 128, 128, 0.08)) 55%, transparent);
 }
 
 html[data-ag-cs-style][data-ag-cs-step-timeline="card"] [data-ag-cs-step-body="steps"] [data-ag-cs-step-body="thought"] {
@@ -6588,6 +6588,7 @@ html[data-ag-cs-style][data-ag-cs-wf-summary="on"] button[data-testid="worked-fo
 html[data-ag-cs-style][data-ag-cs-wf-summary="on"] [data-ag-cs-wf-row-summary]::after {
   content: attr(data-ag-cs-wf-row-summary);
   display: inline-block;
+  flex-shrink: 10;
   margin-left: 8px;
   font-size: 12px;
   font-weight: 400;
