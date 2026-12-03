@@ -14112,7 +14112,7 @@
     closeBtn.addEventListener('click', entry.onCloseClick);
   }
 
-  function removeQuotaRetryEntry(key) {
+  function removeQuotaRetryEntry(key, { preserveSlim = false } = {}) {
     const entry = quotaRetryEntries.get(key);
     if (!entry) return;
     const prevView = entry.view;
@@ -14157,7 +14157,7 @@
         prevBanner.removeAttribute('data-ag-cs-quota-typea-hidden');
       }
     } catch {}
-    if (entry.mode === 'continue' && prevBanner) {
+    if (entry.mode === 'continue' && prevBanner && !preserveSlim) {
       if (untagQuotaSlimBanner(prevBanner)) {
         refreshCrabClearanceForView(prevView);
       }
@@ -15244,11 +15244,7 @@
     }
     bindQuotaContinueCloseBtn(entry, hit.closeBtn);
 
-    if (!attachQuotaChatCardToView(view, chatCard, true)) {
-      unbindQuotaContinueCloseBtn(entry);
-      return null;
-    }
-    entry.chatCardMountedOnce = true;
+    entry.chatCardMountedOnce = attachQuotaChatCardToView(view, chatCard, true);
     const slimChanged = tagQuotaSlimBanner(hit.card, hit, view);
     if (slimChanged) refreshCrabClearanceForView(view);
 
@@ -15296,6 +15292,7 @@
     checkQuotaRetryConversationSwitches();
     const now = Date.now();
     const seenKeys = new Set();
+    const seenSlimCards = new Set();
     const slimChangedViews = new Set();
     const activeCid = resolveActiveConversationIdForHost('', findHostReduxStore());
     const views =
@@ -15361,15 +15358,20 @@
 
       // 2. Type B: floating quota-limit card without Retry button (View plans / Enable overages)
       const viewCid = resolveQuotaRetryCascadeId(view);
-      if (activeCid && viewCid && !sameCascadeId(viewCid, activeCid)) {
-        continue;
-      }
+      const isInactiveView = Boolean(activeCid && viewCid && !sameCascadeId(viewCid, activeCid));
       const typeBCards = quotaRetryCore.findQuotaLimitCards(view, { allowZeroDuration: true, nowMs: now });
       for (let k = 0; k < typeBCards.length; k += 1) {
         const hit = typeBCards[k];
         if (!hit || !hit.card || isOwnPluginNode(hit.card)) continue;
         if (dismissedQuotaCards.has(hit.card)) continue;
         if (isQuotaRetryNodeHidden(hit.card)) continue;
+        seenSlimCards.add(hit.card);
+        if (isInactiveView) {
+          if (tagQuotaSlimBanner(hit.card, hit, view)) {
+            slimChangedViews.add(view);
+          }
+          continue;
+        }
         let existing = quotaRetryEntries.get(hit.card);
         if (!existing) {
           existing = adoptVerifyingContinueEntryForCard(view, hit, now);
@@ -15383,7 +15385,9 @@
           existing.viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(hit.card, hit.actionRow);
           bindQuotaContinueCloseBtn(existing, hit.closeBtn);
           if (existing.chatCard) {
-            attachQuotaChatCardToView(view, existing.chatCard, false);
+            if (attachQuotaChatCardToView(view, existing.chatCard, !existing.chatCardMountedOnce)) {
+              existing.chatCardMountedOnce = true;
+            }
           }
           if (tagQuotaSlimBanner(hit.card, hit, view)) {
             slimChangedViews.add(view);
@@ -15456,13 +15460,24 @@
         }
         continue;
       }
-      removeQuotaRetryEntry(key);
+      removeQuotaRetryEntry(key, {
+        preserveSlim: Boolean(entry.mode === 'continue' && entry.banner && seenSlimCards.has(entry.banner)),
+      });
     }
 
-    if (!isClaudeQuotaSlimStyleEnabled() && cleanupAllQuotaSlimBanners()) {
-      refreshCrabClearanceForView(null);
-    } else if (slimChangedViews.size > 0) {
-      for (const v of slimChangedViews) refreshCrabClearanceForView(v);
+    if (!isClaudeQuotaSlimStyleEnabled()) {
+      if (cleanupAllQuotaSlimBanners()) refreshCrabClearanceForView(null);
+    } else {
+      for (const [slimCard, rec] of Array.from(quotaSlimTagRecords.entries())) {
+        if (!seenSlimCards.has(slimCard) || !slimCard.isConnected) {
+          if (untagQuotaSlimBanner(slimCard) && rec?.view) {
+            slimChangedViews.add(rec.view);
+          }
+        }
+      }
+      if (slimChangedViews.size > 0) {
+        for (const v of slimChangedViews) refreshCrabClearanceForView(v);
+      }
     }
   }
 

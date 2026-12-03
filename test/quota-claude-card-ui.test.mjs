@@ -1036,8 +1036,18 @@ test('Type B chat card never floats to top of centered conversation-view during 
   dom.scrollArea.remove();
 
   env.inject();
-  // Must NOT mount directly inside centered conversation-view while msgList is absent
+  // Must NOT mount directly inside centered conversation-view while msgList is absent,
+  // yet bottom slim banner & crab/HUD/rim suppression MUST already be active (zero native flash during loading spinner)
   assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
+  assert.equal(dom.quotaCard.getAttribute('data-ag-cs-quota-banner'), 'slim');
+  assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
+
+  // Even during a transient activeCid mismatch while switching conversations, bottom slim banner stays slim
+  dom.view.setAttribute('data-cascade-id', '22222222-2222-4222-8222-222222222222');
+  env.triggerSync();
+  assert.equal(dom.quotaCard.getAttribute('data-ag-cs-quota-banner'), 'slim');
+  assert.equal(dom.inputBox.getAttribute('data-ag-cs-quota-slim-active'), '1');
+  dom.view.setAttribute('data-cascade-id', '11111111-1111-4111-8111-111111111111');
 
   // React finishes hydrating new conversation scroll container before inputBox
   const newScroll = env.makeEl('div', { className: 'h-full overflow-y-auto' });
