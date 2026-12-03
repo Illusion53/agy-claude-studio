@@ -641,8 +641,9 @@ function isAntigravityPageTarget(t) {
   const url = String(t.url || '').trim();
   const title = String(t.title || '').trim();
   if (!url) return false;
-  if (/^(?:devtools|chrome|chrome-extension|data|about|vscode-webview|plugin|agy-favicon):/i.test(url)) return false;
+  if (/^(?:devtools|chrome|chrome-extension|data|about|blob|view-source|vscode-webview|plugin|agy-favicon|agy-browser):/i.test(url)) return false;
   if (/sharedProcess\.html/i.test(url)) return false;
+  if (/(?:^|[/?#&=._-])wcvbrowser(?:[/?#&=._-]|$)/i.test(url) || /\bwcvbrowser\b/i.test(title)) return false;
   let pathname = url;
   try {
     pathname = new URL(url).pathname || '';
@@ -1192,12 +1193,15 @@ const REMOVE_EXPRESSION = `(() => {
   document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
     el.removeAttribute('data-ag-cs-convo-crab');
   });
-  document.querySelectorAll('[data-ag-cs-dock-open], [data-ag-cs-dock-solo], [data-ag-cs-dock-aux-max]').forEach((el) => {
+  document.querySelectorAll('[data-ag-cs-dock-open], [data-ag-cs-dock-solo], [data-ag-cs-dock-aux-max], [data-ag-cs-dock-inset]').forEach((el) => {
     el.removeAttribute('data-ag-cs-dock-open');
     el.removeAttribute('data-ag-cs-dock-solo');
     el.removeAttribute('data-ag-cs-dock-aux-max');
+    el.removeAttribute('data-ag-cs-dock-inset');
     el.style?.removeProperty?.('--ag-cs-dock-w');
     el.style?.removeProperty?.('--ag-cs-dock-solo-pr');
+    el.style?.removeProperty?.('--ag-cs-dock-inset-top');
+    el.style?.removeProperty?.('--ag-cs-split-w');
   });
   document.querySelectorAll('[data-ag-cs-docked-slot], [data-ag-cs-dock-hidden]').forEach((slot) => {
     slot.removeAttribute('data-ag-cs-docked-slot');
