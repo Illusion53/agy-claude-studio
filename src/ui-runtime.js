@@ -13470,6 +13470,14 @@
       disarmQuotaRetryEntry(entry);
       return false;
     }
+    // Revalidate the live banner text right before clicking so a reused non-quota error
+    // banner can never be clicked at the expiry boundary.
+    const liveHit = quotaRetryCore.findQuotaBannerForRetryButton(btn, entry.view, { allowZeroDuration: true });
+    if (!liveHit) {
+      disarmQuotaRetryEntry(entry);
+      return false;
+    }
+    entry.banner = liveHit.banner;
     entry.fired = true;
     entry.armed = false;
     entry.targetAt = 0;
