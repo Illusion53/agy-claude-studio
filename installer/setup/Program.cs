@@ -1397,15 +1397,14 @@ namespace AgyClaudeStudio.Installer
         {
             string selfExe = Assembly.GetExecutingAssembly().Location;
             if (string.IsNullOrEmpty(selfExe) || string.IsNullOrEmpty(dirToDelete)) return;
-            string escapedExe = selfExe.Replace("'", "''");
-            string escapedDir = dirToDelete.Replace("'", "''");
-            string psScript = string.Format(
-                "$e='{0}';$d='{1}';for($i=0;$i -lt 12;$i++){{Start-Sleep -Milliseconds 350;if(Test-Path -LiteralPath $e){{Remove-Item -LiteralPath $e -Force -ErrorAction SilentlyContinue}};if(Test-Path -LiteralPath $d){{Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue}};if(-not (Test-Path -LiteralPath $d)){{exit 0}}}}",
-                escapedExe,
-                escapedDir
+            // Plain cmd.exe retry loop: avoids a base64-encoded PowerShell launch, which AV heuristics flag.
+            if (selfExe.IndexOf('"') >= 0 || selfExe.IndexOf('%') >= 0 || dirToDelete.IndexOf('"') >= 0 || dirToDelete.IndexOf('%') >= 0) return;
+            string cmdScript = string.Format(
+                "for /l %i in (1,1,12) do (ping -n 2 127.0.0.1 >nul & del /f /q \"{0}\" >nul 2>&1 & rmdir /s /q \"{1}\" >nul 2>&1 & if not exist \"{1}\" exit /b 0)",
+                selfExe,
+                dirToDelete
             );
-            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
-            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encoded);
+            ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + cmdScript + "\"");
             psi.WorkingDirectory = Path.GetTempPath();
             psi.CreateNoWindow = true;
             psi.UseShellExecute = false;
@@ -1764,7 +1763,9 @@ namespace AgyClaudeStudio.Installer
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            AutoScaleMode = AutoScaleMode.Font;
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular);
             ClientSize = new Size(640, 594);
             BackColor = bgIvory;
@@ -2074,6 +2075,8 @@ namespace AgyClaudeStudio.Installer
             Controls.Add(_openDirBtn);
             Controls.Add(_launchAgBtn);
             Controls.Add(_closeBtn);
+            ResumeLayout(false);
+            PerformLayout();
 
             if (legacy.Items.Count > 0)
             {
