@@ -201,57 +201,87 @@
     'zh-CN': {
       defaultTitle: '已达到模型配额上限',
       checkboxLabel: '额度恢复后自动继续',
+      retryCheckboxLabel: '额度恢复后自动重试',
       tryAgain: '立即重试',
       openUsage: '查看套餐',
       verifying: '正在确认任务恢复…',
+      retryVerifying: '正在确认重试结果…',
+      resetHint: (clock) => `将于 ${clock} 重置`,
       armedStatus: (clock, countdown) => `将于 ${clock} 自动继续 · 剩余 ${countdown}`,
+      retryArmedStatus: (clock, countdown) => `将于 ${clock} 自动重试 · 剩余 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次尝试 · 将于 ${clock} 自动继续（剩余 ${countdown}）`,
+      retryBackoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次尝试 · 将于 ${clock} 自动重试（剩余 ${countdown}）`,
       slimSummary: (clock) => `开启超额以继续工作 · ${clock} 刷新`,
     },
     'zh-TW': {
       defaultTitle: '已達到模型配額上限',
       checkboxLabel: '額度恢復後自動繼續',
+      retryCheckboxLabel: '額度恢復後自動重試',
       tryAgain: '立即重試',
       openUsage: '檢視方案',
       verifying: '正在確認任務恢復…',
+      retryVerifying: '正在確認重試結果…',
+      resetHint: (clock) => `將於 ${clock} 重設`,
       armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
+      retryArmedStatus: (clock, countdown) => `將於 ${clock} 自動重試 · 剩餘 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+      retryBackoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動重試（剩餘 ${countdown}）`,
       slimSummary: (clock) => `開啟超額以繼續工作 · ${clock} 重設`,
     },
     yue: {
       defaultTitle: '已達到模型配額上限',
       checkboxLabel: '額度恢復後自動繼續',
+      retryCheckboxLabel: '額度恢復後自動重試',
       tryAgain: '即刻再試',
       openUsage: '睇下方案',
       verifying: '確認緊任務有冇恢復…',
+      retryVerifying: '確認緊重試結果…',
+      resetHint: (clock) => `將於 ${clock} 重設`,
       armedStatus: (clock, countdown) => `將於 ${clock} 自動繼續 · 剩餘 ${countdown}`,
+      retryArmedStatus: (clock, countdown) => `將於 ${clock} 自動重試 · 剩餘 ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動繼續（剩餘 ${countdown}）`,
+      retryBackoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `第 ${attempt}/${maxAttempts} 次嘗試 · 將於 ${clock} 自動重試（剩餘 ${countdown}）`,
       slimSummary: (clock) => `開啟超額繼續工作 · ${clock} 重設`,
     },
     en: {
       defaultTitle: 'Model quota limit reached',
       checkboxLabel: 'Auto-continue when limits reset',
+      retryCheckboxLabel: 'Auto-retry when limits reset',
       tryAgain: 'Try again',
       openUsage: 'Open usage settings',
       verifying: 'Checking if task resumed…',
+      retryVerifying: 'Checking retry status…',
+      resetHint: (clock, isSameDay) => (isSameDay ? `Resets at ${clock}` : `Resets ${clock}`),
       armedStatus: (clock, countdown) => `Auto-resuming at ${clock} · ${countdown} left`,
+      retryArmedStatus: (clock, countdown) => `Auto-retrying at ${clock} · ${countdown} left`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `Attempt ${attempt}/${maxAttempts} · Auto-resuming at ${clock} (${countdown} left)`,
+      retryBackoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `Attempt ${attempt}/${maxAttempts} · Auto-retrying at ${clock} (${countdown} left)`,
       slimSummary: (clock, isSameDay) =>
         isSameDay ? `Get more usage to keep working · Resets at ${clock}` : `Get more usage to keep working · Resets ${clock}`,
     },
     ja: {
       defaultTitle: 'モデルクォータ上限に達しました',
       checkboxLabel: 'クォータ回復後に自動続行',
+      retryCheckboxLabel: 'クォータ回復後に自動再試行',
       tryAgain: '今すぐ再試行',
       openUsage: 'プランを見る',
       verifying: 'タスクの再開を確認中…',
+      retryVerifying: '再試行の結果を確認中…',
+      resetHint: (clock) => `${clock} にリセット`,
       armedStatus: (clock, countdown) => `${clock} に自動続行 · 残り ${countdown}`,
+      retryArmedStatus: (clock, countdown) => `${clock} に自動再試行 · 残り ${countdown}`,
       backoffStatus: (attempt, maxAttempts, clock, countdown) =>
         `${attempt}/${maxAttempts} 回目の試行 · ${clock} に自動続行（残り ${countdown}）`,
+      retryBackoffStatus: (attempt, maxAttempts, clock, countdown) =>
+        `${attempt}/${maxAttempts} 回目の試行 · ${clock} に自動再試行（残り ${countdown}）`,
       slimSummary: (clock) => `超過利用を有効にして続行 · ${clock} リセット`,
     },
   };
@@ -906,20 +936,35 @@
     return `${month}/${day} ${ZH_CN_WEEKDAYS[wd]} ${time24}`;
   }
 
-  function getQuotaChatCardStrings(lang = 'zh-CN') {
+  function getQuotaChatCardStrings(lang = 'zh-CN', mode = 'continue') {
     const l = resolveLang(lang);
+    const isRetry = mode === 'retry';
     const fb = CHAT_CARD_LABELS[l] || CHAT_CARD_LABELS['zh-CN'];
     return {
       defaultTitle: fb.defaultTitle,
-      checkboxLabel: fb.checkboxLabel,
+      checkboxLabel: isRetry ? fb.retryCheckboxLabel : fb.checkboxLabel,
       tryAgain: fb.tryAgain,
       openUsage: fb.openUsage,
-      verifying: fb.verifying,
+      verifying: isRetry ? fb.retryVerifying : fb.verifying,
+      resetHint: (resetAtMs, nowMs = Date.now()) => {
+        const targetNum = Number(resetAtMs);
+        const nowNum = Number(nowMs);
+        if (!Number.isFinite(targetNum) || targetNum <= 0 || !Number.isFinite(nowNum)) return '';
+        const clock = formatResumeClockTime(targetNum, nowNum, l);
+        if (!clock) return '';
+        const t = new Date(targetNum);
+        const n = new Date(nowNum);
+        const isSameDay =
+          t.getFullYear() === n.getFullYear() &&
+          t.getMonth() === n.getMonth() &&
+          t.getDate() === n.getDate();
+        return fb.resetHint(clock, isSameDay);
+      },
       armedStatus: (targetAtMs, nowMs = Date.now()) => {
         const remainingMs = Math.max(0, Number(targetAtMs || 0) - Number(nowMs || 0));
         const clock = formatResumeClockTime(targetAtMs, nowMs, l);
         const countdown = formatCountdown(remainingMs, l);
-        return fb.armedStatus(clock, countdown);
+        return isRetry ? fb.retryArmedStatus(clock, countdown) : fb.armedStatus(clock, countdown);
       },
       backoffStatus: (attemptNumber, targetAtMs, nowMs = Date.now(), maxAttempts = RETRY_BACKOFF_OFFSETS_MS.length) => {
         const remainingMs = Math.max(0, Number(targetAtMs || 0) - Number(nowMs || 0));
@@ -927,7 +972,7 @@
         const countdown = formatCountdown(remainingMs, l);
         const k = Math.max(1, Math.round(Number(attemptNumber) || 1));
         const total = Math.max(k, Math.round(Number(maxAttempts) || RETRY_BACKOFF_OFFSETS_MS.length));
-        return fb.backoffStatus(k, total, clock, countdown);
+        return isRetry ? fb.retryBackoffStatus(k, total, clock, countdown) : fb.backoffStatus(k, total, clock, countdown);
       },
       slimSummary: (resetAtMs, nowMs = Date.now()) => {
         const targetNum = Number(resetAtMs);
@@ -1174,6 +1219,28 @@
     return null;
   }
 
+  function findTypeAUpgradeButton(banner, retryBtn) {
+    if (!banner || typeof banner.querySelectorAll !== 'function') return null;
+    const candidates = banner.querySelectorAll('button, a');
+    const upgradeRe = /^(?:upgrade(?:\s+plan)?|view\s+plans?|open\s+usage(?:\s+settings)?|升级|升級|升级订阅|升級訂閱|查看套餐|檢視方案|睇下方案|プランを見る|アップグレード)$/i;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const btn = candidates[i];
+      if (!btn || btn === retryBtn || isQuotaRetryOwnNode(btn) || isRetryButton(btn) || isQuotaCardCloseButton(btn)) {
+        continue;
+      }
+      const txt = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+      const aria = typeof btn.getAttribute === 'function' ? String(btn.getAttribute('aria-label') || '').trim() : '';
+      if (isViewPlansButton(btn) || upgradeRe.test(txt) || upgradeRe.test(aria)) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function findTypeACloseButton(banner, retryBtn) {
+    return findTypeBCloseButton(banner, retryBtn?.parentElement || null);
+  }
+
   /**
    * Walk upward from a Type B action button (`View plans` / `Enable overages` / localized variants)
    * to find the enclosing floating quota-limit card (WITHOUT a native Retry button).
@@ -1341,6 +1408,8 @@
     findQuotaLimitCardForActionButton,
     findQuotaLimitCards,
     findTypeBViewPlansButton,
+    findTypeAUpgradeButton,
+    findTypeACloseButton,
     extractTypeBCardTitle,
   };
 });

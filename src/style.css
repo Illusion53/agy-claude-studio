@@ -6074,6 +6074,10 @@ html[data-ag-cs-style] [data-ag-cs-quota-trim-turn="1"] {
   min-height: 0 !important;
 }
 
+html[data-ag-cs-style] [data-ag-cs-quota-typea-hidden="1"] {
+  display: none !important;
+}
+
 html[data-ag-cs-style] [data-ag-cs-quota-banner="slim"] [data-ag-cs-quota-actions="1"] {
   order: 3 !important;
   flex: 0 0 auto !important;
@@ -6215,9 +6219,38 @@ html[data-ag-cs-style][data-ag-cs-palette="host"][data-ag-cs-host-theme="dark"] 
   line-height: 1.35;
   color: var(--foreground, #161616);
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ag-cs-quota-chat-close {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0 -4px 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #70696b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ag-cs-quota-chat-close:hover {
+  background: var(--ag-cs-hover-wash, rgba(128, 128, 128, 0.1));
+  color: var(--foreground, #161616);
+}
+
+.ag-cs-quota-chat-close[hidden] {
+  display: none;
 }
 
 .ag-cs-quota-chat-body {

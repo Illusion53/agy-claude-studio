@@ -975,3 +975,49 @@ test('slim banner sets Claude-style summary attr without mutating text, hides du
   assert.equal(lastTurn.hasAttribute('data-ag-cs-quota-trim-turn'), false);
   env.remove();
 });
+
+test('Type A native Retry banner renders unified Claude-style card, hides native shell cleanly, proxies Try again/Upgrade/Close, and restores native on remove', () => {
+  const now = new Date(2026, 11, 3, 17, 0, 0, 0).getTime();
+  const env = createClaudeUiTestEnv({ language: 'zh-CN', initialNow: now });
+
+  const view = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': '11111111-1111-4111-8111-111111111111' } });
+  const banner = env.makeEl('div', { className: 'quota-error-banner' });
+  const head = env.makeEl('div', { className: 'quota-head' });
+  head.appendChild(env.makeEl('span', { text: '已达到模型配额上限' }));
+  const closeBtn = env.makeEl('button', { attrs: { 'aria-label': 'Close' }, text: '×' });
+  head.appendChild(closeBtn);
+  const body = env.makeEl('p', { text: '个人配额已用尽，将于 1小时23分钟56秒后重置。' });
+  const actions = env.makeEl('div', { className: 'quota-actions' });
+  const upgradeBtn = env.makeEl('button', { text: '查看套餐' });
+  const retryBtn = env.makeEl('button', { text: '重试' });
+  actions.appendChild(upgradeBtn);
+  actions.appendChild(retryBtn);
+  banner.appendChild(head);
+  banner.appendChild(body);
+  banner.appendChild(actions);
+  view.appendChild(banner);
+  env.body.appendChild(view);
+
+  env.inject();
+
+  const chatCard = env.doc.querySelector('.ag-cs-quota-chat-card');
+  assert.ok(chatCard, 'Type A should render unified Claude-style chat card');
+  assert.equal(chatCard.getAttribute('data-ag-cs-quota-mode'), 'retry');
+  assert.equal(banner.nextSibling, chatCard);
+  assert.equal(banner.getAttribute('data-ag-cs-quota-typea-hidden'), '1');
+  assert.equal(chatCard.querySelector('.ag-cs-quota-chat-title').textContent, '已达到模型配额上限');
+  assert.equal(chatCard.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动重试');
+  assert.ok(chatCard.querySelector('.ag-cs-quota-chat-status').textContent.includes('重置'));
+
+  // Proxy buttons click native Retry and Upgrade buttons
+  chatCard.querySelector('.ag-cs-quota-chat-btn.is-secondary').click();
+  assert.equal(retryBtn.clicks, 1);
+  chatCard.querySelector('.ag-cs-quota-chat-btn.is-primary').click();
+  assert.equal(upgradeBtn.clicks, 1);
+
+  // Teardown restores native Type A shell cleanly
+  env.remove();
+  assert.equal(banner.hasAttribute('data-ag-cs-quota-typea-hidden'), false);
+  assert.equal(env.doc.querySelectorAll('.ag-cs-quota-chat-card').length, 0);
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-quota-typea-hidden'));
+});

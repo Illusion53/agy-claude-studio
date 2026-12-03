@@ -705,44 +705,50 @@ test('mounts checkbox beside native Retry button without moving it, runs 0 timer
 
   env.inject();
 
-  // Mounted ONLY once, right after native retryBtn inside actions (native retryBtn untouched!)
+  // Mounted ONLY once as Claude-style card directly after native banner (native retryBtn untouched!)
   const wraps = env.doc.querySelectorAll('.ag-cs-quota-retry-wrap');
   assert.equal(wraps.length, 1);
   const wrap = wraps[0];
+  const chatCard = env.doc.querySelector('.ag-cs-quota-chat-card[data-ag-cs-quota-mode="retry"]');
+  assert.ok(chatCard);
+  const statusEl = chatCard.querySelector('.ag-cs-quota-chat-status');
   assert.equal(wrap.getAttribute('data-ag-no-i18n'), '1');
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
   assert.equal(dom.retryBtn.parentElement, dom.actions);
-  assert.equal(dom.retryBtn.nextSibling, wrap);
+  assert.equal(dom.banner.nextSibling, chatCard);
+  assert.equal(dom.banner.getAttribute('data-ag-cs-quota-typea-hidden'), '1');
   assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动重试');
 
   // ZERO active 1s countdown timers while unchecked
   assert.equal(env.countActiveIntervals(), 0);
 
-  // Check the box -> arms for 10s + 5s buffer = 15s
+  // Check the box -> arms for 10s + 5s buffer = 15s (fixed checkbox label, live status line above)
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
 
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'armed');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:15 后自动重试');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '额度恢复后自动重试');
+  assert.ok(statusEl.textContent.includes('自动重试') && statusEl.textContent.includes('00:15'));
   assert.equal(env.countActiveIntervals(), 1);
 
   // Advance 5 seconds -> countdown ticks to 00:10, Retry not yet clicked
   env.advanceMs(5000);
   assert.equal(dom.retryBtn.clicks, 0);
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, '将于 00:10 后自动重试');
+  assert.ok(statusEl.textContent.includes('00:10'));
 
   // Switch language live to English -> countdown updates in English
   env.sandbox.window.__agClaudeStudio.refreshConfig({ language: 'en' });
   env.advanceMs(100);
-  assert.ok(wrap.querySelector('.ag-cs-quota-retry-text').textContent.startsWith('Retrying in 00:'));
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Auto-retry when limits reset');
+  assert.ok(statusEl.textContent.includes('Auto-retrying at'));
 
   // Advance past expiry (10s more) -> clicks Retry ONCE, disarms cleanly, stops timer
   env.advanceMs(10_500);
   assert.equal(dom.retryBtn.clicks, 1);
   assert.equal(input.checked, false);
   assert.equal(wrap.getAttribute('data-ag-cs-quota-retry'), 'idle');
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Auto-retry when quota resets');
+  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Auto-retry when limits reset');
   assert.equal(env.countActiveIntervals(), 0);
 
   // Advancing further NEVER double-fires
@@ -760,22 +766,23 @@ test('reconciles armed countdown without jitter when host banner text updates to
   env.inject();
 
   const wrap = env.doc.querySelector('.ag-cs-quota-retry-wrap');
+  const statusEl = env.doc.querySelector('.ag-cs-quota-chat-status');
   const input = wrap.querySelector('.ag-cs-quota-retry-input');
   input.checked = true;
   input.dispatchEvent({ type: 'change' });
   // Initial target: 120s + 5s = 125s -> 02:05
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 02:05');
+  assert.ok(statusEl.textContent.includes('02:05'));
 
   // After 5s, host updates text to 1m (60s + 5s = 65s vs remaining 120s -> >15s shorter -> tightens!)
   env.advanceMs(5000);
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.ok(statusEl.textContent.includes('01:05'));
 
   // Minor jitter (+3s) must NOT push target backwards or jitter countdown
   dom.msg.textContent = 'You have hit your 5-hour limit, it refreshes in 1m 3s.';
   env.triggerSync();
-  assert.equal(wrap.querySelector('.ag-cs-quota-retry-text').textContent, 'Retrying in 01:05');
+  assert.ok(statusEl.textContent.includes('01:05'));
 
   // Fires right after tightened 65s mark
   env.advanceMs(65_500);

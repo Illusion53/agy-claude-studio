@@ -13506,6 +13506,7 @@
     'data-ag-cs-quota-plans-hidden',
     'data-ag-cs-quota-close',
     'data-ag-cs-quota-trim-turn',
+    'data-ag-cs-quota-typea-hidden',
   ]);
   const quotaRetryEntries = new Map(); // retryBtn (Type A) or card (Type B) -> entry
   const quotaSlimTagRecords = new Map(); // official Type B card -> { slot, view, attrs, titleRestores }
@@ -13837,6 +13838,10 @@
     let cur = el;
     while (cur && cur !== document.body && cur !== document.documentElement) {
       if (typeof cur.getAttribute === 'function') {
+        if (cur.getAttribute('data-ag-cs-quota-typea-hidden') === '1') {
+          cur = cur.parentElement;
+          continue;
+        }
         if (cur.getAttribute('hidden') !== null || cur.getAttribute('aria-hidden') === 'true') {
           return true;
         }
@@ -13965,16 +13970,112 @@
       }
       return;
     }
+    const chatStrings = quotaRetryCore.getQuotaChatCardStrings(lang, 'retry');
+    const st = entry.backoff?.status || (entry.armed ? 'armed' : 'idle');
+    const isVerifying = st === 'verifying';
+    const isArmed = st === 'armed';
     if (entry.wrap && typeof entry.wrap.setAttribute === 'function') {
       entry.wrap.setAttribute('title', strings.tooltip);
       entry.wrap.setAttribute('data-ag-cs-quota-retry-mode', 'retry');
-      entry.wrap.setAttribute('data-ag-cs-quota-retry', entry.armed ? 'armed' : 'idle');
+      entry.wrap.setAttribute('data-ag-cs-quota-retry', isVerifying ? 'verifying' : isArmed ? 'armed' : 'idle');
     }
     if (entry.input) {
-      entry.input.checked = Boolean(entry.armed);
+      entry.input.checked = Boolean(isArmed || isVerifying);
+    }
+    if (entry.chatCard) {
+      if (entry.textEl) {
+        entry.textEl.textContent = chatStrings.checkboxLabel;
+      }
+      if (entry.chatTitleEl) {
+        const extracted =
+          entry.banner && entry.banner.isConnected
+            ? quotaRetryCore.extractTypeBCardTitle(entry.banner, entry.retryBtn?.parentElement || null, entry.nativeCloseBtn)
+            : '';
+        entry.chatTitleEl.textContent = extracted || entry.extractedTitle || chatStrings.defaultTitle;
+        if (extracted) entry.extractedTitle = extracted;
+      }
+      if (entry.chatStatusEl) {
+        if (isVerifying) {
+          entry.chatStatusEl.textContent = chatStrings.verifying;
+          entry.chatStatusEl.removeAttribute?.('hidden');
+          if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = '';
+        } else if (isArmed) {
+          const targetAt = entry.backoff?.targetAt || entry.targetAt || nowMs;
+          if (entry.backoff && entry.backoff.attemptIndex >= 1) {
+            entry.chatStatusEl.textContent = chatStrings.backoffStatus(
+              entry.backoff.attemptIndex + 1,
+              targetAt,
+              nowMs,
+              entry.backoff.maxAttempts
+            );
+          } else {
+            entry.chatStatusEl.textContent = chatStrings.armedStatus(targetAt, nowMs);
+          }
+          entry.chatStatusEl.removeAttribute?.('hidden');
+          if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = '';
+        } else {
+          const hintResetAt = entry.resetAt > nowMs ? entry.resetAt : entry.lastParsedMs > 0 ? nowMs + entry.lastParsedMs : 0;
+          const hint = hintResetAt > 0 ? chatStrings.resetHint(hintResetAt, nowMs) : '';
+          if (hint) {
+            entry.chatStatusEl.textContent = hint;
+            entry.chatStatusEl.removeAttribute?.('hidden');
+            if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = '';
+          } else {
+            entry.chatStatusEl.textContent = '';
+            entry.chatStatusEl.setAttribute?.('hidden', '');
+            if (entry.chatStatusEl.style) entry.chatStatusEl.style.display = 'none';
+          }
+        }
+      }
+      if (entry.tryAgainBtn) {
+        entry.tryAgainBtn.textContent = chatStrings.tryAgain;
+        const btnDisabled = Boolean(
+          entry.retryBtn &&
+            (entry.retryBtn.disabled ||
+              (typeof entry.retryBtn.getAttribute === 'function' &&
+                (entry.retryBtn.getAttribute('disabled') !== null || entry.retryBtn.getAttribute('aria-disabled') === 'true')))
+        );
+        entry.tryAgainBtn.disabled = btnDisabled;
+      }
+      if (entry.openUsageBtn) {
+        const liveUpgradeBtn =
+          entry.upgradeBtn && entry.upgradeBtn.isConnected
+            ? entry.upgradeBtn
+            : entry.banner && entry.banner.isConnected
+              ? quotaRetryCore.findTypeAUpgradeButton(entry.banner, entry.retryBtn)
+              : null;
+        entry.upgradeBtn = liveUpgradeBtn;
+        if (entry.openUsageLabelEl) {
+          entry.openUsageLabelEl.textContent = chatStrings.openUsage;
+        }
+        if (liveUpgradeBtn) {
+          entry.openUsageBtn.removeAttribute?.('hidden');
+          if (entry.openUsageBtn.style) entry.openUsageBtn.style.display = '';
+        } else {
+          entry.openUsageBtn.setAttribute?.('hidden', '');
+          if (entry.openUsageBtn.style) entry.openUsageBtn.style.display = 'none';
+        }
+      }
+      if (entry.chatCloseBtn) {
+        const liveClose =
+          entry.nativeCloseBtn && entry.nativeCloseBtn.isConnected
+            ? entry.nativeCloseBtn
+            : entry.banner && entry.banner.isConnected
+              ? quotaRetryCore.findTypeACloseButton(entry.banner, entry.retryBtn)
+              : null;
+        entry.nativeCloseBtn = liveClose;
+        if (liveClose) {
+          entry.chatCloseBtn.removeAttribute?.('hidden');
+          if (entry.chatCloseBtn.style) entry.chatCloseBtn.style.display = '';
+        } else {
+          entry.chatCloseBtn.setAttribute?.('hidden', '');
+          if (entry.chatCloseBtn.style) entry.chatCloseBtn.style.display = 'none';
+        }
+      }
+      return;
     }
     if (entry.textEl) {
-      entry.textEl.textContent = entry.armed ? strings.armed(Math.max(0, entry.targetAt - nowMs)) : strings.idle;
+      entry.textEl.textContent = isArmed ? strings.armed(Math.max(0, (entry.backoff?.targetAt || entry.targetAt) - nowMs)) : strings.idle;
     }
   }
 
@@ -14071,11 +14172,17 @@
       if (entry.openUsageBtn && entry.onOpenUsageClick && typeof entry.openUsageBtn.removeEventListener === 'function') {
         entry.openUsageBtn.removeEventListener('click', entry.onOpenUsageClick);
       }
+      if (entry.chatCloseBtn && entry.onChatCloseClick && typeof entry.chatCloseBtn.removeEventListener === 'function') {
+        entry.chatCloseBtn.removeEventListener('click', entry.onChatCloseClick);
+      }
       if (entry.chatCard && typeof entry.chatCard.remove === 'function') {
         entry.chatCard.remove();
       }
       if (entry.wrap && typeof entry.wrap.remove === 'function') {
         entry.wrap.remove();
+      }
+      if (prevBanner && typeof prevBanner.removeAttribute === 'function') {
+        prevBanner.removeAttribute('data-ag-cs-quota-typea-hidden');
       }
     } catch {}
     if (entry.mode === 'continue' && prevBanner) {
@@ -14768,11 +14875,29 @@
     return true;
   }
 
-  function createQuotaChatCardDom(wrap) {
+  function attachQuotaChatCardAfterBanner(view, banner, chatCard) {
+    if (!chatCard) return false;
+    const parent = banner?.parentElement;
+    if (parent) {
+      if (chatCard.parentElement === parent && banner.nextSibling === chatCard) return true;
+      if (banner.nextSibling && typeof parent.insertBefore === 'function') {
+        parent.insertBefore(chatCard, banner.nextSibling);
+        return true;
+      }
+      if (typeof parent.appendChild === 'function') {
+        parent.appendChild(chatCard);
+        return true;
+      }
+    }
+    return attachQuotaChatCardToView(view, chatCard, false);
+  }
+
+  function createQuotaChatCardDom(wrap, mode = 'continue') {
     const chatCard = document.createElement('div');
     chatCard.className = QUOTA_CHAT_CARD_CLS;
     chatCard.setAttribute('data-ag-no-i18n', '1');
     chatCard.setAttribute('data-ag-cs-quota-chat-card', '1');
+    chatCard.setAttribute('data-ag-cs-quota-mode', mode);
 
     const head = document.createElement('div');
     head.className = 'ag-cs-quota-chat-head';
@@ -14782,8 +14907,16 @@
     icon.innerHTML = QUOTA_GAUGE_SVG;
     const chatTitleEl = document.createElement('span');
     chatTitleEl.className = 'ag-cs-quota-chat-title';
+    const chatCloseBtn = document.createElement('button');
+    chatCloseBtn.type = 'button';
+    chatCloseBtn.className = 'ag-cs-quota-chat-close';
+    chatCloseBtn.setAttribute('aria-label', 'Close');
+    chatCloseBtn.textContent = '×';
+    chatCloseBtn.setAttribute('hidden', '');
+    if (chatCloseBtn.style) chatCloseBtn.style.display = 'none';
     head.appendChild(icon);
     head.appendChild(chatTitleEl);
+    head.appendChild(chatCloseBtn);
 
     const body = document.createElement('div');
     body.className = 'ag-cs-quota-chat-body';
@@ -14821,7 +14954,7 @@
 
     chatCard.appendChild(head);
     chatCard.appendChild(body);
-    return { chatCard, chatTitleEl, chatStatusEl, tryAgainBtn, openUsageBtn, openUsageLabelEl };
+    return { chatCard, chatTitleEl, chatCloseBtn, chatStatusEl, tryAgainBtn, openUsageBtn, openUsageLabelEl };
   }
 
   function createQuotaCheckboxDom(mode) {
@@ -14853,6 +14986,10 @@
   function mountQuotaRetryWidget(view, banner, retryBtn, durationMs, resetAt = 0, resetKind = 'relative') {
     if (!quotaRetryCore || !retryBtn?.parentElement) return null;
     const { wrap, input, textEl } = createQuotaCheckboxDom('retry');
+    const { chatCard, chatTitleEl, chatCloseBtn, chatStatusEl, tryAgainBtn, openUsageBtn, openUsageLabelEl } =
+      createQuotaChatCardDom(wrap, 'retry');
+    const nativeCloseBtn = quotaRetryCore.findTypeACloseButton(banner, retryBtn);
+    const upgradeBtn = quotaRetryCore.findTypeAUpgradeButton(banner, retryBtn);
 
     const entry = {
       key: retryBtn,
@@ -14860,6 +14997,16 @@
       retryBtn,
       banner,
       view,
+      chatCard,
+      chatTitleEl,
+      chatCloseBtn,
+      chatStatusEl,
+      tryAgainBtn,
+      openUsageBtn,
+      openUsageLabelEl,
+      upgradeBtn,
+      nativeCloseBtn,
+      extractedTitle: quotaRetryCore.extractTypeBCardTitle(banner, retryBtn?.parentElement || null, nativeCloseBtn),
       wrap,
       input,
       textEl,
@@ -14873,6 +15020,9 @@
       fired: false,
       onChange: null,
       onWrapClick: null,
+      onTryAgainClick: null,
+      onOpenUsageClick: null,
+      onChatCloseClick: null,
     };
 
     entry.onWrapClick = (ev) => {
@@ -14906,6 +15056,60 @@
         disarmQuotaRetryEntry(entry);
       }
     };
+    entry.onTryAgainClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (isQuotaEntryActive(entry)) {
+        disarmQuotaRetryEntry(entry);
+      }
+      if (entry.retryBtn && entry.retryBtn.isConnected && typeof entry.retryBtn.click === 'function') {
+        quotaRetryInternalClick = true;
+        try {
+          entry.retryBtn.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+      }
+    };
+    entry.onOpenUsageClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const liveBtn =
+        entry.upgradeBtn && entry.upgradeBtn.isConnected
+          ? entry.upgradeBtn
+          : entry.banner && entry.banner.isConnected
+            ? quotaRetryCore.findTypeAUpgradeButton(entry.banner, entry.retryBtn)
+            : null;
+      entry.upgradeBtn = liveBtn;
+      if (liveBtn && typeof liveBtn.click === 'function') {
+        quotaRetryInternalClick = true;
+        try {
+          liveBtn.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+      }
+    };
+    entry.onChatCloseClick = (ev) => {
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const liveClose =
+        entry.nativeCloseBtn && entry.nativeCloseBtn.isConnected
+          ? entry.nativeCloseBtn
+          : entry.banner && entry.banner.isConnected
+            ? quotaRetryCore.findTypeACloseButton(entry.banner, entry.retryBtn)
+            : null;
+      if (entry.banner) dismissedQuotaCards.add(entry.banner);
+      removeQuotaRetryEntry(entry.key);
+      if (liveClose && typeof liveClose.click === 'function') {
+        quotaRetryInternalClick = true;
+        try {
+          liveClose.click();
+        } finally {
+          quotaRetryInternalClick = false;
+        }
+      }
+    };
 
     if (typeof wrap.addEventListener === 'function') {
       wrap.addEventListener('click', entry.onWrapClick);
@@ -14913,9 +15117,21 @@
     if (typeof input.addEventListener === 'function') {
       input.addEventListener('change', entry.onChange);
     }
+    if (typeof tryAgainBtn.addEventListener === 'function') {
+      tryAgainBtn.addEventListener('click', entry.onTryAgainClick);
+    }
+    if (typeof openUsageBtn.addEventListener === 'function') {
+      openUsageBtn.addEventListener('click', entry.onOpenUsageClick);
+    }
+    if (typeof chatCloseBtn.addEventListener === 'function') {
+      chatCloseBtn.addEventListener('click', entry.onChatCloseClick);
+    }
 
-    if (!attachQuotaRetryWrapNextToButton(retryBtn, wrap)) {
+    if (!attachQuotaChatCardAfterBanner(view, banner, chatCard)) {
       return null;
+    }
+    if (banner && isClaudeQuotaSlimStyleEnabled() && typeof banner.setAttribute === 'function') {
+      banner.setAttribute('data-ag-cs-quota-typea-hidden', '1');
     }
     quotaRetryEntries.set(retryBtn, entry);
     updateQuotaRetryEntryLabel(entry, Date.now());
@@ -15113,12 +15329,22 @@
           nowMs: now,
         });
         if (!hit) continue;
+        if (dismissedQuotaCards.has(hit.banner)) continue;
         seenKeys.add(btn);
         if (existing) {
           existing.view = view;
           existing.banner = hit.banner;
-          if (!existing.wrap.isConnected && btn.parentElement) {
-            attachQuotaRetryWrapNextToButton(btn, existing.wrap);
+          if (existing.chatCard && !existing.chatCard.isConnected) {
+            attachQuotaChatCardAfterBanner(view, hit.banner, existing.chatCard);
+          }
+          if (hit.banner && typeof hit.banner.setAttribute === 'function') {
+            if (isClaudeQuotaSlimStyleEnabled()) {
+              if (hit.banner.getAttribute('data-ag-cs-quota-typea-hidden') !== '1') {
+                hit.banner.setAttribute('data-ag-cs-quota-typea-hidden', '1');
+              }
+            } else {
+              hit.banner.removeAttribute('data-ag-cs-quota-typea-hidden');
+            }
           }
           if (hit.durationMs !== null && hit.durationMs !== existing.lastParsedMs) {
             existing.lastParsedMs = hit.durationMs;
@@ -15266,6 +15492,11 @@
       document.querySelectorAll('.' + QUOTA_CHAT_CARD_CLS + ', .' + QUOTA_RETRY_WRAP_CLS).forEach((el) => {
         try {
           el.remove();
+        } catch {}
+      });
+      document.querySelectorAll('[data-ag-cs-quota-typea-hidden]').forEach((el) => {
+        try {
+          el.removeAttribute('data-ag-cs-quota-typea-hidden');
         } catch {}
       });
     }
