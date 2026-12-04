@@ -31,7 +31,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(initial.model, 'gemma-4-26b-a4b-it');
     assert.equal(initial.fallbackModel, 'gemma-4-31b-it');
     assert.equal(initial.longTextModel, 'gemini-3.5-flash-lite');
-    assert.equal(initial.autoTranslateThoughts, false);
+    assert.equal('autoTranslateThoughts' in initial, false);
 
     // Env fallback
     const envPublic = aiTranslateCore.toPublicAiTranslateConfig(initial, {
@@ -42,7 +42,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(envPublic.keyMasked, 'AIzaSy••••9876');
     assert.equal('apiKey' in envPublic, false);
 
-    // Write config and verify config.json is untouched
+    // Write config and verify config.json is untouched (dead autoTranslateThoughts is ignored)
     const saved = aiTranslateCore.writeAiTranslateConfig(dir, {
       apiKey: 'AIzaSyTestSecretKeyValue1234',
       model: 'gemma-4-31b-it',
@@ -59,7 +59,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(pub.hasEnvKey, false);
     assert.equal(pub.keyMasked, 'AIzaSy••••1234');
     assert.equal(pub.model, 'gemma-4-31b-it');
-    assert.equal(pub.autoTranslateThoughts, true);
+    assert.equal('autoTranslateThoughts' in pub, false);
     assert.equal('apiKey' in pub, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -311,7 +311,7 @@ test('sidecar AI translate APIs read, save, clear, and test with unsaved overrid
     assert.equal(saved1.config.hasKey, true);
     assert.equal(saved1.config.keyMasked, 'AIzaSy••••7777');
     assert.equal(saved1.config.model, 'gemma-4-31b-it');
-    assert.equal(saved1.config.autoTranslateThoughts, true);
+    assert.equal('autoTranslateThoughts' in saved1.config, false);
     assert.equal('apiKey' in saved1.config, false);
 
     // Updating model without apiKey preserves existing key
@@ -369,12 +369,12 @@ test('sidecar AI translate APIs read, save, clear, and test with unsaved overrid
 test('cdp.js schema & REMOVE_EXPRESSION and build-installer.mjs whitelist include thoughtTranslate', () => {
   assert.equal(cdp.DEFAULT_CONFIG.thoughtTranslate, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtTranslate, 'boolean');
-  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, false);
+  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoTranslate, 'boolean');
-  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoExpand, false);
+  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoExpand, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoExpand, 'boolean');
-  assert.equal(cdp.sanitizeConfig({}).thoughtAutoExpand, false);
-  assert.equal(cdp.sanitizeConfig({ thoughtAutoExpand: true }).thoughtAutoExpand, true);
+  assert.equal(cdp.sanitizeConfig({}).thoughtAutoExpand, true);
+  assert.equal(cdp.sanitizeConfig({ thoughtAutoExpand: false }).thoughtAutoExpand, false);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-btn'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-box'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-orig-hidden'), true);
@@ -729,4 +729,12 @@ test('thoughtTranslate runtime and watcher bridge enforce receivePrerelease gate
   assert.equal(await checkStrict('https://127.0.0.1:4122/c/8c77a271-9699-42a2-9411-c4332b4a857c', 'https://127.0.0.1:4122/c/8c77a271-9699-42a2-9411-c4332b4a857c'), true);
   assert.equal(await checkStrict('http://127.0.0.1:3000/preview.html', 'http://127.0.0.1:3000/preview.html'), false);
   assert.equal(await checkStrict('file:///C:/Users/demo/preview.html', 'file:///C:/Users/demo/preview.html'), false);
+});
+
+test('resolveAiTranslateDataDir and getAiTranslateConfigPath reject non-string truthy inputs with TypeError', () => {
+  for (const invalid of [{}, { toString: () => 'evil' }, 123, true, ['x']]) {
+    assert.throws(() => aiTranslateCore.resolveAiTranslateDataDir({}, invalid), TypeError);
+    assert.throws(() => aiTranslateCore.getAiTranslateConfigPath(invalid), TypeError);
+  }
+  assert.equal(fs.existsSync(path.resolve('[object Object]')), false);
 });

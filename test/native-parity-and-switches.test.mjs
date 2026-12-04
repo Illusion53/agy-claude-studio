@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 const cdp = require('../src/cdp.js');
 
+const RUNTIME = fs.readFileSync(path.join(ROOT_DIR, 'src/ui-runtime.js'), 'utf8');
 const STYLE_CSS = fs.readFileSync(path.join(ROOT_DIR, 'src/style.css'), 'utf8');
 const STUDIO_HTML = fs.readFileSync(path.join(ROOT_DIR, 'sidecars/studio/index.html'), 'utf8');
 
@@ -30,7 +31,7 @@ const ALL_OFF_CONFIG = {
   usageStatsEnabled: false,
   inlineStats: false,
   ringMode: 'off',
-  nativeContextRing: 'hide',
+  nativeContextRing: 'auto',
   turnBadges: false,
   hudTopBar: false,
   hudBottomBar: false,
@@ -371,6 +372,8 @@ function createDomSandbox({ electronNative = null, getComputedStyleImpl = null }
   };
 
   const timers = new Set();
+  const observers = new Set();
+  let observerConstructions = 0;
   const sandbox = {
     window: windowObj,
     document,
@@ -382,8 +385,9 @@ function createDomSandbox({ electronNative = null, getComputedStyleImpl = null }
     getComputedStyle: windowObj.getComputedStyle.bind(windowObj),
     localStorage: windowObj.localStorage,
     MutationObserver: class {
-      observe() {}
-      disconnect() {}
+      constructor() { observerConstructions++; }
+      observe() { observers.add(this); }
+      disconnect() { observers.delete(this); }
     },
     ResizeObserver: class {
       observe() {}
@@ -438,7 +442,11 @@ function createDomSandbox({ electronNative = null, getComputedStyleImpl = null }
   };
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
-  return { sandbox, window: windowObj, document, docEl, body, makeEl, cleanup: sandbox.cleanup };
+  const listenerCount = map => [...map.values()].reduce((total, handlers) => total + handlers.length, 0);
+  return { sandbox, window: windowObj, document, docEl, body, makeEl, cleanup: sandbox.cleanup,
+    resources: () => ({ observers: observers.size, timers: timers.size, document: listenerCount(docListeners), window: listenerCount(winListeners) }),
+    observerConstructions: () => observerConstructions,
+  };
 }
 
 test('config schema supports quotaAutoRetry, compactEnhance, and logoInk=host', () => {
@@ -532,7 +540,17 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
 
+  for (const [key, parent, off, on] of [
+    ['placeholderStyle', 'composerRestyle', false, true], ['homeRipple', 'homeLayout', 'off', 'studio'],
+    ['pluginPageTranslate', 'language', 'en', 'ja'],
+  ]) {
+    assert.equal(api.isRowDimmed(key, { [parent]: off }), true);
+    assert.equal(api.isRowDimmed(key, { [parent]: on }), false);
+  }
   const t = api.TEXTS.en;
+  const labs = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+  assert.equal(api.getGroupBadgeInfo('labs', labs, t, false).text, '0/2 on');
+  assert.equal(api.getGroupBadgeInfo('labs', { ...labs, receivePrerelease: true }, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
   assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/6 on');
@@ -593,9 +611,9 @@ test('all-switches-off runtime leaves zero quota retry widget, zero compact hint
 
     vm.runInNewContext(cdp.buildInjectExpression(ALL_OFF_CONFIG), dom.sandbox);
 
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-palette'), 'host');
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-logo-ink'), 'host');
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-home-ripple'), 'off');
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-palette'), null);
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-logo-ink'), null);
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-home-ripple'), null);
 
     assert.equal(dom.document.querySelectorAll('.ag-cs-quota-retry-wrap').length, 0, 'quotaAutoRetry=false mounts no widget');
     assert.equal(dom.document.querySelectorAll('.ag-cs-compact-hint').length, 0, 'compactEnhance=false mounts no guide hint');
@@ -660,8 +678,6 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/\.ag-cs-|#ag-cs-/.test(sel)) return true;
     // Pure variable definitions on html[data-ag-cs-style] / palette="host" (no visual property mutations on host elements)
     if (/^html\[data-ag-cs-style\](?:\[data-ag-cs-palette="host"\])?(?:\[data-ag-cs-host-theme="(?:light|dark)"\])?(?:\s*>\s*body\.(?:theme-light|light-theme|light))?$/.test(sel)) return true;
-    // Antigravity v2.37+ browser-hole transparency preservation matches host's own transparent hole
-    if (/data-has-browser-hole="true"|data-browser-hole/.test(sel)) return true;
     return false;
   }
 
@@ -723,4 +739,146 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     [],
     `Found CSS selectors still active when all switches are OFF:\n${leaking.join('\n')}`,
   );
+});
+
+test('all-off owns no resources; the same controller can wake and sleep repeatedly', () => {
+  const dom = createDomSandbox();
+  const proto = (dom.sandbox.CanvasRenderingContext2D = class { measureText() {} }).prototype;
+  const native = proto.measureText;
+  const storeSubs = new Set();
+  const host = dom.makeEl('div', { attrs: { 'data-testid': 'new-conversation-button', 'data-ag-cs-rim': '1' } });
+  host.__reactFiber$test = { memoizedProps: { store: {
+    getState: () => ({ trajectorySummaries: {} }),
+    subscribe(fn) { storeSubs.add(fn); return () => storeSubs.delete(fn); },
+  } } };
+  dom.body.appendChild(host);
+  dom.docEl.setAttribute('data-ag-cs-style', '1');
+  const off = { ...ALL_OFF_CONFIG, pluginPageTranslate: true, homeRipple: true, placeholderStyle: 'studio',
+    thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+  const assertIdle = () => {
+    assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
+    assert.equal(storeSubs.size, 0);
+    assert.equal(proto.measureText, native);
+    assert.equal(dom.docEl.hasAttribute('data-ag-cs-style'), false);
+    assert.equal(dom.window.__agCsI18n, undefined);
+    assert.equal(dom.window.__agCsOnPeriodicSyncResult, undefined);
+  };
+  try {
+    const result = vm.runInNewContext(cdp.buildInjectExpression(off), dom.sandbox);
+    assert.equal(result.status, 'ok');
+    const ctl = dom.window.__agClaudeStudio;
+    assertIdle();
+    assert.equal(dom.observerConstructions(), 0);
+    assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
+      ctl.refreshConfig(singleSwitch);
+      const active = dom.resources();
+      assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
+      assert.equal(storeSubs.size, 1);
+      assert.notEqual(proto.measureText, native);
+      assert.equal(dom.docEl.getAttribute('data-ag-cs-style'), '1');
+      ctl.refreshConfig(singleSwitch);
+      assert.equal(dom.resources().document, active.document);
+      for (const fn of storeSubs) fn(); // queues a debounce that must not survive detach
+      ctl.refreshConfig(off);
+      assertIdle();
+      assert.deepEqual(Object.keys(ctl).sort(), ['codeHash', 'destroy', 'refreshConfig', 'version']);
+    }
+    ctl.destroy();
+    ctl.refreshConfig({ palette: 'claude' });
+    assertIdle();
+    assert.equal(dom.window.__agClaudeStudio, undefined);
+  } finally { dom.cleanup(); }
+});
+
+test('dormancy classification accounts for every default and config validator', () => {
+  const a = RUNTIME.indexOf('  function isAllFeaturesDisabled(');
+  const b = RUNTIME.indexOf('\n  }', a) + 4;
+  const disabled = vm.runInNewContext(`(${RUNTIME.slice(a, b)})`);
+  const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
+    'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'compactPreset', 'compactCustomText',
+    'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
+    'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'];
+  for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {
+    const val = key === 'nativeContextRing' ? 'hide' : typeof cdp.DEFAULT_CONFIG[key] === 'boolean' ? true : cdp.DEFAULT_CONFIG[key];
+    assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
+  }
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, thoughtTranslate: true }), false, 'thoughtTranslate');
+});
+
+test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {
+  const start = RUNTIME.indexOf('  function syncOrchestratorSwitch(');
+  const end = RUNTIME.indexOf('\n  }', start) + 4;
+  let removals = 0;
+  const sync = vm.runInNewContext(`(${RUNTIME.slice(start, end)})`, {
+    cfg: ALL_OFF_CONFIG, isEffortSliderEnabled: () => false,
+    periodicCore: { resolveOrchestratorState: assert.fail }, getModelFiberProps: assert.fail,
+    rememberStandardModel: assert.fail, localStorage: { getItem: assert.fail, setItem: assert.fail },
+  });
+  sync({ querySelector(selector) {
+    assert.equal(selector, '.ag-cs-orch-switch'); return { remove() { removals++; } };
+  } }, null, {});
+  assert.equal(removals, 1);
+});
+
+test('pre-DOM destroy removes both readiness listeners and cannot start a later lifecycle', () => {
+  const dom = createDomSandbox();
+  const ctx = vm.createContext(dom.sandbox);
+  vm.runInContext(cdp.readRuntimeBundle(), ctx);
+  dom.document.documentElement = null;
+  dom.sandbox.__agCsUiMain(cdp.DEFAULT_CONFIG);
+  assert.equal(dom.resources().document, 2);
+  dom.window.__agClaudeStudio.destroy();
+  assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
+});
+
+test('standalone CDP removal restores host DOM and PDF guard without relying on destroy', () => {
+  for (const failure of ['absent', 'throws', 'wrapped']) {
+    const dom = createDomSandbox();
+    const proto = (dom.sandbox.CanvasRenderingContext2D = class { measureText() { return 5; } }).prototype;
+    const native = proto.measureText;
+    const ctx = vm.createContext(dom.sandbox);
+    vm.runInContext(cdp.readRuntimeBundle(), ctx);
+    dom.sandbox.__agCsUiMain({ ...ALL_OFF_CONFIG, periodicSelector: true });
+    const guard = proto.measureText;
+    assert.notEqual(guard, native);
+    const newer = function (...args) { return guard.apply(this, args); };
+    if (failure === 'wrapped') proto.measureText = newer;
+    // The registered destructor handles a broken public API. Also exercise recovery
+    // from older runtimes with no registered callback at all.
+    const dispose = dom.window.__agClaudeStudio.destroy;
+    if (failure !== 'throws') delete dom.sandbox.__agCsCleanups;
+    dom.window.__agClaudeStudio = failure === 'absent' ? undefined : { destroy() { throw Error('stale controller'); } };
+    const rootAttrs = 'style palette home composer sidebar sidebar-compact logo-ink pin-sidecar smooth-caret gemini-loader native-ctx-ring';
+    const hostAttrs = 'placeholder queued takeover rim crab-anchor caret-host caret-typing caret-visible crab-lifted has-effort';
+    const host = dom.makeEl('div', { className: 'native ag-cs-effort-badge ag-cs-thought-orig-hidden', attrs: { 'data-testid': 'native' } });
+    dom.body.appendChild(host);
+    for (const [el, attrs] of [[dom.docEl, rootAttrs], [host, hostAttrs]]) {
+      for (const name of attrs.split(' ')) el.setAttribute('data-ag-cs-' + name, '1');
+    }
+    const vars = ['--ag-cs-rim-color', '--ag-cs-crab-lift', '--ag-cs-effort-cut'];
+    for (const prop of vars) host.style.setProperty(prop, 'test');
+    host.style.setProperty('margin-bottom', '14px');
+    for (const cls of ['ag-cs-page-translate-btn', 'ag-cs-file-menu', 'ag-cs-file-toast', 'ag-cs-script-chat-card']) {
+      host.appendChild(dom.makeEl('div', { className: cls }));
+    }
+    host.appendChild(dom.makeEl('style', { id: 'ag-cs-periodic-dynamic' }));
+    vm.runInContext(cdp.REMOVE_EXPRESSION, ctx);
+    for (const [el, attrs] of [[dom.docEl, rootAttrs], [host, hostAttrs]]) {
+      for (const name of attrs.split(' ')) assert.equal(el.getAttribute('data-ag-cs-' + name), null, name);
+    }
+    for (const prop of vars) assert.equal(host.style.getPropertyValue(prop), '');
+    assert.equal(host.style.getPropertyValue('margin-bottom'), '14px');
+    assert.equal(host.getAttribute('data-testid'), 'native');
+    assert.equal(host.className, 'native');
+    assert.equal(host.children.length, 0);
+    assert.equal(proto.measureText, failure === 'wrapped' ? newer : native);
+    const canvas = dom.makeEl('canvas', { className: 'hiddenCanvasElement' });
+    dom.body.appendChild(canvas);
+    assert.equal(proto.measureText.call({ canvas }), 5);
+    assert.equal(canvas.parentElement, dom.body);
+    if (failure === 'throws') assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
+    dispose();
+    dom.cleanup();
+  }
 });
