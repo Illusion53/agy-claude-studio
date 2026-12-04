@@ -778,7 +778,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { sidebarGlass: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -812,6 +812,7 @@ test('dormancy classification accounts for every default and config validator', 
     assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
   }
   assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, thoughtTranslate: true }), false, 'thoughtTranslate');
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, sidebarGlass: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when both switches are off');
 });
 
 test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {
