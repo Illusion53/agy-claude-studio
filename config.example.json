@@ -3,6 +3,8 @@
   "language": "zh-CN",
   "palette": "claude",
   "glassEffect": true,
+  "sidebarGlass": false,
+  "sidebarGlassOpacity": 72,
   "homeLayout": "studio",
   "homeRipple": true,
   "composerRestyle": true,
