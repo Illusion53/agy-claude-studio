@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -446,5 +447,574 @@ test('v2.38.0 native model-selector-icon avoids duplicate sparkle trigger and cl
     assert.equal(modelBtn.hasAttribute('data-ag-cs-periodic-open'), false);
   } finally {
     dom.cleanup();
+  }
+});
+
+function createTranslatorMiniDom() {
+  const FILTER_ACCEPT = 1;
+  const FILTER_REJECT = 2;
+  const FILTER_SKIP = 3;
+  const SHOW_TEXT = 4;
+  const SHOW_ELEMENT = 1;
+
+  function makeText(text) {
+    return {
+      nodeType: 3,
+      nodeValue: String(text),
+      parentElement: null,
+      parentNode: null,
+      isConnected: true,
+      childNodes: [],
+      children: [],
+    };
+  }
+
+  function matchesSimple(node, simple) {
+    let rest = simple.trim();
+    if (!rest) return false;
+    const tagM = /^[a-zA-Z0-9_-]+/.exec(rest);
+    if (tagM) {
+      if (node.tagName !== tagM[0].toUpperCase()) return false;
+      rest = rest.slice(tagM[0].length);
+    }
+    while (rest) {
+      if (rest[0] === '#') {
+        const m = /^#([a-zA-Z0-9_-]+)/.exec(rest);
+        if (!m || node.id !== m[1]) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === '.') {
+        const m = /^\.([a-zA-Z0-9_-]+)/.exec(rest);
+        if (!m || !node.classList.contains(m[1])) return false;
+        rest = rest.slice(m[0].length);
+      } else if (rest[0] === '[') {
+        const m = /^\[([^\]=*^$]+)(?:(\^?=)"([^"]*)")?\]/.exec(rest);
+        if (!m) return false;
+        const val = node.getAttribute(m[1]);
+        if (!m[2]) {
+          if (val === null) return false;
+        } else if (m[2] === '^=') {
+          if (typeof val !== 'string' || !val.startsWith(m[3])) return false;
+        } else if (val !== m[3]) {
+          return false;
+        }
+        rest = rest.slice(m[0].length);
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function matchesSelector(node, sel) {
+    if (!node || node.nodeType !== 1) return false;
+    return sel.split(',').some((part) => {
+      const tokens = part.trim().split(/\s+/).filter(Boolean);
+      if (!tokens.length || !matchesSimple(node, tokens[tokens.length - 1])) return false;
+      let cur = node.parentElement;
+      let idx = tokens.length - 2;
+      while (cur && idx >= 0) {
+        if (matchesSimple(cur, tokens[idx])) idx--;
+        cur = cur.parentElement;
+      }
+      return idx < 0;
+    });
+  }
+
+  function makeEl(tag, opts = {}) {
+    const attrs = new Map(Object.entries(opts.attrs || {}));
+    const classes = new Set((opts.className || '').split(/\s+/).filter(Boolean));
+    const childNodes = [];
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      id: opts.id || attrs.get('id') || '',
+      parentElement: null,
+      parentNode: null,
+      isConnected: true,
+      childNodes,
+      get children() {
+        return childNodes.filter((c) => c.nodeType === 1);
+      },
+      classList: {
+        contains: (c) => classes.has(c),
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+      },
+      append(...nodes) {
+        for (const n of nodes) {
+          const item = typeof n === 'string' ? makeText(n) : n;
+          item.parentElement = this;
+          item.parentNode = this;
+          childNodes.push(item);
+        }
+        return this;
+      },
+      appendChild(n) {
+        return this.append(n);
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+        if (k === 'id') this.id = String(v);
+      },
+      getAttribute(k) {
+        return attrs.has(k) ? attrs.get(k) : null;
+      },
+      hasAttribute(k) {
+        return attrs.has(k);
+      },
+      removeAttribute(k) {
+        attrs.delete(k);
+      },
+      matches(sel) {
+        return matchesSelector(this, sel);
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (matchesSelector(cur, sel)) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      contains(other) {
+        let cur = other;
+        while (cur) {
+          if (cur === this) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      querySelector(sel) {
+        return this.querySelectorAll(sel)[0] || null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          for (const ch of n.childNodes) {
+            if (ch.nodeType === 1) {
+              if (matchesSelector(ch, sel)) out.push(ch);
+              walk(ch);
+            }
+          }
+        };
+        walk(this);
+        return out;
+      },
+      get textContent() {
+        return childNodes.map((c) => (c.nodeType === 3 ? c.nodeValue : c.textContent)).join('');
+      },
+    };
+    if (opts.text) el.append(makeText(opts.text));
+    return el;
+  }
+
+  class MockMutationObserver {
+    observe() {}
+    disconnect() {}
+  }
+
+  const html = makeEl('html', { attrs: { lang: 'en' } });
+  const body = makeEl('body');
+  html.append(body);
+
+  const doc = {
+    nodeType: 9,
+    documentElement: html,
+    body,
+    get childNodes() {
+      return [html];
+    },
+    defaultView: { MutationObserver: MockMutationObserver },
+    createTreeWalker(root, whatToShow, filter) {
+      const list = [];
+      const accept = (n) => {
+        if (n.nodeType === 1 && !(whatToShow & SHOW_ELEMENT)) return FILTER_SKIP;
+        if (n.nodeType === 3 && !(whatToShow & SHOW_TEXT)) return FILTER_SKIP;
+        if (filter && typeof filter.acceptNode === 'function') return filter.acceptNode(n);
+        return FILTER_ACCEPT;
+      };
+      const traverse = (node) => {
+        for (const ch of node.childNodes) {
+          const res = accept(ch);
+          if (res === FILTER_REJECT) continue;
+          if (res === FILTER_ACCEPT) list.push(ch);
+          if (ch.nodeType === 1) traverse(ch);
+        }
+      };
+      traverse(root);
+      let idx = -1;
+      return {
+        currentNode: null,
+        nextNode() {
+          idx += 1;
+          if (idx >= list.length) return false;
+          this.currentNode = list[idx];
+          return true;
+        },
+      };
+    },
+    querySelector: (s) => html.querySelector(s),
+    querySelectorAll: (s) => html.querySelectorAll(s),
+  };
+
+  return {
+    doc,
+    body,
+    makeEl,
+    NodeFilter: { SHOW_TEXT, SHOW_ELEMENT, FILTER_ACCEPT, FILTER_REJECT },
+    MutationObserver: MockMutationObserver,
+  };
+}
+
+test('v2.38.0 Environment / Credentials UI translates across all 4 locales and protects credential-row user data', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createTranslatorMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+
+  try {
+    // 1. Settings -> Environment page sections & empty states
+    const page = makeEl('div');
+    const navEnv = makeEl('span', { text: 'Environments' });
+    const navCred = makeEl('span', { text: 'Credentials' });
+    const descAll = makeEl('p', {
+      text: 'Configure global network secrets and environment variables for your antigravity environments.',
+    });
+    const descSecretsOnly = makeEl('p', {
+      text: 'Configure global network secrets for your jetski environments.',
+    });
+    const secVarsTitle = makeEl('h3', { text: 'Environment variables' });
+    const secVarsSub = makeEl('p', {
+      text: 'Available directly inside your environment. Code running in the environment can read these values.',
+    });
+    const addVarBtn = makeEl('button', { text: '+ Add variable' });
+    const emptyVars = makeEl('div', { text: 'No environment variables saved for this project yet.' });
+    const emptyGlobalVars = makeEl('div', { text: 'No global environment variables saved yet.' });
+
+    const secSecretsTitle = makeEl('h3', { text: 'Network secrets' });
+    const secSecretsSub = makeEl('p', {
+      text: 'Never exposed inside your environment. Injected by the proxy only on requests to allowed hosts.',
+    });
+    const addSecretBtn = makeEl('button', { text: '+ Add secret' });
+    const emptySecrets = makeEl('div', { text: 'No network secrets saved for this project yet.' });
+    const emptyGlobalSecrets = makeEl('div', { text: 'No global network secrets saved yet.' });
+    const errTitle = makeEl('span', { text: 'Environment error' });
+    const saveErr = makeEl('span', { text: 'Failed to save credential.' });
+    const delErr = makeEl('span', { text: 'Failed to delete credential.' });
+
+    // 2. Credential row: user label & description MUST stay untranslated; row buttons MUST translate
+    const credRow1 = makeEl('div', { attrs: { 'data-testid': 'credential-row-cred-1' } });
+    const credLabel1 = makeEl('span', { text: 'App' }); // dangerous short word as user label
+    const credAuthPill = makeEl('span', { className: 'font-mono', attrs: { 'data-testid': 'credential-auth-pill' }, text: 'Bearer' });
+    const credPluginPill = makeEl('span', { className: 'font-mono', attrs: { 'data-testid': 'credential-plugin-pill' }, text: 'Plugin: github' });
+    const credDesc1 = makeEl('div', { text: '•••••••• · api.example.com · $API_KEY' });
+    const replaceBtn = makeEl('button', { text: 'Replace' });
+    const deleteBtn1 = makeEl('button', { text: 'Delete' });
+    credRow1.append(credLabel1, credAuthPill, credPluginPill, credDesc1, replaceBtn, deleteBtn1);
+
+    const credRow2 = makeEl('div', { attrs: { 'data-testid': 'credential-row-cred-2' } });
+    const credLabel2 = makeEl('span', { text: 'Default' }); // another common UI word as user label
+    const credDesc2 = makeEl('div', { text: '•••••••• · $OPENAI_API_KEY' });
+    const configureBtn = makeEl('button', { text: 'Configure' });
+    credRow2.append(credLabel2, credDesc2, configureBtn);
+
+    // 3. Add / Replace / Delete modal ([role="dialog"])
+    const dialog = makeEl('div', { attrs: { role: 'dialog' } });
+    const dlgAddTitle = makeEl('h2', { text: 'Add Environment Variable' });
+    const dlgAddSecretTitle = makeEl('h2', { text: 'Add Network Secret' });
+    const dlgReplaceVarTitle = makeEl('h2', { text: 'Replace environment variable: API_TOKEN' });
+    const dlgReplaceSecretTitle = makeEl('h2', { text: 'Replace secret: STRIPE_KEY' });
+    const dlgDotenvHint = makeEl('span', { text: 'Paste a single KEY=VALUE line or fill fields below' });
+    const dlgPasteEnvBtn = makeEl('button', { text: 'Paste .env' });
+    const dlgParseEnvBtn = makeEl('button', { text: 'Parse .env' });
+    const dlgKeyLabel = makeEl('label', { text: 'Key' });
+    const dlgValLabel = makeEl('label', { text: 'Value' });
+    const dlgScopeLabel = makeEl('span', { text: 'Scope' });
+    const dlgNameInput = makeEl('input', { attrs: { placeholder: 'e.g. App Environment' } });
+    const dlgValArea = makeEl('textarea', { attrs: { placeholder: 'Enter value (hidden after saving; multiline supported)' } });
+    const dlgHostsLabel = makeEl('label', { text: 'Allowed hosts' });
+    const dlgPlaceholderEnvLabel = makeEl('label', { text: 'Placeholder env var' });
+    const dlgGlobalScope = makeEl('div', { text: 'Global (all projects)' });
+    const dlgSavedHint = makeEl('p', { text: 'Saved securely. Secret values are hidden after saving.' });
+    const dlgDeleteTitle = makeEl('h2', { text: 'Delete Network Secret' });
+    const dlgDeletePrompt = makeEl('span', { text: 'Are you sure you want to delete' });
+    const dlgDeleteWarn = makeEl('span', { text: 'Deleted secrets cannot be recovered.' });
+    dialog.append(
+      dlgAddTitle,
+      dlgAddSecretTitle,
+      dlgReplaceVarTitle,
+      dlgReplaceSecretTitle,
+      dlgDotenvHint,
+      dlgPasteEnvBtn,
+      dlgParseEnvBtn,
+      dlgKeyLabel,
+      dlgValLabel,
+      dlgScopeLabel,
+      dlgNameInput,
+      dlgValArea,
+      dlgHostsLabel,
+      dlgPlaceholderEnvLabel,
+      dlgGlobalScope,
+      dlgSavedHint,
+      dlgDeleteTitle,
+      dlgDeletePrompt,
+      dlgDeleteWarn,
+    );
+
+    // 4. Unscoped short words outside dialog/menu/credential-row MUST stay untranslated
+    const outsideGuard = makeEl('div');
+    const outsideNodes = ['Key', 'Value', 'Scope', 'Repo', 'Labs', 'Nickname', 'App', 'Subtitles', 'Replace', 'Configure', 'Enter', 'Fig', 'JJ'].map((w) => {
+      const s = makeEl('span', { text: w });
+      outsideGuard.append(s);
+      return [w, s];
+    });
+
+    page.append(
+      navEnv,
+      navCred,
+      descAll,
+      descSecretsOnly,
+      secVarsTitle,
+      secVarsSub,
+      addVarBtn,
+      emptyVars,
+      emptyGlobalVars,
+      secSecretsTitle,
+      secSecretsSub,
+      addSecretBtn,
+      emptySecrets,
+      emptyGlobalSecrets,
+      errTitle,
+      saveErr,
+      delErr,
+      credRow1,
+      credRow2,
+      dialog,
+      outsideGuard,
+    );
+    body.append(page);
+
+    const packs = new Map(
+      ['zh-CN', 'zh-TW', 'yue', 'ja'].map((lang) => [
+        lang,
+        JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'locales', `${lang}.json`), 'utf8')),
+      ]),
+    );
+    const tr = i18nCore.createDomTranslator((lang) => packs.get(lang));
+
+    const translatedEls = [
+      [navEnv, 'Environments'],
+      [navCred, 'Credentials'],
+      [descAll, 'Configure global network secrets and environment variables for your antigravity environments.'],
+      [descSecretsOnly, 'Configure global network secrets for your jetski environments.'],
+      [secVarsTitle, 'Environment variables'],
+      [secVarsSub, 'Available directly inside your environment. Code running in the environment can read these values.'],
+      [addVarBtn, '+ Add variable'],
+      [emptyVars, 'No environment variables saved for this project yet.'],
+      [emptyGlobalVars, 'No global environment variables saved yet.'],
+      [secSecretsTitle, 'Network secrets'],
+      [secSecretsSub, 'Never exposed inside your environment. Injected by the proxy only on requests to allowed hosts.'],
+      [addSecretBtn, '+ Add secret'],
+      [emptySecrets, 'No network secrets saved for this project yet.'],
+      [emptyGlobalSecrets, 'No global network secrets saved yet.'],
+      [errTitle, 'Environment error'],
+      [saveErr, 'Failed to save credential.'],
+      [delErr, 'Failed to delete credential.'],
+      [replaceBtn, 'Replace'],
+      [deleteBtn1, 'Delete'],
+      [configureBtn, 'Configure'],
+      [dlgAddTitle, 'Add Environment Variable'],
+      [dlgAddSecretTitle, 'Add Network Secret'],
+      [dlgReplaceVarTitle, 'Replace environment variable: API_TOKEN'],
+      [dlgReplaceSecretTitle, 'Replace secret: STRIPE_KEY'],
+      [dlgDotenvHint, 'Paste a single KEY=VALUE line or fill fields below'],
+      [dlgPasteEnvBtn, 'Paste .env'],
+      [dlgParseEnvBtn, 'Parse .env'],
+      [dlgKeyLabel, 'Key'],
+      [dlgValLabel, 'Value'],
+      [dlgScopeLabel, 'Scope'],
+      [dlgHostsLabel, 'Allowed hosts'],
+      [dlgPlaceholderEnvLabel, 'Placeholder env var'],
+      [dlgGlobalScope, 'Global (all projects)'],
+      [dlgSavedHint, 'Saved securely. Secret values are hidden after saving.'],
+      [dlgDeleteTitle, 'Delete Network Secret'],
+      [dlgDeletePrompt, 'Are you sure you want to delete'],
+      [dlgDeleteWarn, 'Deleted secrets cannot be recovered.'],
+    ];
+
+    for (const lang of ['zh-CN', 'zh-TW', 'yue', 'ja']) {
+      tr.setLanguage(lang, doc);
+
+      // Every Environment UI string & row button translates in all 4 locales
+      for (const [el, orig] of translatedEls) {
+        assert.notEqual(el.textContent, orig, `[${lang}] expected translation for "${orig}"`);
+      }
+      assert.notEqual(dlgNameInput.getAttribute('placeholder'), 'e.g. App Environment', `[${lang}] placeholder should translate`);
+      assert.notEqual(dlgValArea.getAttribute('placeholder'), 'Enter value (hidden after saving; multiline supported)', `[${lang}] textarea placeholder should translate`);
+
+      // User credential names & descriptions inside [data-testid^="credential-row-"] stay protected
+      assert.equal(credLabel1.textContent, 'App', `[${lang}] credential-row label "App" must NOT be translated`);
+      assert.equal(credLabel2.textContent, 'Default', `[${lang}] credential-row label "Default" must NOT be translated`);
+      assert.equal(credAuthPill.textContent, 'Bearer', `[${lang}] credential auth pill must stay untranslated`);
+      assert.equal(credPluginPill.textContent, 'Plugin: github', `[${lang}] credential plugin pill must stay untranslated`);
+      assert.equal(credDesc1.textContent, '•••••••• · api.example.com · $API_KEY', `[${lang}] credential description must stay untranslated`);
+      assert.equal(credDesc2.textContent, '•••••••• · $OPENAI_API_KEY', `[${lang}] credential env var description must stay untranslated`);
+
+      // Dangerous short words outside dialog/menu/credential-row stay untouched
+      for (const [word, el] of outsideNodes) {
+        assert.equal(el.textContent, word, `[${lang}] unscoped short word "${word}" outside dialog/menu must NOT be translated`);
+      }
+    }
+
+    // Specific zh-CN sanity assertions
+    tr.setLanguage('zh-CN', doc);
+    assert.equal(replaceBtn.textContent, '替换');
+    assert.equal(configureBtn.textContent, '配置');
+    assert.equal(deleteBtn1.textContent, '删除');
+    assert.equal(dlgKeyLabel.textContent, '键名');
+    assert.equal(dlgReplaceVarTitle.textContent, '替换环境变量：API_TOKEN');
+    assert.equal(descAll.textContent, '为你的 antigravity 环境配置全局网络密钥与环境变量。');
+
+    // Revert cleanly to English
+    tr.setLanguage('en', doc);
+    for (const [el, orig] of translatedEls) {
+      assert.equal(el.textContent, orig, `revert to en failed for "${orig}"`);
+    }
+    assert.equal(dlgNameInput.getAttribute('placeholder'), 'e.g. App Environment');
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});
+
+test('v2.38.0 Settings, Sidebar menus, Apps, and Official Fork strings translate across all 4 locales and revert cleanly', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createTranslatorMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+
+  try {
+    const dialog = makeEl('div', { attrs: { role: 'dialog' } });
+    const settingsEls = [
+      ['Terminal placement', makeEl('span', { text: 'Terminal placement' })],
+      ['Bottom Panel', makeEl('button', { text: 'Bottom Panel' })],
+      ['Side Panel', makeEl('button', { text: 'Side Panel' })],
+      ['Hide name and email', makeEl('span', { text: 'Hide name and email' })],
+      ['Enable browser agent', makeEl('span', { text: 'Enable browser agent' })],
+      ['Include Jetski default customizations', makeEl('span', { text: 'Include Jetski default customizations' })],
+      ['Default workspace VCS', makeEl('span', { text: 'Default workspace VCS' })],
+      ['Labs', makeEl('h3', { text: 'Labs' })],
+      ['Nickname', makeEl('span', { text: 'Nickname' })],
+      ['Console Telemetry', makeEl('div', { text: 'Console Telemetry' })],
+      ['Custom Flags', makeEl('div', { text: 'Custom Flags' })],
+      ['Reset 2 overrides', makeEl('button', { text: 'Reset 2 overrides' })],
+      ['Not referenced by any feature (3)', makeEl('span', { text: 'Not referenced by any feature (3)' })],
+      [
+        'Controls whether terminal commands require your approval before running.\n\nNote: A change to this setting will only apply to new messages sent to the agent. In-progress responses will use the previous setting value.',
+        makeEl('span', {
+          text: 'Controls whether terminal commands require your approval before running.\n\nNote: A change to this setting will only apply to new messages sent to the agent. In-progress responses will use the previous setting value.',
+        }),
+      ],
+    ];
+    for (const [, el] of settingsEls) dialog.append(el);
+
+    const menu = makeEl('div', { attrs: { role: 'menu' } });
+    const menuEls = [
+      ['Group By', makeEl('span', { text: 'Group By' })],
+      ['Sort Conversations', makeEl('span', { text: 'Sort Conversations' })],
+      ['Sort Workspaces', makeEl('span', { text: 'Sort Workspaces' })],
+      ['Sort Projects', makeEl('span', { text: 'Sort Projects' })],
+      ['Project + Worktree', makeEl('span', { text: 'Project + Worktree' })],
+      ['Workspace + Worktree', makeEl('span', { text: 'Workspace + Worktree' })],
+      ['Repo', makeEl('span', { text: 'Repo' })],
+      ['Subtitles', makeEl('span', { text: 'Subtitles' })],
+      ['Decorations', makeEl('span', { text: 'Decorations' })],
+      ['Only Archived', makeEl('span', { text: 'Only Archived' })],
+      ['Only Automations', makeEl('span', { text: 'Only Automations' })],
+      ['Last User Prompt', makeEl('span', { text: 'Last User Prompt' })],
+      ['Manual Order', makeEl('span', { text: 'Manual Order' })],
+      ['Show in Sidebar', makeEl('span', { text: 'Show in Sidebar' })],
+      ['7 days', makeEl('span', { text: '7 days' })],
+    ];
+    for (const [, el] of menuEls) menu.append(el);
+
+    const mainEls = [
+      ['Sort and filter conversations (2 active)', makeEl('button', { text: 'Sort and filter conversations (2 active)' })],
+      ['Filter workspaces', makeEl('button', { text: 'Filter workspaces' })],
+      ['Filter projects', makeEl('button', { text: 'Filter projects' })],
+      ['Apps', makeEl('h2', { text: 'Apps' })],
+      ['Connected', makeEl('span', { text: 'Connected' })],
+      ['Reconnect', makeEl('button', { text: 'Reconnect' })],
+      ['No apps connected yet. Connect one from Marketplace.', makeEl('div', { text: 'No apps connected yet. Connect one from Marketplace.' })],
+      ['No apps found for "Linear".', makeEl('div', { text: 'No apps found for "Linear".' })],
+      ['Fork Conversation', makeEl('button', { text: 'Fork Conversation' })],
+      ['Creating Fork...', makeEl('span', { text: 'Creating Fork...' })],
+      ['Fork in Current Workspace', makeEl('span', { text: 'Fork in Current Workspace' })],
+      ['Fork in Shared Workspace', makeEl('span', { text: 'Fork in Shared Workspace' })],
+      ['Fork in New Workspace', makeEl('span', { text: 'Fork in New Workspace' })],
+      [
+        'Shares this repository, with a working copy of its own. Uncommitted changes stay behind.',
+        makeEl('div', { text: 'Shares this repository, with a working copy of its own. Uncommitted changes stay behind.' }),
+      ],
+      ['Creating worktree for the forked conversation...', makeEl('div', { text: 'Creating worktree for the forked conversation...' })],
+      ['The server returned no conversation to fork into.', makeEl('div', { text: 'The server returned no conversation to fork into.' })],
+    ];
+
+    body.append(dialog, menu, ...mainEls.map(([, el]) => el));
+
+    const allEls = [...settingsEls, ...menuEls, ...mainEls];
+    const packs = new Map(
+      ['zh-CN', 'zh-TW', 'yue', 'ja'].map((lang) => [
+        lang,
+        JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'locales', `${lang}.json`), 'utf8')),
+      ]),
+    );
+    const tr = i18nCore.createDomTranslator((lang) => packs.get(lang));
+
+    for (const lang of ['zh-CN', 'zh-TW', 'yue', 'ja']) {
+      tr.setLanguage(lang, doc);
+      for (const [orig, el] of allEls) {
+        assert.notEqual(el.textContent, orig, `[${lang}] expected translation for "${orig}"`);
+      }
+    }
+
+    tr.setLanguage('en', doc);
+    for (const [orig, el] of allEls) {
+      assert.equal(el.textContent, orig, `revert to en failed for "${orig}"`);
+    }
+
+    tr.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});
+
+test('locales/manifest.json matches generated locale packs (zh-CN, zh-TW, yue, ja) with exact sha256, bytes, and counts', () => {
+  const localesDir = path.join(ROOT_DIR, 'locales');
+  const manifest = JSON.parse(fs.readFileSync(path.join(localesDir, 'manifest.json'), 'utf8'));
+
+  assert.equal(manifest.agyVersion, '2.38.0');
+  assert.deepEqual(Object.keys(manifest.locales), ['zh-CN', 'zh-TW', 'yue', 'ja']);
+  assert.equal(fs.existsSync(path.join(localesDir, 'ko.json')), false, 'ko.json does not exist in this repo');
+
+  for (const [lang, meta] of Object.entries(manifest.locales)) {
+    const filePath = path.join(localesDir, meta.file);
+    const rawBuf = fs.readFileSync(filePath);
+    const pack = JSON.parse(rawBuf.toString('utf8'));
+    const sha256 = crypto.createHash('sha256').update(rawBuf).digest('hex');
+
+    assert.equal(pack.lang, lang);
+    assert.equal(pack.agyVersion, '2.38.0');
+    assert.equal(meta.bytes, rawBuf.length, `${lang} bytes mismatch`);
+    assert.equal(meta.sha256, sha256, `${lang} sha256 mismatch`);
+    assert.equal(meta.dictCount, Object.keys(pack.dict || {}).length, `${lang} dictCount mismatch`);
+    assert.equal(meta.ruleCount, (pack.rules || []).length, `${lang} ruleCount mismatch`);
+    assert.equal(meta.timeRuleCount, (pack.timeRules || []).length, `${lang} timeRuleCount mismatch`);
+    assert.equal(meta.sentenceCount, (pack.sentences || []).length, `${lang} sentenceCount mismatch`);
   }
 });

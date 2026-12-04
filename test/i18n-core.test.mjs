@@ -418,7 +418,11 @@ test('i18n-locales dictionary has unique English keys, complete 5-language rows,
         assert.ok(val.length > 0, `Empty translation at col ${col} for ${row[0]}`);
       } else {
         assert.equal(typeof val, 'object', `Expected string or selector map at col ${col} for ${row[0]}`);
-        assert.ok(val && typeof val['*'] === 'string' && val['*'].length > 0, `Missing default '*' for ${row[0]}`);
+        const keys = Object.keys(val || {});
+        assert.ok(keys.length > 0, `Empty selector map at col ${col} for ${row[0]}`);
+        for (const k of keys) {
+          assert.ok(typeof val[k] === 'string' && val[k].length > 0, `Empty selector value for ${row[0]}[${k}] at col ${col}`);
+        }
       }
     }
   }

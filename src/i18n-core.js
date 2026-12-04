@@ -175,12 +175,13 @@
     '.markdown',
     '.markdown-alert',
   ].join(',');
-  // User-chosen workspace / conversation titles: only relative timestamps ("4m", "5d") apply.
+  // User-chosen workspace / conversation titles and credential rows: only relative timestamps ("4m", "5d") apply.
   const NAMES = [
     '[data-testid="conversation-row-sidebar"]',
     '[data-testid="breadcrumb-segment"]',
     '[data-testid="project-header"]',
     '[data-project-label]',
+    '[data-testid^="credential-row-"]',
   ].join(',');
   const ATTRS = ['placeholder', 'aria-label', 'title', 'data-placeholder', 'data-tooltip-content'];
   const FIELD = 'input,textarea,select,[contenteditable="true"]';
