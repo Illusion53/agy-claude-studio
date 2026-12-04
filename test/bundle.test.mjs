@@ -1165,19 +1165,21 @@ test('bottom-right context ring navigates directly to quotas or breakdown tab ba
   sandbox.globalThis = sandbox;
 
   try {
-    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'context' }), sandbox);
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota' }), sandbox);
     await new Promise((r) => setTimeout(r, 80));
 
+    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
-    assert.ok(ringBtn, 'Expected bottom-right context ring widget');
+    assert.ok(inlineBtn, 'Expected inline stats widget');
+    assert.ok(ringBtn, 'Expected bottom-right quota ring widget');
 
-    ringBtn.dispatch('click');
+    inlineBtn.dispatch('click');
     let pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
     pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
 
     doc.hidden = true;
-    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota' });
+    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota-used' });
     await new Promise((r) => setTimeout(r, 80));
     doc.hidden = false;
 
@@ -4107,14 +4109,16 @@ test('hudBottomBar reads passive host quota cache in context mode without auto R
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
     assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
 
-    // 2. Low context (12% remaining <= 20%) flags ring, top bar & /compact button
+    // 2. Low context (12% remaining <= 20%) flags top bar & /compact button (quota ring stays clean for 65% quota)
+    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
     const topBar = card.querySelector('.ag-cs-hud-top-bar');
-    assert.equal(ringBtn?.getAttribute('data-ctx-low'), 'warn');
+    assert.ok(ringBtn);
+    assert.equal(ringBtn?.getAttribute('data-ctx-low'), null);
     assert.equal(topBar?.getAttribute('data-ctx-low'), 'warn');
 
-    // 3. Popover shows low-ctx banner & working Copy button
-    ringBtn.dispatch('click');
+    // 3. Breakdown popover shows low-ctx banner & working Copy button
+    inlineBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 40));
     const pop = body.querySelector('.ag-cs-ctx-popover');
     assert.ok(pop);
@@ -4947,11 +4951,9 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), sandbox);
     assert.equal(res.status, 'ok');
 
-    const trigger = footer.querySelector('.ag-cs-periodic-trigger');
-    assert.ok(trigger, 'Gemini sparkle trigger button mounted in footer');
-    assert.equal(trigger.getAttribute('data-ag-no-i18n'), '');
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'no duplicate sparkle trigger mounted alongside native model icon');
 
-    trigger.dispatch('click');
+    sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true);
     const drawer = body.querySelector('.ag-cs-ps-drawer');
     assert.ok(drawer, 'Periodic Table drawer opened');
@@ -4982,7 +4984,7 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
     assert.ok(editor.textContent.includes('aistudio.google.com'), 'composer populated with AI Studio sync prompt');
 
-    trigger.dispatch('click');
+    sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true);
     const drawer2 = body.querySelector('.ag-cs-ps-drawer');
     const neonTile = drawer2.querySelector('[data-ps-symbol="Ne"]');
@@ -5005,7 +5007,7 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
 
     // Clicking an already-pinned element a second time commits preferred variant directly
-    trigger.dispatch('click');
+    sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
     const drawer3 = body.querySelector('.ag-cs-ps-drawer');
     const neonTile2 = drawer3.querySelector('[data-ps-symbol="Ne"]');
     neonTile2.dispatch('click');
@@ -5021,7 +5023,7 @@ test('periodic selector sparkle trigger mounts left of model selector, switches 
     const findLockedFamilyCard = (rootEl, familyId) =>
       rootEl.querySelectorAll(`[data-ps-family="${familyId}"]`).find((el) => el.getAttribute('data-ps-locked') === '1') || null;
 
-    trigger.dispatch('click');
+    sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
     const drawer4 = body.querySelector('.ag-cs-ps-drawer');
     const allTab4 = drawer4.querySelector('[data-ps-tab="all"]');
     allTab4.dispatch('click');
@@ -5341,20 +5343,15 @@ test('stale async fetchActiveConvo response is discarded when reused composer ca
   }
 });
 
-test('model selector partitions sparkle+name from effort pill, suppresses native menu when periodicSelector is on, supports bypass, and cleans up', () => {
+test('model selector partitions name from effort pill without duplicate sparkle, suppresses native menu when periodicSelector is on, supports bypass, and cleans up', () => {
   const fs = require('node:fs');
   const css = fs.readFileSync(require.resolve('../src/style.css'), 'utf8');
   assert.ok(css.includes('[data-testid="model-selector-trigger"]::before'), 'style.css uses ::before background split for model name');
   assert.ok(css.includes('--ag-cs-effort-cut'), 'style.css clips ::before via --ag-cs-effort-cut');
-  assert.ok(css.includes('margin-right: -4px !important'), 'style.css offsets 4px flex gap between sparkle and model name');
-  assert.ok(css.includes('border-radius: 6px 0 0 6px !important'), 'style.css overrides host rounded-full pill radius on sparkle trigger');
+  assert.equal(css.includes('.ag-cs-periodic-trigger'), false, 'style.css omits retired .ag-cs-periodic-trigger rules');
   assert.ok(
     !/:has\([^)]*:has\(/.test(css),
     'style.css must never nest :has() inside :has() (invalid in CSS Selectors Level 4)'
-  );
-  assert.ok(
-    css.includes('.agy-composer-footer:has([data-testid="model-selector-trigger"]:not(:disabled):not([aria-disabled="true"]):hover):not(:has([data-testid="model-selector-trigger"] [data-ag-cs-effort]:hover))'),
-    'style.css uses flat non-nested :has():not(:has()) for synchronized sparkle + model name hover'
   );
   assert.ok(
     css.includes('[data-testid="model-selector-trigger"]:not(:disabled):not([aria-disabled="true"]):hover:not(:has([data-ag-cs-effort]:hover))::before'),
@@ -5644,35 +5641,33 @@ test('model selector partitions sparkle+name from effort pill, suppresses native
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false, 'clicking effort badge must not open periodic selector');
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasEffortPopover, true, 'clicking effort badge opens effort popover');
 
-    // 3b. When effortSlider: false and periodicSelector: true, model trigger (including effort span) passes through to native menu, while sparkle button opens periodic selector
+    // 3b. When effortSlider: false and periodicSelector: true, clicking model trigger (including effort span) opens periodic selector directly (no duplicate sparkle button)
     sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, effortSlider: false, periodicSelector: true });
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'no duplicate sparkle trigger injected');
     effortSpan.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(nativeMenuOpens, 1, 'effortSlider: false must pass model trigger click through to native menu');
-    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false, 'effortSlider: false must not open periodic selector from native model trigger');
-    const sparkleAfterOff = footer.querySelector('.ag-cs-periodic-trigger');
-    assert.ok(sparkleAfterOff, 'sparkle trigger remains available when periodicSelector is true');
-    sparkleAfterOff.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true, 'sparkle trigger still opens periodic selector when effortSlider is false');
+    assert.equal(nativeMenuOpens, 0, 'periodicSelector: true still opens periodic selector directly when effortSlider is false');
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true, 'clicking model trigger opens periodic selector when effortSlider is false');
     for (const fn of [...(docCaptureListeners.get('keydown') || [])]) {
       fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
     }
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
 
     // 4. Programmatic bypass reaches native model menu without opening periodic selector
     sandbox.window.__agClaudeStudio.withNativeModelMenuBypass(modelBtn, () => {
       modelBtn.dispatchEvent({ type: 'click', button: 0 });
     });
-    assert.equal(nativeMenuOpens, 2, 'programmatic bypass reaches native model button click handler');
+    assert.equal(nativeMenuOpens, 1, 'programmatic bypass reaches native model button click handler');
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
 
-    // 5. Disabling periodicSelector removes sparkle trigger and restores native menu, while keeping effort badge independent
+    // 5. Disabling periodicSelector restores native menu, while keeping effort badge independent
     sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, effortSlider: true, periodicSelector: false });
-    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'sparkle trigger removed when periodicSelector is false');
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'no sparkle trigger when periodicSelector is false');
     labelWrap.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(nativeMenuOpens, 3, 'native model menu works normally when periodicSelector is false');
+    assert.equal(nativeMenuOpens, 2, 'native model menu works normally when periodicSelector is false');
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
 
     effortSpan.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(nativeMenuOpens, 3, 'effort badge remains independent when periodicSelector is false');
+    assert.equal(nativeMenuOpens, 2, 'effort badge remains independent when periodicSelector is false');
     assert.equal(sandbox.window.__agClaudeStudio.getState().hasEffortPopover, true);
 
     // 6. Model without effort badge clears data-ag-cs-has-effort and --ag-cs-effort-cut
@@ -5694,14 +5689,11 @@ test('model selector partitions sparkle+name from effort pill, suppresses native
   }
 });
 
-test('inline model trigger tags data-ag-cs-inline-model-wrap without *:has(), opens periodic on ArrowDown/ArrowUp, and passes through modifiers/IME', () => {
+test('inline model trigger avoids *:has() and duplicate sparkle, opens periodic on ArrowDown/ArrowUp, and passes through modifiers/IME', () => {
   const fs = require('node:fs');
   const css = fs.readFileSync(require.resolve('../src/style.css'), 'utf8');
   assert.equal(/\*:has\(>\s*\.no-focus-agent-input/.test(css), false, 'style.css must not use *:has(> .no-focus-agent-input ...)');
-  assert.ok(
-    css.includes('[data-ag-cs-inline-model-wrap="1"]:has(> .no-focus-agent-input'),
-    'style.css scopes inline hover selector to [data-ag-cs-inline-model-wrap="1"]'
-  );
+  assert.equal(css.includes('.ag-cs-periodic-trigger'), false, 'style.css must not retain retired .ag-cs-periodic-trigger rules');
 
   const timers = new Set();
   const docCaptureListeners = new Map();
@@ -5915,7 +5907,8 @@ test('inline model trigger tags data-ag-cs-inline-model-wrap without *:has(), op
   try {
     const injectRes = vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, periodicSelector: true }), sandbox);
     assert.equal(injectRes.status, 'ok', JSON.stringify(injectRes));
-    assert.equal(inlineParent.getAttribute('data-ag-cs-inline-model-wrap'), '1', 'inline parent is tagged for scoped :has() hover');
+    assert.equal(inlineParent.querySelector('.ag-cs-periodic-trigger'), null, 'no duplicate sparkle button mounted in inline mode');
+    assert.equal(inlineParent.hasAttribute('data-ag-cs-inline-model-wrap'), false, 'inline parent does not need retired wrap attr');
 
     // ArrowDown and ArrowUp open periodic selector idempotently, and repeat: true never toggles it closed
     for (const key of ['ArrowDown', 'ArrowUp']) {
@@ -6646,21 +6639,24 @@ test('effort hot-switch to off cancels pending rAF and leaves zero fake text/ARI
       assert.equal(modelBtn.getAttribute('aria-label'), 'GPT-5.3-Codex Medium', `${styleMode} -> off keeps native aria-label untouched`);
     }
 
-    // 4. periodicSelector: true + effortSliderStyle: 'off' passes mouse & keyboard on native trigger through, while sparkle opens periodic
+    // 4. periodicSelector: true + effortSliderStyle: 'off' opens periodic directly on model trigger (no duplicate sparkle button); periodicSelector: false passes mouse & keyboard through to native menu
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'no duplicate sparkle trigger mounted');
     const prevClicks = nativeMenuClicks;
     const prevKeys = nativeKeydowns;
     modelBtn.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(nativeMenuClicks, prevClicks + 1, 'native model trigger click passes through when effortSliderStyle is off');
+    assert.equal(nativeMenuClicks, prevClicks, 'periodicSelector: true intercepts model trigger click even when effortSliderStyle is off');
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true, 'model trigger click opens periodic selector when effortSliderStyle is off');
+    docCaptureListeners.get('keydown').forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
+
+    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, periodicSelector: false, effortSliderStyle: 'off', mascot: false });
+    modelBtn.dispatchEvent({ type: 'click', button: 0 });
+    assert.equal(nativeMenuClicks, prevClicks + 1, 'native model trigger click passes through when periodicSelector is false');
     for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
       modelBtn.dispatchEvent({ type: 'keydown', key });
     }
-    assert.equal(nativeKeydowns, prevKeys + 4, 'native model trigger keyboard events pass through when effortSliderStyle is off');
-    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false, 'native trigger must not open periodic selector when effortSliderStyle is off');
-
-    const sparkle = footer.querySelector('.ag-cs-periodic-trigger');
-    assert.ok(sparkle, 'sparkle trigger exists');
-    sparkle.dispatchEvent({ type: 'click', button: 0 });
-    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true, 'sparkle trigger opens periodic selector when effortSliderStyle is off');
+    assert.equal(nativeKeydowns, prevKeys + 4, 'native model trigger keyboard events pass through when periodicSelector is false');
+    assert.equal(sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false, 'native trigger must not open periodic selector when periodicSelector is false');
   } finally {
     for (const id of timers) clearTimeout(id);
   }

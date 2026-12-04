@@ -132,6 +132,12 @@ function createMiniDom() {
       append(...nodes) {
         nodes.forEach((n) => this.appendChild(n));
       },
+      removeChild(child) {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        if (child) child.parentElement = null;
+        return child;
+      },
       remove() {
         if (!this.parentElement) return;
         const idx = this.parentElement.children.indexOf(this);
@@ -255,24 +261,34 @@ function createMiniDom() {
   };
 }
 
-test('cdp config schema validates ringMode=off and nativeContextRing=hide|auto', () => {
-  assert.equal(cdp.DEFAULT_CONFIG.ringMode, 'context');
-  assert.equal(cdp.DEFAULT_CONFIG.nativeContextRing, 'hide');
+test('cdp config schema validates 3-option ringMode, legacy migration, and dual-ring nativeContextRing default', () => {
+  assert.equal(cdp.DEFAULT_CONFIG.ringMode, 'quota');
+  assert.equal(cdp.DEFAULT_CONFIG.nativeContextRing, 'auto');
+  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['quota', 'quota-used', 'off']);
   assert.equal(cdp.validateConfigSetting('ringMode', 'off'), true);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'quota'), true);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'quota-used'), true);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'context'), false);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'hide'), true);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'auto'), true);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'always'), false);
 
-  const sanitized = cdp.sanitizeConfig({ ringMode: 'off', nativeContextRing: 'auto' });
+  const sanitized = cdp.sanitizeConfig({ ringMode: 'off', nativeContextRing: 'hide' });
   assert.equal(sanitized.ringMode, 'off');
-  assert.equal(sanitized.nativeContextRing, 'auto');
+  assert.equal(sanitized.nativeContextRing, 'hide');
+
+  // Legacy context/context-used and boolean nativeContextRing migrate cleanly
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'quota');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'quota-used');
+  assert.equal(cdp.sanitizeConfig({ nativeContextRing: true }).nativeContextRing, 'auto');
+  assert.equal(cdp.sanitizeConfig({ nativeContextRing: false }).nativeContextRing, 'hide');
 
   const fallback = cdp.sanitizeConfig({ ringMode: 'bad', nativeContextRing: 'bad' });
-  assert.equal(fallback.ringMode, 'context');
-  assert.equal(fallback.nativeContextRing, 'hide');
+  assert.equal(fallback.ringMode, 'quota');
+  assert.equal(fallback.nativeContextRing, 'auto');
 });
 
-test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10 < ring order 11) and aligns holiday-frost-overlay', () => {
+test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10 < ring order 11) and hides seasonal overlays under composerRestyle', () => {
   assert.match(
     STYLE_CSS,
     /html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.agy-composer-footer\s+\[data-testid="context-usage-indicator"\]\s*\{[\s\S]*?order:\s*10\s*!important;/,
@@ -284,7 +300,7 @@ test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10
   );
   assert.match(
     STYLE_CSS,
-    /\.surface-composer-card\s*>\s*\[data-testid="holiday-frost-overlay"\]/,
+    /html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.surface-composer\s*>\s*\[data-testid="holiday-snow-overlay"\],\s*html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.surface-composer-card\s*>\s*\[data-testid="holiday-frost-overlay"\]\s*\{\s*display:\s*none\s*!important;\s*\}/,
   );
 });
 
@@ -312,51 +328,45 @@ test('runtime Plan A matrix toggles data-ag-cs-native-ctx-ring and Studio ring c
       quotaAutoRetry: false,
       usageStatsEnabled: true,
       inlineStats: true,
-      ringMode: 'context',
-      nativeContextRing: 'hide',
+      ringMode: 'quota',
+      nativeContextRing: 'auto',
     };
     vm.runInNewContext(cdp.buildInjectExpression(baseCfg), dom.sandbox);
 
-    // 1. context + hide -> native hidden, Studio ring shown
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
-    assert.ok(footer.querySelector('.ag-cs-context-ring'), 'Studio ring mounted in context mode');
+    // 1. Default (quota + auto / Dual Rings ON) -> native shown alongside Studio quota ring
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
+    assert.ok(footer.querySelector('.ag-cs-context-ring'), 'Studio quota ring mounted by default');
 
-    // 2. context + auto -> STILL hide native (no duplicate context rings)
-    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'context', nativeContextRing: 'auto' });
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
-    assert.ok(footer.querySelector('.ag-cs-context-ring'));
-
-    // 3. quota + hide (A1) -> native hidden, single Studio quota ring
+    // 2. Dual Rings OFF (quota + hide) -> native hidden, single Studio quota ring
     dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota', nativeContextRing: 'hide' });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
     assert.ok(footer.querySelector('.ag-cs-context-ring'));
 
-    // 4. quota + auto (A2) -> native shown alongside Studio quota ring
-    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota', nativeContextRing: 'auto' });
+    // 3. quota-used + auto (Dual Rings ON) -> native shown alongside Studio quota-used ring
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota-used', nativeContextRing: 'auto' });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
     assert.ok(footer.querySelector('.ag-cs-context-ring'));
 
-    // 5. quota-used + auto (A2) -> native shown
-    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota-used', nativeContextRing: 'auto' });
+    // 4. quota-used + hide (Dual Rings OFF) -> native hidden
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota-used', nativeContextRing: 'hide' });
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
 
-    // 6. ringMode=off -> native shown, Studio ring removed, inline stats preserved
+    // 5. ringMode=off -> native shown regardless of dual-ring switch, Studio ring removed, inline stats preserved
     dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'off', nativeContextRing: 'hide' });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
     assert.equal(footer.querySelector('.ag-cs-context-ring'), null);
     assert.ok(footer.querySelector('.ag-cs-inline-stats'), 'inline stats stay when only ringMode=off');
 
-    // 7. usageStatsEnabled=false -> native shown
-    dom.sandbox.window.__agClaudeStudio.refreshConfig({ usageStatsEnabled: false, ringMode: 'context', nativeContextRing: 'hide' });
+    // 6. usageStatsEnabled=false -> native shown
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ usageStatsEnabled: false, ringMode: 'quota', nativeContextRing: 'hide' });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
 
-    // 8. REMOVE_EXPRESSION tears down root attribute cleanly
+    // 7. REMOVE_EXPRESSION tears down root attribute cleanly
     vm.runInContext(cdp.REMOVE_EXPRESSION, dom.sandbox);
     assert.equal(dom.docEl.hasAttribute('data-ag-cs-native-ctx-ring'), false);
   } finally {
@@ -395,5 +405,46 @@ test('v2.38.0 new UI strings and dynamic rules translate across all 4 locale pac
       const out = tr.t(src);
       assert.notEqual(out, src, `${lang} should translate "${src}"`);
     }
+  }
+});
+
+test('v2.38.0 native model-selector-icon avoids duplicate sparkle trigger and cleans legacy .ag-cs-periodic-trigger', () => {
+  const dom = createMiniDom();
+  try {
+    const inputBox = dom.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+    const card = dom.makeEl('div', { className: 'surface-composer-card' });
+    const footer = dom.makeEl('div', { className: 'agy-composer-footer', attrs: { 'data-ag-cs-has-periodic': '1' } });
+    const legacySparkle = dom.makeEl('button', { className: 'ag-cs-periodic-trigger' });
+    const modelWrap = dom.makeEl('div', { className: 'no-focus-agent-input' });
+    const modelBtn = dom.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+    const nativeIcon = dom.makeEl('img', { attrs: { 'data-testid': 'model-selector-icon', 'data-icon': '' } });
+    const label = dom.makeEl('span', { text: 'Gemini 4 Neon' });
+    modelBtn.append(nativeIcon, label);
+    modelWrap.appendChild(modelBtn);
+    footer.append(legacySparkle, modelWrap);
+    card.appendChild(footer);
+    inputBox.appendChild(card);
+    dom.body.appendChild(inputBox);
+
+    vm.runInNewContext(
+      cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, periodicSelector: true, mascot: 'off', homeLayout: 'off' }),
+      dom.sandbox
+    );
+
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'legacy sparkle trigger removed on inject');
+    assert.equal(footer.hasAttribute('data-ag-cs-has-periodic'), false, 'legacy data-ag-cs-has-periodic attr cleaned');
+    assert.ok(modelBtn.querySelector('[data-testid="model-selector-icon"]'), 'native v2.38.0 model brand icon preserved');
+
+    dom.sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
+    assert.equal(dom.sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true);
+    assert.equal(footer.getAttribute('data-ag-cs-periodic-open'), '1');
+    assert.equal(modelBtn.getAttribute('data-ag-cs-periodic-open'), '1');
+
+    dom.sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
+    assert.equal(dom.sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
+    assert.equal(footer.hasAttribute('data-ag-cs-periodic-open'), false);
+    assert.equal(modelBtn.hasAttribute('data-ag-cs-periodic-open'), false);
+  } finally {
+    dom.cleanup();
   }
 });

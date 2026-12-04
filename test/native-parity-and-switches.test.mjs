@@ -494,13 +494,13 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     );
     assert.deepEqual(
       Array.from(items.ringMode[2], ([v]) => v),
-      ['context', 'context-used', 'quota', 'quota-used', 'off'],
-      `${lang} ringMode must include off native option`,
+      ['quota', 'quota-used', 'off'],
+      `${lang} ringMode must offer quota, quota-used, and off options`,
     );
-    assert.deepEqual(
-      Array.from(items.nativeContextRing[2], ([v]) => v),
-      ['hide', 'auto'],
-      `${lang} nativeContextRing must include hide and auto options`,
+    assert.equal(
+      items.nativeContextRing.length,
+      2,
+      `${lang} nativeContextRing must render as a toggle switch (2-tuple, no dropdown options)`,
     );
   }
 

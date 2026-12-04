@@ -806,10 +806,9 @@
       cfg.stepTimelineStyle === 'card' ? 'card' : cfg.stepTimelineStyle === 'off' ? 'off' : 'guide'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
-    const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && cfg.ringMode !== 'off';
-    const showNativeCtxRing =
-      !studioRingActive ||
-      (cfg.nativeContextRing === 'auto' && isQuotaRingMode(cfg.ringMode));
+    const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
+    const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && effRingMode !== 'off';
+    const showNativeCtxRing = !studioRingActive || cfg.nativeContextRing !== 'hide';
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
@@ -2619,8 +2618,15 @@
     return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
   }
 
+  function resolveEffectiveRingMode(mode) {
+    if (mode === 'off') return 'off';
+    if (mode === 'quota-used' || mode === 'context-used') return 'quota-used';
+    return 'quota';
+  }
+
   function isQuotaRingMode(mode) {
-    return mode === 'quota' || mode === 'quota-used';
+    const eff = resolveEffectiveRingMode(mode);
+    return eff === 'quota' || eff === 'quota-used';
   }
 
   function getRingTelemetryForCard(card, data) {
@@ -2637,7 +2643,7 @@
           activeInfo: effectiveInfo,
           quotaInfo: activeQuota,
           draftTokens: draftEst.tokens,
-          ringMode: cfg.ringMode || 'context',
+          ringMode: resolveEffectiveRingMode(cfg.ringMode),
           knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : null,
         }),
         draftEst,
@@ -2649,7 +2655,7 @@
     const remainingTokens = Math.max(0, maxTokens - usedTokens);
     const remainingPct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
     const usedPct = maxTokens > 0 ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
-    const wantUsed = cfg.ringMode === 'context-used' || cfg.ringMode === 'quota-used';
+    const wantUsed = resolveEffectiveRingMode(cfg.ringMode) === 'quota-used';
     const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
     const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
@@ -7096,15 +7102,20 @@
     }
   }
 
-  function syncPeriodicOpenHostAttr(btn, isOpen) {
-    const host = btn?.parentElement;
-    if (!host || !host.classList?.contains?.('agy-composer-footer')) return;
-    if (isOpen) {
-      if (host.getAttribute('data-ag-cs-periodic-open') !== '1') {
-        host.setAttribute('data-ag-cs-periodic-open', '1');
+  function syncPeriodicOpenHostAttr(el, isOpen) {
+    if (!el) return;
+    const footer =
+      el.closest?.('.agy-composer-footer') ||
+      (el.parentElement?.classList?.contains?.('agy-composer-footer') ? el.parentElement : null);
+    for (const target of [footer, el]) {
+      if (!target) continue;
+      if (isOpen) {
+        if (target.getAttribute?.('data-ag-cs-periodic-open') !== '1') {
+          target.setAttribute?.('data-ag-cs-periodic-open', '1');
+        }
+      } else if (target.hasAttribute?.('data-ag-cs-periodic-open')) {
+        target.removeAttribute?.('data-ag-cs-periodic-open');
       }
-    } else if (host.hasAttribute?.('data-ag-cs-periodic-open')) {
-      host.removeAttribute('data-ag-cs-periodic-open');
     }
   }
 
@@ -7118,6 +7129,9 @@
         openPsTrigger.setAttribute('aria-expanded', 'false');
       }
       syncPeriodicOpenHostAttr(openPsTrigger, false);
+    }
+    if (openPsModelBtn) {
+      syncPeriodicOpenHostAttr(openPsModelBtn, false);
     }
     if (openPsBackdrop && openPsBackdrop.parentElement) {
       openPsBackdrop.parentElement.removeChild(openPsBackdrop);
@@ -7141,44 +7155,6 @@
     positionPeriodicPopover(openPsDrawer, openPsTrigger || openPsModelBtn);
   }
 
-  function buildPeriodicTriggerButton() {
-    const lang = getLang();
-    const ui = uiText(lang);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ag-cs-periodic-trigger';
-    btn.setAttribute('data-ag-no-i18n', '');
-    btn.setAttribute('aria-haspopup', 'dialog');
-    btn.setAttribute('aria-expanded', 'false');
-    const tip = ui.psTriggerTooltip || 'Gemini 4 Periodic Table Model Selector';
-    btn.setAttribute('aria-label', tip);
-    btn.setAttribute('title', tip);
-    btn.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      '<defs><linearGradient id="ag-cs-gemini-star-grad" x1="0%" y1="0%" x2="100%" y2="100%">' +
-      '<stop offset="0%" stop-color="#4285f4"/>' +
-      '<stop offset="52%" stop-color="#9b72cb"/>' +
-      '<stop offset="100%" stop-color="#22c1dc"/>' +
-      '</linearGradient></defs>' +
-      '<path fill="url(#ag-cs-gemini-star-grad)" d="M12 2C12.35 7.45 16.55 11.65 22 12C16.55 12.35 12.35 16.55 12 22C11.65 16.55 7.45 12.35 2 12C7.45 11.65 11.65 7.45 12 2Z"/>' +
-      '</svg>';
-    btn.addEventListener('pointerdown', (ev) => {
-      ev.stopPropagation();
-    });
-    btn.addEventListener('mousedown', (ev) => {
-      ev.stopPropagation();
-    });
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      ev.preventDefault();
-      const card = btn.closest('.surface-composer-card');
-      const mBtn = card?.querySelector('[data-testid="model-selector-trigger"]') || btn._agCsModelBtn || null;
-      if (btn.getAttribute('aria-disabled') === 'true' || isModelButtonLocked(mBtn)) return;
-      openPeriodicSelector(btn, mBtn);
-    });
-    return btn;
-  }
-
   function isModelButtonLocked(modelBtn) {
     if (!modelBtn) return false;
     return Boolean(modelBtn.disabled || modelBtn.getAttribute('aria-disabled') === 'true');
@@ -7194,112 +7170,41 @@
 
   function syncPeriodicTrigger(card, footer, modelBtn) {
     if (!card) return;
+    // Antigravity v2.38+ renders a native brand icon inside [data-testid="model-selector-trigger"].
+    // Do not inject a duplicate sparkle button; clean up any legacy trigger/wrapper attributes.
     const existing = card.querySelector('.ag-cs-periodic-trigger');
-    if (cfg.periodicSelector === false || !modelBtn || !periodicCore) {
-      if (existing) {
-        if (openPsTrigger === existing) closePeriodicSelector();
-        if (existing.parentElement?.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
-          existing.parentElement.removeAttribute('data-ag-cs-inline-model-wrap');
-        }
-        if (existing.parentElement?.hasAttribute?.('data-ag-cs-has-periodic')) {
-          existing.parentElement.removeAttribute('data-ag-cs-has-periodic');
-        }
-        if (existing.parentElement?.hasAttribute?.('data-ag-cs-periodic-open')) {
-          existing.parentElement.removeAttribute('data-ag-cs-periodic-open');
-        }
-        existing.remove();
+    if (existing) {
+      if (openPsTrigger === existing) closePeriodicSelector();
+      if (existing.parentElement?.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
+        existing.parentElement.removeAttribute('data-ag-cs-inline-model-wrap');
       }
-      if (footer?.hasAttribute?.('data-ag-cs-has-periodic')) {
-        footer.removeAttribute('data-ag-cs-has-periodic');
+      if (existing.parentElement?.hasAttribute?.('data-ag-cs-has-periodic')) {
+        existing.parentElement.removeAttribute('data-ag-cs-has-periodic');
       }
-      if (footer?.hasAttribute?.('data-ag-cs-periodic-open')) {
-        footer.removeAttribute('data-ag-cs-periodic-open');
-      }
-      return;
+      existing.remove();
     }
-
-    const lang = getLang();
-    const ui = uiText(lang);
+    if (footer?.hasAttribute?.('data-ag-cs-has-periodic')) {
+      footer.removeAttribute('data-ag-cs-has-periodic');
+    }
+    const inlineAnchor = modelBtn ? resolveInlineModelAnchor(modelBtn) : null;
+    if (inlineAnchor?.parent?.hasAttribute?.('data-ag-cs-inline-model-wrap')) {
+      inlineAnchor.parent.removeAttribute('data-ag-cs-inline-model-wrap');
+    }
     const isLocked = isModelButtonLocked(modelBtn);
-    const lockedTip =
-      lang === 'zh-CN'
-        ? '智能体运行中无法更改模型'
-        : lang === 'zh-TW'
-        ? '代理執行中無法變更模型'
-        : lang === 'yue'
-        ? '代理行緊嗰陣唔可以改模型'
-        : lang === 'ja'
-        ? 'エージェント実行中はモデルを変更できません'
-        : 'Model cannot be changed while the agent is running';
-    const tip = isLocked ? lockedTip : ui.psTriggerTooltip || 'Gemini 4 Periodic Table Model Selector';
-    const inlineMode = !footer || cfg.composerRestyle === false;
-    const inlineAnchor = inlineMode ? resolveInlineModelAnchor(modelBtn) : null;
-    const desiredParent = inlineMode ? inlineAnchor.parent : footer;
-    const clearPeriodicParentAttrs = (el) => {
-      if (!el) return;
-      if (el.hasAttribute?.('data-ag-cs-inline-model-wrap')) el.removeAttribute('data-ag-cs-inline-model-wrap');
-      if (el.hasAttribute?.('data-ag-cs-has-periodic')) el.removeAttribute('data-ag-cs-has-periodic');
-      if (el.hasAttribute?.('data-ag-cs-periodic-open')) el.removeAttribute('data-ag-cs-periodic-open');
-    };
-    if (!desiredParent) {
-      clearPeriodicParentAttrs(existing?.parentElement);
-      return;
-    }
-
-    const btn = existing || buildPeriodicTriggerButton();
-    btn._agCsModelBtn = modelBtn;
-    if (btn.classList.contains('is-disabled') !== isLocked) {
-      btn.classList.toggle('is-disabled', isLocked);
-    }
-    if (isLocked) {
-      if (btn.getAttribute('aria-disabled') !== 'true') btn.setAttribute('aria-disabled', 'true');
-      if (openPsTrigger === btn) closePeriodicSelector();
-    } else if (btn.hasAttribute('aria-disabled')) {
-      btn.removeAttribute('aria-disabled');
-    }
-    if (inlineMode) {
-      if (!btn.classList.contains('is-inline')) btn.classList.add('is-inline');
-    } else if (btn.classList.contains('is-inline')) {
-      btn.classList.remove('is-inline');
-    }
-    if (btn.getAttribute('title') !== tip) {
-      btn.setAttribute('title', tip);
-      btn.setAttribute('aria-label', tip);
-    }
-    const expandedVal = openPsTrigger === btn && openPsDrawer?.isConnected ? 'true' : 'false';
-    if (btn.getAttribute('aria-expanded') !== expandedVal) {
-      btn.setAttribute('aria-expanded', expandedVal);
-    }
-
-    if (inlineMode) {
-      const slot = inlineAnchor.slot;
-      if (existing?.parentElement && existing.parentElement !== desiredParent) {
-        clearPeriodicParentAttrs(existing.parentElement);
-      }
-      if (footer?.hasAttribute?.('data-ag-cs-has-periodic')) {
-        footer.removeAttribute('data-ag-cs-has-periodic');
+    if (cfg.periodicSelector === false || !modelBtn || !periodicCore || isLocked) {
+      if (openPsDrawer && (!openPsModelBtn || openPsModelBtn === modelBtn || !openPsModelBtn.isConnected)) {
+        closePeriodicSelector();
       }
       if (footer?.hasAttribute?.('data-ag-cs-periodic-open')) {
         footer.removeAttribute('data-ag-cs-periodic-open');
       }
-      if (desiredParent.getAttribute?.('data-ag-cs-inline-model-wrap') !== '1') {
-        desiredParent.setAttribute?.('data-ag-cs-inline-model-wrap', '1');
+      if (modelBtn?.hasAttribute?.('data-ag-cs-periodic-open')) {
+        modelBtn.removeAttribute('data-ag-cs-periodic-open');
       }
-      if (btn.parentElement !== desiredParent || btn.nextSibling !== slot) {
-        desiredParent.insertBefore(btn, slot);
-      }
-    } else {
-      if (existing?.parentElement && existing.parentElement !== footer) {
-        clearPeriodicParentAttrs(existing.parentElement);
-      }
-      if (btn.parentElement !== footer) {
-        footer.appendChild(btn);
-      }
-      if (footer.getAttribute?.('data-ag-cs-has-periodic') !== '1') {
-        footer.setAttribute?.('data-ag-cs-has-periodic', '1');
-      }
-      syncPeriodicOpenHostAttr(btn, expandedVal === 'true');
+      return;
     }
+    const isOpenForModel = Boolean(openPsDrawer?.isConnected && openPsModelBtn === modelBtn);
+    syncPeriodicOpenHostAttr(modelBtn, isOpenForModel);
   }
 
   const ORCHESTRATOR_ICON_SVG =
@@ -7493,21 +7398,14 @@
       btn.setAttribute('aria-label', tip);
     }
 
-    const periodicBtn = card.querySelector('.ag-cs-periodic-trigger');
     if (inlineMode) {
       const slot = inlineAnchor.slot;
       const afterSlot = slot ? slot.nextSibling : null;
       if (btn.parentElement !== desiredParent || (slot && slot.nextSibling !== btn)) {
         desiredParent.insertBefore(btn, afterSlot);
       }
-    } else {
-      if (periodicBtn && periodicBtn.parentElement === footer) {
-        if (btn.parentElement !== footer || btn.nextSibling !== periodicBtn) {
-          footer.insertBefore(btn, periodicBtn);
-        }
-      } else if (btn.parentElement !== footer) {
-        footer.appendChild(btn);
-      }
+    } else if (btn.parentElement !== footer) {
+      footer.appendChild(btn);
     }
   }
 
@@ -8267,14 +8165,15 @@
 
   function openPeriodicSelector(triggerBtn, modelBtn, opts = {}) {
     if (!periodicCore) return;
-    const btn = triggerBtn || document.querySelector('.ag-cs-periodic-trigger');
+    const btn = triggerBtn || null;
     const mBtn =
       modelBtn ||
       btn?._agCsModelBtn ||
       btn?.closest?.('.surface-composer-card')?.querySelector('[data-testid="model-selector-trigger"]') ||
       document.querySelector('[data-testid="model-selector-trigger"]');
 
-    if (openPsDrawer && openPsDrawer.isConnected && (!btn || openPsTrigger === btn)) {
+    const sameAnchor = btn ? openPsTrigger === btn : !mBtn || openPsModelBtn === mBtn;
+    if (openPsDrawer && openPsDrawer.isConnected && sameAnchor) {
       if (opts && opts.keepOpen) return;
       closePeriodicSelector();
       return;
@@ -8308,6 +8207,8 @@
     if (openPsTrigger) {
       openPsTrigger.setAttribute('aria-expanded', 'true');
       syncPeriodicOpenHostAttr(openPsTrigger, true);
+    } else if (openPsModelBtn) {
+      syncPeriodicOpenHostAttr(openPsModelBtn, true);
     }
 
     document.body.appendChild(backdrop);
@@ -11341,7 +11242,7 @@
       if (cacheEl) cacheEl.textContent = cacheTxt;
     }
 
-    if (cfg.ringMode === 'off') {
+    if (resolveEffectiveRingMode(cfg.ringMode) === 'off') {
       if (ringBtn) ringBtn.remove();
       if (footer.getAttribute?.('data-ag-cs-has-hud-widgets') !== '1') {
         footer.setAttribute?.('data-ag-cs-has-hud-widgets', '1');
@@ -17188,7 +17089,6 @@
 
   function findInterceptedModelTrigger(ev) {
     if (cfg.periodicSelector === false || !periodicCore) return null;
-    if (!isEffortSliderEnabled()) return null;
     if (ev && typeof ev.button === 'number' && ev.button !== 0) return null;
     const t = ev?.target;
     if (!t || !t.closest) return null;
@@ -17206,9 +17106,7 @@
 
   function openPeriodicFromModelTrigger(modelBtn, opts = {}) {
     if (!modelBtn || isModelButtonLocked(modelBtn)) return;
-    const card = modelBtn.closest ? modelBtn.closest('.surface-composer-card') : null;
-    const triggerBtn = card?.querySelector?.('.ag-cs-periodic-trigger') || document.querySelector('.ag-cs-periodic-trigger');
-    openPeriodicSelector(triggerBtn, modelBtn, opts);
+    openPeriodicSelector(null, modelBtn, opts);
   }
 
   function onDocPointerDown(ev) {

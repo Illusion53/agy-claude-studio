@@ -1605,13 +1605,13 @@ test('disabling composerRestyle keeps HUD stats active and places periodic/orche
       }),
       sandbox
     );
-    // Periodic & Orchestrator controls must mount in flexRow alongside modelWrap (NOT inside block modelWrap)
+    // Orchestrator switch mounts in flexRow alongside modelWrap (NOT inside block modelWrap); no duplicate sparkle trigger
     const psBtn = card.querySelector('.ag-cs-periodic-trigger');
     const orchBtn = card.querySelector('.ag-cs-orch-switch');
-    assert.ok(psBtn && orchBtn, 'Both periodic trigger and orchestrator switch must render when composerRestyle is false');
-    assert.equal(psBtn.parentElement, flexRow, 'Periodic trigger must mount in flex row, not inside block modelWrap');
+    assert.equal(psBtn, null, 'No duplicate sparkle trigger should mount alongside native model icon');
+    assert.ok(orchBtn, 'Orchestrator switch must render when composerRestyle is false');
     assert.equal(orchBtn.parentElement, flexRow, 'Orchestrator switch must mount in flex row, not inside block modelWrap');
-    assert.deepEqual(flexRow.children, [psBtn, modelWrap, orchBtn], 'Inline order must be [✦] [Model] [协作] on one row');
+    assert.deepEqual(flexRow.children, [modelWrap, orchBtn], 'Inline order must be [Model] [协作] on one row');
 
     // Disabling composerRestyle must NOT disable HUD stats!
     assert.ok(card.querySelector('.ag-cs-hud-top-bar'), 'Top HUD bar must stay mounted when composerRestyle is false');
