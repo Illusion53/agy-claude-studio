@@ -17490,6 +17490,7 @@
   const FORK_BTN_CLS = 'ag-cs-fork-btn';
   const FORK_TOAST_CLS = 'ag-cs-fork-toast';
   let forkInFlight = false;
+  let forkRequestGen = 0;
   let forkToastEl = null;
   let forkToastTimer = null;
   const forkBtnTargetMap = new WeakMap();
@@ -17532,9 +17533,101 @@
   }
 
   function teardownConversationFork() {
+    forkRequestGen += 1;
     forkInFlight = false;
     clearForkToast();
     removeAllForkButtons(document);
+  }
+
+  function readFiberLatestStatus(el) {
+    if (!el || typeof el !== 'object') return 'unknown';
+    let key = '';
+    try {
+      const keys = Object.keys(el);
+      key =
+        keys.find((k) => k.startsWith('__reactFiber$')) ||
+        keys.find((k) => k.startsWith('__reactFiber')) ||
+        '';
+    } catch {
+      return 'unknown';
+    }
+    let f = key ? el[key] : null;
+    for (let i = 0; f && i < 60; i += 1, f = f.return) {
+      const mp = f.memoizedProps;
+      if (!mp || typeof mp !== 'object') continue;
+      if (mp.isLatest === true || mp.container?.isLatest === true) return 'latest';
+      if (mp.isLatest === false || mp.container?.isLatest === false) return 'historical';
+    }
+    return 'unknown';
+  }
+
+  function isConfirmedLatestCompletedTurn(toolbarEl, respEl) {
+    if (!toolbarEl && !respEl) return false;
+    if (
+      toolbarEl?.closest?.('fieldset[disabled]') ||
+      forkCore?.isTurnRunningFromFiber?.(toolbarEl, respEl)
+    ) {
+      return false;
+    }
+    const statusFromToolbar = readFiberLatestStatus(toolbarEl);
+    const status = statusFromToolbar !== 'unknown' ? statusFromToolbar : readFiberLatestStatus(respEl);
+    if (status === 'historical') return false;
+    if (status === 'latest') return true;
+
+    if (respEl) {
+      const mainResps = Array.from(document.querySelectorAll('[data-testid="agent-response"]')).filter(
+        (el) => !el.closest?.('[data-testid="subagent-tab-conversation"]')
+      );
+      return mainResps.length > 0 && mainResps[mainResps.length - 1] === respEl;
+    }
+    if (toolbarEl?.matches?.('[data-testid="cascade-system-message-toolbar"]')) {
+      const mainBars = Array.from(
+        document.querySelectorAll('[data-testid="cascade-system-message-toolbar"]')
+      ).filter((el) => !el.closest?.('[data-testid="subagent-tab-conversation"]'));
+      return mainBars.length > 0 && mainBars[mainBars.length - 1] === toolbarEl;
+    }
+    return false;
+  }
+
+  function evaluateForkTarget(toolbarEl, respEl, btn, needRouter = true) {
+    if (destroyed || cfg.conversationFork === false || !forkCore) return { ok: false };
+    if (btn && !btn.isConnected) return { ok: false };
+    if (toolbarEl && toolbarEl.isConnected === false) return { ok: false };
+    if (toolbarEl?.closest?.('[data-testid="subagent-tab-conversation"]')) return { ok: false };
+
+    const btnContainer = btn?.parentElement || null;
+    const fs = (toolbarEl || btnContainer)?.closest?.('fieldset');
+    const disabledFs = Boolean(
+      toolbarEl?.closest?.('fieldset[disabled]') ||
+        (fs && (fs.disabled === true || fs.hasAttribute?.('disabled')))
+    );
+    if (disabledFs || forkCore.isTurnRunningFromFiber(toolbarEl || btn, respEl)) {
+      return { ok: false };
+    }
+    if (
+      (btnContainer && forkCore.hasNativeForkButton(btnContainer)) ||
+      (toolbarEl && forkCore.hasNativeForkButton(toolbarEl))
+    ) {
+      return { ok: false };
+    }
+
+    const ctx = forkCore.inspectHostForkContext(toolbarEl || btn, document, window, { needRouter });
+    const cascadeId =
+      ctx.cascadeId ||
+      resolveCascadeId(
+        toolbarEl?.closest?.('[data-testid="conversation-view"]')?.querySelector?.('[data-testid="agent-input-box"]') ||
+          document.querySelector('[data-testid="agent-input-box"]')
+      );
+    const ok = Boolean(
+      !ctx.nativeForkEnabled &&
+        !ctx.isBattleConversation &&
+        !ctx.isRunning &&
+        ctx.forkCapable &&
+        ctx.svc &&
+        typeof ctx.svc.forkConversation === 'function' &&
+        cascadeId
+    );
+    return { ok, ctx, cascadeId };
   }
 
   function findResponseElForToolbar(toolbarEl) {
@@ -17628,26 +17721,14 @@
     const respEl = meta.respEl || initialRespEl;
     const ui = uiText(getLang());
 
-    const ctx = forkCore.inspectHostForkContext(toolbarEl || btn, document, window);
-    const cascadeId =
-      ctx.cascadeId ||
-      resolveCascadeId(
-        toolbarEl?.closest?.('[data-testid="conversation-view"]')?.querySelector?.('[data-testid="agent-input-box"]') ||
-          document.querySelector('[data-testid="agent-input-box"]')
-      );
-
-    if (
-      ctx.nativeForkEnabled ||
-      ctx.isBattleConversation ||
-      !ctx.forkCapable ||
-      !ctx.svc ||
-      typeof ctx.svc.forkConversation !== 'function' ||
-      !cascadeId
-    ) {
+    const preCheck = evaluateForkTarget(toolbarEl, respEl, btn, true);
+    if (!preCheck.ok) {
       showForkToast(ui.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
       return;
     }
+    const cascadeId = preCheck.cascadeId;
 
+    const reqGen = ++forkRequestGen;
     forkInFlight = true;
     btn.disabled = true;
     btn.classList.add('is-loading');
@@ -17656,18 +17737,31 @@
 
     try {
       let stepIndex = forkCore.extractStepIndexFromFiber(toolbarEl || btn, respEl, document);
-      if (stepIndex < 0 && typeof ctx.svc.getCascadeTrajectory === 'function') {
+      if (stepIndex < 0 && typeof preCheck.ctx.svc.getCascadeTrajectory === 'function') {
         try {
-          const trajRes = await ctx.svc.getCascadeTrajectory({ cascadeId });
-          if (destroyed || cfg.conversationFork === false) return;
+          const trajRes = await preCheck.ctx.svc.getCascadeTrajectory({ cascadeId });
+          if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
           stepIndex = forkCore.extractStepIndexFromTrajectory(trajRes, respEl || toolbarEl, document);
         } catch {}
       }
-      if (destroyed || cfg.conversationFork === false) return;
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
+
+      const postCheck = evaluateForkTarget(toolbarEl, respEl, btn, true);
+      if (!postCheck.ok || postCheck.cascadeId !== cascadeId) {
+        const abortUi = uiText(getLang());
+        showForkToast(abortUi.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+        return;
+      }
+
+      if (stepIndex < 0 && !isConfirmedLatestCompletedTurn(toolbarEl, respEl)) {
+        const abortUi = uiText(getLang());
+        showForkToast(abortUi.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+        return;
+      }
 
       const payload = forkCore.buildForkPayload(cascadeId, stepIndex, 1);
-      const res = await ctx.svc.forkConversation(payload);
-      if (destroyed || cfg.conversationFork === false) return;
+      const res = await postCheck.ctx.svc.forkConversation(payload);
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
 
       const newCascadeId = forkCore.extractNewCascadeId(res);
       if (!newCascadeId) {
@@ -17679,13 +17773,13 @@
       const freshUi = uiText(getLang());
       showForkToast(freshUi.forkCreated || 'Forked conversation created', false, 2600);
       await forkCore.navigateToForkedConversation({
-        router: ctx.router,
+        router: postCheck.ctx.router || preCheck.ctx.router,
         newCascadeId,
         newProjectId: res?.newProjectId || '',
         win: window,
       });
     } catch (err) {
-      if (destroyed || cfg.conversationFork === false) return;
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
       const errUi = uiText(getLang());
       const kind = forkCore.classifyForkError(err);
       const msg =
@@ -17694,11 +17788,13 @@
           : errUi.forkFailed || 'Failed to fork conversation';
       showForkToast(msg, true, 4500);
     } finally {
-      forkInFlight = false;
-      if (btn && btn.isConnected) {
-        btn.disabled = false;
-        btn.classList.remove('is-loading');
-        btn.removeAttribute('aria-busy');
+      if (reqGen === forkRequestGen) {
+        forkInFlight = false;
+        if (btn && btn.isConnected) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+          btn.removeAttribute('aria-busy');
+        }
       }
     }
   }
@@ -17726,7 +17822,8 @@
     const hostCtx = forkCore.inspectHostForkContext(
       candidates[0].toolbarEl || candidates[0].btnContainer,
       document,
-      window
+      window,
+      { needRouter: false }
     );
     if (hostCtx.nativeForkEnabled || hostCtx.isBattleConversation || !hostCtx.forkCapable) {
       removeAllForkButtons(document);
@@ -17734,6 +17831,7 @@
     }
 
     const ui = uiText(getLang());
+    const btnLabel = ui.forkBtnLabel || 'Fork conversation';
     const btnTitle = ui.forkBtnTitle || 'Fork conversation from here';
     const activeButtons = new Set();
 
@@ -17762,7 +17860,7 @@
         btn.type = 'button';
         btn.className = FORK_BTN_CLS;
         btn.setAttribute('data-ag-no-i18n', '1');
-        btn.setAttribute('aria-label', btnTitle);
+        btn.setAttribute('aria-label', btnLabel);
         btn.setAttribute('title', btnTitle);
         btn.innerHTML =
           '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -17787,7 +17885,7 @@
           btnContainer.appendChild(btn);
         }
       } else {
-        if (btn.getAttribute('aria-label') !== btnTitle) btn.setAttribute('aria-label', btnTitle);
+        if (btn.getAttribute('aria-label') !== btnLabel) btn.setAttribute('aria-label', btnLabel);
         if (btn.getAttribute('title') !== btnTitle) btn.setAttribute('title', btnTitle);
       }
 
@@ -18946,7 +19044,7 @@
       characterData: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'data-aux-pane-open', 'data-active-tab-id', 'data-cascade-id', 'data-visible', 'data-split-overlaid', 'data-split-transition'],
+      attributeFilter: ['class', 'disabled', 'data-aux-pane-open', 'data-active-tab-id', 'data-cascade-id', 'data-visible', 'data-split-overlaid', 'data-split-transition'],
     });
     for (const [evName, handler] of DOC_LISTENERS) {
       document.addEventListener(evName, handler, true);

@@ -770,14 +770,16 @@ test('runtime integration: mounts fork button, enforces guards & auto-hide, hand
     assert.equal(allForkBtns.length, 1);
     assert.equal(completedTurn.btnRow.children[0], completedTurn.copyBtn);
     assert.equal(completedTurn.btnRow.children[1], allForkBtns[0]);
-    assert.equal(allForkBtns[0].getAttribute('aria-label'), 'Fork conversation from here');
+    assert.equal(allForkBtns[0].getAttribute('aria-label'), 'Fork conversation');
+    assert.equal(allForkBtns[0].getAttribute('title'), 'Fork conversation from here');
     assert.equal(streamingTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
     assert.equal(subagentTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
     assert.equal(nativeTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
 
-    // Language switch updates existing button label
+    // Language switch updates existing button label and title
     dom.window.__agClaudeStudio.refreshConfig({ language: 'zh-CN' });
-    assert.equal(allForkBtns[0].getAttribute('aria-label'), '从此回复创建分支会话');
+    assert.equal(allForkBtns[0].getAttribute('aria-label'), '分支会话');
+    assert.equal(allForkBtns[0].getAttribute('title'), '从此回复创建分支会话');
 
     // Click triggers forkConversation & in-flight lock prevents duplicate calls
     const btn = allForkBtns[0];
@@ -939,7 +941,250 @@ test('runtime integration: falls back to sibling action row and getCascadeTrajec
   }
 });
 
-test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, and zero forbidden :has() selectors', () => {
+test('regression: partial history text mismatch returns -1 and refuses unindexed fork on historical turns', async () => {
+  const dom = createDomSandbox();
+  const trajSteps = [
+    { step: { case: 'userInput', value: {} }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 0 } } },
+    { step: { case: 'plannerResponse', value: { response: 'Early answer one' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 1 } } },
+    { step: { case: 'userInput', value: {} }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 2 } } },
+    { step: { case: 'plannerResponse', value: { response: 'Latest answer two' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 5 } } },
+  ];
+  const forkCalls = [];
+  const svc = {
+    async getCascadeTrajectory() {
+      return { trajectory: { steps: trajSteps } };
+    },
+    async forkConversation(payload) {
+      forkCalls.push(payload);
+      return { newCascadeId: 'cid-should-not-happen' };
+    },
+  };
+
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'source-cid-partial' },
+  });
+  cv.__reactFiber$test = { memoizedProps: { value: svc }, return: null };
+
+  // Mount two responses whose text matches NEITHER trajectory step (e.g. virtualized/partial mismatch)
+  const histTurn = buildConversationTurn(dom, {
+    responseText: 'Unmatched historical snippet A',
+    isLatest: false,
+  });
+  const latestTurn = buildConversationTurn(dom, {
+    responseText: 'Latest answer two',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 5 } } }],
+    isLatest: true,
+  });
+  cv.append(histTurn.wrap, latestTurn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  // Direct unit check on mismatched trajectory alignment
+  assert.equal(
+    forkCore.extractStepIndexFromTrajectory({ trajectory: { steps: trajSteps } }, histTurn.respEl, dom.document),
+    -1,
+    'mismatched partial DOM must return -1 instead of guessing reverse index'
+  );
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    const histBtn = histTurn.btnRow.querySelector('.ag-cs-fork-btn');
+    assert.ok(histBtn);
+    histBtn.click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(forkCalls.length, 0, 'historical turn with stepIndex=-1 must NOT invoke forkConversation');
+    const toast = dom.document.querySelector('.ag-cs-fork-toast.is-error');
+    assert.ok(toast);
+    assert.equal(toast.textContent, locales.getUiStrings('en').forkUnavailable);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('regression: mid-flight state change aborts forkConversation, and forkRequestGen ignores stale RPC', async () => {
+  const dom = createDomSandbox();
+  let resolveTraj = null;
+  let resolveFork = null;
+  const forkCalls = [];
+  const navCalls = [];
+  const svc = {
+    async getCascadeTrajectory() {
+      return new Promise((r) => {
+        resolveTraj = r;
+      });
+    },
+    async forkConversation(payload) {
+      forkCalls.push(payload);
+      return new Promise((r) => {
+        resolveFork = r;
+      });
+    },
+  };
+  const router = {
+    routesByPath: {},
+    async navigate(opts) {
+      navCalls.push(opts);
+    },
+  };
+
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'source-cid-midflight' },
+  });
+  cv.__reactFiber$test = {
+    memoizedProps: { value: svc },
+    dependencies: { firstContext: { memoizedValue: router, next: null } },
+    return: null,
+  };
+
+  // Turn 1: no Fiber steps so it hits getCascadeTrajectory; becomes disabled while awaiting trajectory
+  const turn1 = buildConversationTurn(dom, {
+    responseText: 'Turn without fiber steps',
+    isLatest: true,
+  });
+  const turn2 = buildConversationTurn(dom, {
+    responseText: 'Turn with fiber steps',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 11 } } }],
+    isLatest: true,
+  });
+  cv.append(turn1.wrap, turn2.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    const btn1 = turn1.btnRow.querySelector('.ag-cs-fork-btn');
+    btn1.click();
+    await new Promise((r) => setTimeout(r, 10));
+    // Mutate conversationId mid-flight before getCascadeTrajectory resolves
+    cv.setAttribute('data-cascade-id', 'switched-cid-other');
+    resolveTraj({
+      trajectory: {
+        steps: [
+          { step: { case: 'plannerResponse', value: { response: 'Turn without fiber steps' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 3 } } },
+        ],
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(forkCalls.length, 0, 'cascadeId switch during getCascadeTrajectory must abort forkConversation');
+
+    // Now test forkRequestGen across off -> on toggle while forkConversation is in-flight
+    const btn2 = turn2.btnRow.querySelector('.ag-cs-fork-btn');
+    btn2.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(forkCalls.length, 1);
+
+    // Hot-disable and re-enable while RPC #1 is still pending
+    dom.window.__agClaudeStudio.refreshConfig({ conversationFork: false });
+    dom.window.__agClaudeStudio.refreshConfig({ conversationFork: true });
+    const freshBtn2 = turn2.btnRow.querySelector('.ag-cs-fork-btn');
+    assert.ok(freshBtn2);
+    assert.equal(freshBtn2.disabled, false, 'fresh button after off->on must not be locked');
+
+    // Resolve stale RPC #1 -> must NOT navigate or show stale toast
+    resolveFork({ newCascadeId: 'stale-cid-should-ignore' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(navCalls.length, 0, 'stale RPC must not navigate');
+    assert.equal(dom.document.querySelector('.ag-cs-fork-toast'), null, 'stale RPC must not show toast');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('regression: Battle store state and remoteConversationCapabilities hide button, 5-lang native dedup, and needRouter=false skips DFS', () => {
+  // 1. 5-lang native Fork labels & stable host attributes
+  const domDedup = createDomSandbox();
+  for (const attrs of [
+    { 'aria-label': 'Fork Conversation' },
+    { 'aria-label': '分支對話' },
+    { 'aria-label': '分叉会话' },
+    { 'aria-label': 'フォーク' },
+    { 'data-tooltip-id': 'fork-r1' },
+    { 'data-testid': 'fork-conversation-btn' },
+  ]) {
+    const row = domDedup.makeEl('div');
+    row.appendChild(domDedup.makeEl('button', { attrs }));
+    assert.equal(forkCore.hasNativeForkButton(row), true, `must detect native fork for ${JSON.stringify(attrs)}`);
+  }
+
+  // 2. needRouter: false avoids #root DFS when svc is already known, and checks __TSR_ROUTER__ before DFS
+  const rootWrap = domDedup.makeEl('div', { id: 'root' });
+  const svcObj = { forkConversation: async () => ({}) };
+  const fakeRouter = { navigate: async () => {}, routesByPath: {} };
+  let childVisited = 0;
+  const anchor = domDedup.makeEl('div');
+  anchor.__reactFiber$test = { memoizedProps: { value: svcObj }, return: null };
+  rootWrap.__reactFiber$test = {
+    memoizedProps: {},
+    get child() {
+      childVisited += 1;
+      return { memoizedProps: { value: fakeRouter }, child: null, sibling: null };
+    },
+    return: null,
+  };
+  domDedup.body.append(rootWrap, anchor);
+  const ctxNoRouter = forkCore.inspectHostForkContext(anchor, domDedup.document, domDedup.window, { needRouter: false });
+  assert.equal(ctxNoRouter.forkCapable, true);
+  assert.equal(childVisited, 0, 'needRouter: false must skip #root DFS when svc is present');
+
+  domDedup.window.__TSR_ROUTER__ = fakeRouter;
+  const ctxTsr = forkCore.inspectHostForkContext(anchor, domDedup.document, domDedup.window, { needRouter: true });
+  assert.equal(ctxTsr.router, fakeRouter);
+  assert.equal(childVisited, 0, '__TSR_ROUTER__ must short-circuit #root DFS');
+
+  // 3. Battle & remoteConversationCapabilities via Redux store
+  const dom = createDomSandbox();
+  const storeState = {
+    trajectorySummaries: {
+      summaries: {
+        'cid-battle-arm': { trajectoryMetadata: { isBattleModeFork: true }, cloud: false },
+        'cid-cloud-blocked': { cloud: true },
+        'cid-local-ok': { cloud: false },
+      },
+    },
+  };
+  const store = { getState: () => storeState };
+  const featureFlags = {
+    get: (k) => {
+      if (k === 'conversationView') return { conversationForkingEnabled: false };
+      if (k === 'remoteConversationCapabilities') return { fork: false };
+      return undefined;
+    },
+  };
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'cid-battle-arm' },
+  });
+  cv.__reactFiber$test = {
+    memoizedProps: { value: { forkConversation: async () => ({}) } },
+    dependencies: {
+      firstContext: {
+        memoizedValue: { store },
+        next: { memoizedValue: featureFlags, next: null },
+      },
+    },
+    return: null,
+  };
+  const turn = buildConversationTurn(dom, {
+    responseText: 'Hello',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 1 } } }],
+  });
+  cv.appendChild(turn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0, 'Battle conversation from store must hide fork button');
+
+    cv.setAttribute('data-cascade-id', 'cid-cloud-blocked');
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0, 'Remote conversation with remoteConversationCapabilities.fork=false must hide fork button');
+
+    cv.setAttribute('data-cascade-id', 'cid-local-ok');
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1, 'Confirmed local conversation must still show fork button');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, MutationObserver disabled filter, and zero forbidden :has() selectors', () => {
   assert.equal(cdp.DEFAULT_CONFIG.conversationFork, true);
   assert.equal(cdp.CONFIG_VALIDATORS.conversationFork, 'boolean');
   assert.equal(cdp.validateConfigSetting('conversationFork', true), true);
@@ -977,4 +1222,7 @@ test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, and zero forb
   assert.equal(/:has\([^)]*\*/.test(styleNoComments), false, 'style.css must not use wildcard inside :has()');
   assert.ok(styleCss.includes('.ag-cs-fork-btn'));
   assert.ok(styleCss.includes('.ag-cs-fork-toast'));
+
+  const uiRuntime = fs.readFileSync(path.join(ROOT_DIR, 'src/ui-runtime.js'), 'utf8');
+  assert.match(uiRuntime, /attributeFilter:\s*\[[^\]]*'disabled'[^\]]*\]/, 'observer attributeFilter must include disabled');
 });

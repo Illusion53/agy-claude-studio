@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.__agCsForkCore = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
-  const NATIVE_FORK_LABEL_RE = /fork|分支|フォーク/i;
+  const NATIVE_FORK_LABEL_RE = /fork|分支|分叉|フォーク/i;
   const SUBAGENT_CONTAINER_SEL = '[data-testid="subagent-tab-conversation"]';
   const RESPONSE_SEL = '[data-testid="agent-response"]';
 
@@ -16,45 +16,6 @@
     } catch {
       return false;
     }
-  }
-
-  function hasNativeForkButton(barEl) {
-    if (!barEl || typeof barEl.querySelectorAll !== 'function') return false;
-    if (typeof barEl.querySelector === 'function') {
-      const targetOpt = barEl.querySelector('[data-testid="fork-target-option"]');
-      if (targetOpt && !targetOpt.closest?.('.ag-cs-fork-btn')) return true;
-    }
-    const buttons = barEl.querySelectorAll('button');
-    for (let i = 0; i < buttons.length; i += 1) {
-      const btn = buttons[i];
-      if (!btn || btn.classList?.contains?.('ag-cs-fork-btn')) continue;
-      const aria = String(btn.getAttribute?.('aria-label') || '');
-      const title = String(btn.getAttribute?.('title') || '');
-      if (NATIVE_FORK_LABEL_RE.test(aria) || NATIVE_FORK_LABEL_RE.test(title)) {
-        return true;
-      }
-      if (
-        typeof btn.querySelector === 'function' &&
-        btn.querySelector('[data-icon="fork_left"], [name="fork_left"], [data-testid="fork-target-option"]')
-      ) {
-        return true;
-      }
-      const txt = String(btn.textContent || '');
-      if (txt.includes('fork_left')) return true;
-    }
-    return false;
-  }
-
-  function extractStepIndexFromSteps(steps) {
-    if (!Array.isArray(steps) || steps.length === 0) return -1;
-    for (let i = steps.length - 1; i >= 0; i -= 1) {
-      const st = steps[i];
-      const metaIdx = st?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
-      if (Number.isInteger(metaIdx) && metaIdx >= 0) return metaIdx;
-      const directIdx = st?.stepIndex;
-      if (Number.isInteger(directIdx) && directIdx >= 0) return directIdx;
-    }
-    return -1;
   }
 
   function getFiberFromEl(el, allowContainer = false) {
@@ -74,6 +35,70 @@
       }
     } catch {}
     return null;
+  }
+
+  function hasForkIdPrefix(val) {
+    return typeof val === 'string' && val.startsWith('fork-');
+  }
+
+  function hasNativeForkButton(barEl) {
+    if (!barEl || typeof barEl.querySelectorAll !== 'function') return false;
+    if (typeof barEl.querySelector === 'function') {
+      const targetOpt = barEl.querySelector('[data-testid*="fork"]');
+      if (targetOpt && !targetOpt.closest?.('.ag-cs-fork-btn')) return true;
+    }
+    const buttons = barEl.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+      const btn = buttons[i];
+      if (!btn || btn.classList?.contains?.('ag-cs-fork-btn')) continue;
+
+      const testId = String(btn.getAttribute?.('data-testid') || '');
+      const tooltipId = String(btn.getAttribute?.('data-tooltip-id') || '');
+      const btnId = String(btn.getAttribute?.('id') || btn.id || '');
+      if (/fork/i.test(testId) || hasForkIdPrefix(tooltipId) || hasForkIdPrefix(btnId)) {
+        return true;
+      }
+
+      if (
+        typeof btn.querySelector === 'function' &&
+        btn.querySelector('[data-icon="fork_left"], [name="fork_left"], [data-testid*="fork"]')
+      ) {
+        return true;
+      }
+
+      const txt = String(btn.textContent || '');
+      if (txt.includes('fork_left')) return true;
+
+      const fiber = getFiberFromEl(btn);
+      if (fiber) {
+        let f = fiber;
+        for (let d = 0; f && d < 6; d += 1, f = f.return) {
+          const mp = f.memoizedProps;
+          if (mp && (hasForkIdPrefix(mp.id) || hasForkIdPrefix(mp['data-tooltip-id']))) {
+            return true;
+          }
+        }
+      }
+
+      const aria = String(btn.getAttribute?.('aria-label') || '');
+      const title = String(btn.getAttribute?.('title') || '');
+      if (NATIVE_FORK_LABEL_RE.test(aria) || NATIVE_FORK_LABEL_RE.test(title)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function extractStepIndexFromSteps(steps) {
+    if (!Array.isArray(steps) || steps.length === 0) return -1;
+    for (let i = steps.length - 1; i >= 0; i -= 1) {
+      const st = steps[i];
+      const metaIdx = st?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+      if (Number.isInteger(metaIdx) && metaIdx >= 0) return metaIdx;
+      const directIdx = st?.stepIndex;
+      if (Number.isInteger(directIdx) && directIdx >= 0) return directIdx;
+    }
+    return -1;
   }
 
   function extractDomResponseText(respEl) {
@@ -127,11 +152,8 @@
         });
       }
     }
-    const withText = allPlanner.filter((item) => item.cleanText.length > 0);
-    const responseSteps = withText.length > 0 ? withText : allPlanner;
-    if (responseSteps.length === 0) {
-      return extractStepIndexFromSteps(steps);
-    }
+    const responseSteps = allPlanner.filter((item) => item.cleanText.length > 0);
+    if (responseSteps.length === 0) return -1;
 
     const d = doc || (typeof document !== 'undefined' ? document : null);
     const targetResp =
@@ -147,11 +169,12 @@
     const domIdx = targetResp ? allResp.indexOf(targetResp) : -1;
     const domClean = extractDomResponseText(targetResp).slice(0, 60);
 
+    if (!domClean) return -1;
+
     if (domIdx >= 0) {
       const fromEnd = allResp.length - 1 - domIdx;
       const expected = responseSteps[responseSteps.length - 1 - fromEnd];
-      if (expected) {
-        if (!domClean || !expected.cleanText) return expected.stepIndex;
+      if (expected && expected.cleanText) {
         const prefixLen = Math.min(20, domClean.length, expected.cleanText.length);
         if (
           prefixLen > 0 &&
@@ -176,13 +199,7 @@
       }
     }
 
-    if (domIdx >= 0) {
-      const fromEnd = allResp.length - 1 - domIdx;
-      const fallback = responseSteps[responseSteps.length - 1 - fromEnd];
-      if (fallback) return fallback.stepIndex;
-    }
-
-    return responseSteps[responseSteps.length - 1].stepIndex;
+    return -1;
   }
 
   function extractStepIndexFromFiber(anchorEl, respEl, doc) {
@@ -268,18 +285,73 @@
     return '';
   }
 
-  function inspectHostForkContext(anchorEl, doc, win) {
+  function isActiveBattleInfo(info) {
+    if (!info || typeof info !== 'object') return false;
+    const resolved =
+      (info.endType !== undefined && info.endType !== 0) ||
+      Boolean(
+        info.winningConversationId &&
+          Array.isArray(info.childrenConversationIds) &&
+          info.childrenConversationIds.includes(info.winningConversationId)
+      );
+    return !resolved;
+  }
+
+  function getSummaryFromStoreState(state, cascadeId) {
+    if (!state || typeof state !== 'object' || !cascadeId) return null;
+    const summaries = state.trajectorySummaries?.summaries;
+    const extSummaries = state.trajectorySummaries?.externalSummaries;
+    return summaries?.[cascadeId] ?? extSummaries?.[cascadeId] ?? null;
+  }
+
+  function isBattleInStoreState(state, cascadeId) {
+    if (!state || typeof state !== 'object' || !cascadeId) return false;
+    const summaries = state.trajectorySummaries?.summaries;
+    const summary = getSummaryFromStoreState(state, cascadeId);
+    if (summary) {
+      if (summary.trajectoryMetadata?.isBattleModeFork) return true;
+      if (isActiveBattleInfo(summary.battleModeInfo)) return true;
+      const parentId = summary.trajectoryMetadata?.battleModeMetadata?.parentConversationId;
+      if (parentId) {
+        const parentSummary = getSummaryFromStoreState(state, parentId);
+        if (isActiveBattleInfo(parentSummary?.battleModeInfo)) return true;
+      }
+    }
+    if (summaries && typeof summaries === 'object') {
+      for (const k of Object.keys(summaries)) {
+        const s = summaries[k];
+        if (
+          Array.isArray(s?.battleModeInfo?.childrenConversationIds) &&
+          s.battleModeInfo.childrenConversationIds.includes(cascadeId) &&
+          isActiveBattleInfo(s.battleModeInfo)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function inspectHostForkContext(anchorEl, doc, win, opts = {}) {
     const d = doc || (typeof document !== 'undefined' ? document : null);
     const w = win || (typeof window !== 'undefined' ? window : globalThis);
+    const needRouter = opts?.needRouter !== false;
 
     let svc = null;
     let fallbackSvc = null;
     let router = null;
+    let store = null;
+    let featureFlags = null;
     let cascadeId = '';
     let nativeForkEnabled = false;
     let isBattleConversation = false;
-    let isRunning = isTurnRunningFromFiber(anchorEl, null);
+    const isRunning = isTurnRunningFromFiber(anchorEl, null);
     let forkExplicitlyDisabled = false;
+    let remoteFlagSeen = false;
+
+    if (needRouter && w && w.__TSR_ROUTER__ && typeof w.__TSR_ROUTER__.navigate === 'function') {
+      router = w.__TSR_ROUTER__;
+    }
 
     const seenValues = new Set();
     const collectedValues = [];
@@ -326,18 +398,43 @@
       if (!router && typeof v.navigate === 'function' && v.routesByPath) {
         router = v;
       }
+      if (!store && v.store && typeof v.store.getState === 'function') {
+        store = v.store;
+      } else if (!store && typeof v.getState === 'function' && v.getState()?.trajectorySummaries) {
+        store = v;
+      }
+      if (!featureFlags && typeof v.get === 'function') {
+        try {
+          if (
+            Array.isArray(v.featureNames) ||
+            v.get('conversationView') !== undefined ||
+            v.get('remoteConversationCapabilities') !== undefined
+          ) {
+            featureFlags = v;
+          }
+        } catch {}
+      }
       if (!cascadeId) {
         cascadeId = readCascadeIdFromObject(v);
       }
       if (!nativeForkEnabled && isNativeForkFlagEnabled(v)) {
         nativeForkEnabled = true;
       }
-      if (!isBattleConversation && (v.isBattleConversation === true || v.isBattleContext === true)) {
+      if (
+        !isBattleConversation &&
+        (v.isBattleConversation === true ||
+          v.isBattleContext === true ||
+          v.cascadeContext?.state?.isBattleConversation === true)
+      ) {
         isBattleConversation = true;
+      }
+      if (v.isCloud === true || v.isRemote === true) {
+        remoteFlagSeen = true;
       }
       if (
         v.capabilities?.fork === false ||
         v.remoteCapabilities?.fork === false ||
+        v.remoteConversationCapabilities?.fork === false ||
         v.cascadeCapabilities?.fork === false ||
         v.forkCapable === false
       ) {
@@ -349,14 +446,14 @@
       inspectVal(collectedValues[i]);
     }
 
-    if ((!svc || !router) && d) {
+    if ((!svc || (needRouter && !router)) && d) {
       const rootEl = d.getElementById?.('root') || d.body?.firstElementChild;
       const rootFiber = getFiberFromEl(rootEl, true);
       if (rootFiber) {
         const seenFibers = new Set();
         const stack = [rootFiber];
         let steps = 0;
-        while (stack.length > 0 && steps < 5000 && (!svc || !router)) {
+        while (stack.length > 0 && steps < 5000 && (!svc || (needRouter && !router))) {
           steps += 1;
           const f = stack.pop();
           if (!f || seenFibers.has(f)) continue;
@@ -384,10 +481,6 @@
 
     if (!svc) svc = fallbackSvc;
 
-    if (!router && w && w.__TSR_ROUTER__ && typeof w.__TSR_ROUTER__.navigate === 'function') {
-      router = w.__TSR_ROUTER__;
-    }
-
     if (!cascadeId) {
       const domCid =
         anchorEl?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') ||
@@ -404,20 +497,46 @@
       if (m) cascadeId = m[1];
     }
 
-    if (!forkExplicitlyDisabled && cascadeId) {
+    if (cascadeId) {
       for (let i = 0; i < collectedValues.length; i += 1) {
         const v = collectedValues[i];
         try {
+          if (v?.isBattleConversation?.[cascadeId] === true) {
+            isBattleConversation = true;
+          }
           if (v?.capabilities?.[cascadeId]?.fork === false) {
             forkExplicitlyDisabled = true;
-            break;
           }
           if (typeof v?.getCapabilities === 'function' && v.getCapabilities(cascadeId)?.fork === false) {
             forkExplicitlyDisabled = true;
-            break;
           }
         } catch {}
       }
+    }
+
+    let storeState = null;
+    try {
+      storeState = store && typeof store.getState === 'function' ? store.getState() : null;
+    } catch {}
+
+    if (!isBattleConversation && storeState && cascadeId && isBattleInStoreState(storeState, cascadeId)) {
+      isBattleConversation = true;
+    }
+
+    if (!forkExplicitlyDisabled && featureFlags) {
+      try {
+        const remoteCaps = featureFlags.get('remoteConversationCapabilities');
+        if (remoteCaps && typeof remoteCaps === 'object') {
+          const summary = storeState && cascadeId ? getSummaryFromStoreState(storeState, cascadeId) : null;
+          const isCloud = Boolean(summary?.cloud === true || remoteFlagSeen);
+          const isConfirmedLocal = Boolean(summary && summary.cloud === false && !remoteFlagSeen);
+          if (isCloud && remoteCaps.fork !== true) {
+            forkExplicitlyDisabled = true;
+          } else if (!isConfirmedLocal && remoteCaps.fork === false) {
+            forkExplicitlyDisabled = true;
+          }
+        }
+      } catch {}
     }
 
     const forkCapable = Boolean(
