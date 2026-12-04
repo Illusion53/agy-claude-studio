@@ -682,8 +682,11 @@ test('all 5 locales provide passive quota empty, source, and cooldown messages',
     assert.ok(ui.quotaRefreshUnavailable, `${lang} missing quotaRefreshUnavailable`);
     assert.equal(typeof ui.quotaCooldownMsg, 'function', `${lang} missing quotaCooldownMsg`);
     assert.equal(typeof ui.quotaCooldownShort, 'function', `${lang} missing quotaCooldownShort`);
+    assert.ok(ui.quotaFallbackWindowLabel, `${lang} missing quotaFallbackWindowLabel`);
+    assert.equal(typeof ui.quotaPoolModelsCount, 'function', `${lang} missing quotaPoolModelsCount`);
     assert.ok(ui.quotaCooldownMsg('2m').includes('2m'));
     assert.ok(ui.quotaCooldownShort('2m').includes('2m'));
+    assert.ok(ui.quotaPoolModelsCount(6).includes('6'));
   }
 });
 
@@ -871,6 +874,130 @@ test('manual refresh handles sync throw without lockup, preserves prior snapshot
     });
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(env.body.querySelector('.ag-cs-ctx-popover'), null, 'Late post-teardown response must be discarded cleanly');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('cold userStatus groups shared-pool models without Weekly mislabel and preserves manual snapshot past 180s when userStatus is unchanged', async () => {
+  const futureSec = BigInt(1_796_212_000);
+  const initialConfigs = [
+    { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-carbon-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Gemini 4 Hydrogen (High)', modelId: 'gemini-4-hydrogen-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Orchestrator (Neon)', modelId: 'orchestrator-neon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Orchestrator (Carbon)', modelId: 'orchestrator-carbon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Orchestrator (Argon)', modelId: 'orchestrator-argon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+    { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5-high', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+  ];
+
+  const env = createPassiveQuotaSandbox({
+    modelLabel: 'Orchestrator Gemini 4 Neon',
+    initialStoreState: {
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:00:00Z' },
+      },
+      modelQuotaApi: { queries: {} },
+      userStatus: {
+        cascadeModelConfigData: { clientModelConfigs: initialConfigs },
+      },
+    },
+    onManualQuotaFetch() {
+      return Promise.resolve({
+        groups: [
+          {
+            displayName: 'Gemini',
+            buckets: [{ bucketId: 'b5h', window: '5h', disabled: false, remaining: { case: 'remainingFraction', value: 0.91 }, resetTime: { seconds: futureSec, nanos: 0 } }],
+          },
+          {
+            displayName: 'Claude / GPT',
+            buckets: [{ bucketId: 'bweek', window: 'weekly', disabled: false, remaining: { case: 'remainingFraction', value: 1.0 }, resetTime: { seconds: futureSec, nanos: 0 } }],
+          },
+        ],
+      });
+    },
+  });
+
+  try {
+    const res = vm.runInNewContext(
+      cdp.buildInjectExpression({
+        ...cdp.DEFAULT_CONFIG,
+        language: 'zh-CN',
+        mascot: 'off',
+        usageStatsEnabled: true,
+        inlineStats: true,
+        ringMode: 'quota',
+        hudBottomBar: true,
+      }),
+      env.sandbox,
+    );
+    assert.equal(res?.status, 'ok');
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(env.getQuotaRpcCalls(), 0, 'Initial mount must make 0 quota RPC calls');
+    const ringBtn = env.footer.querySelector('.ag-cs-context-ring');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '96%');
+
+    ringBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+    let pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop, 'Expected quotas popover to open');
+    assert.equal(env.getQuotaRpcCalls(), 0, 'Opening quotas tab must make 0 quota RPC calls');
+
+    const initialRows = pop.innerHTML.match(/class="ag-cs-ctx-quota-row\b/g) || [];
+    assert.equal(initialRows.length, 2, '6 Gemini/Orchestrator models sharing pool + Claude must render as 2 rows');
+    assert.ok(pop.innerHTML.includes('Gemini'), 'Expected merged Gemini pool card');
+    assert.ok(pop.innerHTML.includes('Claude Opus 5.5'), 'Expected separate Claude Opus 5.5 card');
+    assert.ok(pop.innerHTML.includes('6 个模型共享'), 'Expected shared model count badge');
+    assert.ok(pop.innerHTML.includes('当前配额: 95.6%'), 'Expected neutral fallback window label on Gemini pool');
+    assert.ok(pop.innerHTML.includes('本地缓存'), 'Expected Local cache indicator');
+    assert.ok(!pop.innerHTML.includes('周配额'), 'Unknown-window userStatus fallback must NOT mislabel 周配额');
+
+    // Manual refresh populates real 5h / weekly pools
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(env.getQuotaRpcCalls(), 1);
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual');
+    assert.ok(pop.innerHTML.includes('5h: 91.0%'), 'Manual refresh must render real 5h bucket');
+    assert.ok(pop.innerHTML.includes('91.0%'));
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '91%');
+
+    // Advance past 180s cooldown and fire intervals WITHOUT changing userStatus.clientModelConfigs
+    env.advanceTimeMs(185_000);
+    env.fireAllIntervals();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual', 'Unchanged userStatus must NOT revert manual snapshot after 180s cooldown');
+    assert.ok(pop.innerHTML.includes('91.0%'), 'Manual 91.0% snapshot must be preserved past 180s when userStatus has not changed');
+
+    // Now push a fresh clientModelConfigs array reference -> updates to userStatus while staying merged (2 rows)
+    env.setStoreState({
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:15:00Z' },
+      },
+      modelQuotaApi: { queries: {} },
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-carbon-high', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Gemini 4 Hydrogen (High)', modelId: 'gemini-4-hydrogen-high', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Neon)', modelId: 'orchestrator-neon', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Carbon)', modelId: 'orchestrator-carbon', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Argon)', modelId: 'orchestrator-argon', disabled: false, quotaInfo: { remainingFraction: 0.85, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5-high', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+          ],
+        },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'userStatus', 'Fresh userStatus array ref should supersede manual snapshot');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '85%');
+    pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.equal((pop.innerHTML.match(/class="ag-cs-ctx-quota-row\b/g) || []).length, 2, 'Updated userStatus fallback must remain grouped into 2 rows');
+    assert.ok(pop.innerHTML.includes('85.0%'));
+    assert.ok(pop.innerHTML.includes('100.0%'));
+
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
   } finally {
     env.cleanup();
   }

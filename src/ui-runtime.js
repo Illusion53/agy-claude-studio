@@ -2613,7 +2613,7 @@
       chosenRaw = hostCache.raw;
       chosenSource = 'modelQuotaApi';
       chosenUpdatedAt = hostCache.updatedAt || 0;
-    } else if (hostCache.source === 'userStatus' && (hostUserStatusUpdated || manualExpired)) {
+    } else if (hostCache.source === 'userStatus' && hostUserStatusUpdated) {
       chosenRaw = null;
       chosenSource = 'userStatus';
       chosenUpdatedAt = 0;
@@ -4686,15 +4686,33 @@
                     const isAct = activeQuota && activeQuota.groupName === g.groupName;
                     const r5h = fmtBucketReset(g.b5h, lang);
                     const rWeek = fmtBucketReset(g.bWeek, lang);
+                    const isFallbackWin = Boolean(g.isPerModelFallback || g.bWeek?.window === 'unknown');
+                    const memberList = Array.isArray(g.memberFamilies) && g.memberFamilies.length > 1 ? g.memberFamilies : null;
+                    const membersTip = memberList ? memberList.join(' · ') : '';
+                    const membersBadge = memberList
+                      ? `<span class="ag-cs-ctx-quota-members" title="${escapeHtml(membersTip)}">${escapeHtml(
+                          typeof ui.quotaPoolModelsCount === 'function'
+                            ? ui.quotaPoolModelsCount(memberList.length)
+                            : `${memberList.length} models shared`
+                        )}</span>`
+                      : '';
                     return `
                       <div class="ag-cs-ctx-quota-row${isAct ? ' is-active' : ''}">
                         <div class="ag-cs-ctx-quota-top">
-                          <span><strong>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
+                          <span><strong${membersTip ? ` title="${escapeHtml(membersTip)}"` : ''}>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
                           <span style="color:${qCol};font-weight:600">${escapeHtml(ui.remShort || 'Rem')} ${qPct.toFixed(1)}%</span>
                         </div>
                         <div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
                         <div class="ag-cs-ctx-quota-sub">
-                          <span>${g.b5h && !g.b5h.disabled ? `5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})` : g.bWeek ? `${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})` : ''}</span>
+                          <span>${
+                            g.b5h && !g.b5h.disabled
+                              ? `5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})`
+                              : g.bWeek && isFallbackWin
+                              ? `${escapeHtml(ui.quotaFallbackWindowLabel || 'Quota')}: ${g.bWeek.remainingPct.toFixed(1)}%${rWeek ? ` (${escapeHtml(rWeek)})` : ''}`
+                              : g.bWeek
+                              ? `${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})`
+                              : ''
+                          }</span>${membersBadge}
                         </div>
                       </div>
                     `;

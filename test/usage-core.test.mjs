@@ -1201,3 +1201,153 @@ test('per-model fallback preserves model identity without cross-model mismatch, 
   // Unlisted Claude model must NOT fall back to Sonnet's 90% per-model pool
   assert.equal(usageCore.getActiveQuotaInfo(norm, 'Claude Haiku 4.5'), null);
 });
+
+test('normalizeQuotaData groups same-provider userStatus fallback models sharing quota state without cross-provider or unlisted leakage', () => {
+  const futureSec = Math.floor(Date.now() / 1000) + 12000;
+  const futureSec2 = futureSec + 3600;
+
+  // 1. 6 Gemini/Orchestrator families + effort duplicate sharing 0.956 + futureSec merge into 1 'Gemini' group;
+  //    Claude Opus 5.5 at 1.0 with no resetTime stays separate.
+  const norm = usageCore.normalizeQuotaData(
+    null,
+    {
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Gemini 4 Neon (XHigh)', modelId: 'gemini-4-neon-xhigh', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-carbon-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Gemini 4 Hydrogen (High)', modelId: 'gemini-4-hydrogen-high', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Neon)', modelId: 'orchestrator-neon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Carbon)', modelId: 'orchestrator-carbon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Orchestrator (Argon)', modelId: 'orchestrator-argon', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec, nanos: 0 } } },
+            { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5-high', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+          ],
+        },
+      },
+    },
+    null,
+    'zh-CN',
+  );
+
+  assert.equal(norm.groups.length, 2);
+  const gemPool = norm.groups[0];
+  assert.equal(gemPool.groupName, 'Gemini');
+  assert.equal(gemPool.isPerModelFallback, true);
+  assert.equal(gemPool.bWeek.window, 'unknown');
+  assert.equal(gemPool.memberFamilies.length, 6);
+  assert.ok(Math.abs(gemPool.effectiveRemainingPct - 95.6) < 0.01);
+  assert.equal(norm.groups[1].groupName, 'Claude Opus 5.5');
+  assert.equal(norm.groups[1].bWeek.window, 'unknown');
+
+  // Active model lookup resolves pooled variants, including Orchestrator display names, and blocks unlisted models
+  const orchBracket = usageCore.getActiveQuotaInfo(norm, 'Orchestrator (Neon)');
+  assert.equal(orchBracket?.groupName, 'Gemini');
+  assert.ok(Math.abs(orchBracket.effectiveRemainingPct - 95.6) < 0.01);
+
+  const orchGemini = usageCore.getActiveQuotaInfo(norm, 'Orchestrator Gemini 4 Neon');
+  assert.equal(orchGemini?.groupName, 'Gemini');
+  assert.ok(Math.abs(orchGemini.effectiveRemainingPct - 95.6) < 0.01);
+
+  const carbonLow = usageCore.getActiveQuotaInfo(norm, 'Gemini 4 Carbon (Low)');
+  assert.equal(carbonLow?.groupName, 'Gemini');
+  assert.ok(Math.abs(carbonLow.effectiveRemainingPct - 95.6) < 0.01);
+
+  assert.equal(usageCore.getActiveQuotaInfo(norm, 'Gemini 4 Krypton'), null);
+  assert.equal(usageCore.getActiveQuotaInfo(norm, 'Claude Haiku 4.5'), null);
+
+  // 2. Claude Opus 5.5 + GPT-OSS 120B sharing 1.0 + resetSeconds === 0 merge into 'Claude / GPT',
+  //    and NEVER cross-merge with a Gemini pool also at 1.0 + resetSeconds === 0
+  const crossProvider = usageCore.normalizeQuotaData(
+    null,
+    {
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            { label: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+            { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-carbon', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+            { label: 'Claude Opus 5.5 (High)', modelId: 'claude-opus-5-5', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+            { label: 'GPT-OSS 120B', modelId: 'gpt-oss-120b', disabled: false, quotaInfo: { remainingFraction: 1.0 } },
+          ],
+        },
+      },
+    },
+    null,
+    'en',
+  );
+  assert.equal(crossProvider.groups.length, 2);
+  assert.equal(crossProvider.groups[0].groupName, 'Gemini');
+  assert.deepEqual(crossProvider.groups[0].memberFamilies, ['Gemini 4 Neon', 'Gemini 4 Carbon']);
+  assert.equal(crossProvider.groups[1].groupName, 'Claude / GPT');
+  assert.deepEqual(crossProvider.groups[1].memberFamilies, ['Claude Opus 5.5', 'GPT-OSS 120B']);
+
+  // 3. Different quota/reset within same provider stay separate; two distinct multi-model Gemini pools get unique names
+  const diffPools = usageCore.normalizeQuotaData(
+    null,
+    {
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            { label: 'Gemini 4 Neon (High)', disabled: false, quotaInfo: { remainingFraction: 0.956, resetTime: { seconds: futureSec } } },
+            { label: 'Gemini 4 Argon (High)', disabled: false, quotaInfo: { remainingFraction: 0.4, resetTime: { seconds: futureSec2 } } },
+          ],
+        },
+      },
+    },
+    null,
+    'zh-CN',
+  );
+  assert.equal(diffPools.groups.length, 2);
+  assert.equal(diffPools.groups[0].groupName, 'Gemini 4 Neon');
+  assert.equal(diffPools.groups[1].groupName, 'Gemini 4 Argon');
+
+  const multiCollision = usageCore.normalizeQuotaData(
+    null,
+    {
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelConfigs: [
+            { label: 'Gemini 4 Neon (High)', disabled: false, quotaInfo: { remainingFraction: 0.95, resetTime: { seconds: futureSec } } },
+            { label: 'Gemini 4 Carbon (High)', disabled: false, quotaInfo: { remainingFraction: 0.95, resetTime: { seconds: futureSec } } },
+            { label: 'Gemini 4 Hydrogen (High)', disabled: false, quotaInfo: { remainingFraction: 0.5, resetTime: { seconds: futureSec2 } } },
+            { label: 'Orchestrator (Neon)', disabled: false, quotaInfo: { remainingFraction: 0.5, resetTime: { seconds: futureSec2 } } },
+          ],
+        },
+      },
+    },
+    null,
+    'en',
+  );
+  assert.equal(multiCollision.groups.length, 2);
+  assert.notEqual(multiCollision.groups[0].groupName, multiCollision.groups[1].groupName);
+
+  // 4. buildTelemetryReport prints Remaining/剩余 rather than Weekly/本周 for unknown-window fallback buckets
+  const sampleData = {
+    cascadeId: 'test-cid',
+    maxContextTokens: 256000,
+    contextUsed: 1000,
+    contextPct: 0.4,
+    sysTokens: 100,
+    toolsTokens: 100,
+    toolsChildren: [],
+    chatMsgTokens: 800,
+    toolResultsTokens: 0,
+    totalSteps: 2,
+    totalCalls: 1,
+    sumInput: 900,
+    sumCacheRead: 0,
+    overallCacheHitPct: 0,
+    sumOutput: 100,
+    sumThinking: 0,
+    sumResponse: 100,
+    subagentCount: 0,
+    lastCall: { modelDisplayName: 'Orchestrator Gemini 4 Neon' },
+  };
+  const reportEn = usageCore.buildTelemetryReport(sampleData, { tokens: 0, chars: 0 }, norm, orchGemini, 'en');
+  assert.ok(reportEn.includes('Remaining 95.6%'), `Expected Remaining in EN report, got:\n${reportEn}`);
+  assert.ok(!reportEn.includes('Weekly'), `EN fallback report must not mislabel Weekly:\n${reportEn}`);
+
+  const reportZh = usageCore.buildTelemetryReport(sampleData, { tokens: 0, chars: 0 }, norm, orchGemini, 'zh-CN');
+  assert.ok(reportZh.includes('剩余 95.6%'), `Expected 剩余 in zh-CN report, got:\n${reportZh}`);
+  assert.ok(!reportZh.includes('本周'), `zh-CN fallback report must not mislabel 本周:\n${reportZh}`);
+});

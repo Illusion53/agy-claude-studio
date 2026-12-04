@@ -143,6 +143,7 @@
     activeTag: ['当前', '目前', '而家', 'Active', '使用中'],
     remShort: ['剩余', '剩餘', '剩餘', 'Rem', '残り'],
     weeklyLabel: ['周配额', '週配額', '週配額', 'Weekly', '週間'],
+    quotaFallbackWindowLabel: ['当前配额', '目前配額', '目前配額', 'Quota', 'クォータ'],
     popoverTitle: ['上下文窗口与 Token 监控', '上下文視窗與 Token 監控', '上下文視窗同 Token 監控', 'Context & Token HUD', 'コンテキスト＆Token HUD'],
     compactBtnTitle: ['向输入框填入 /compact 压缩上下文', '向輸入框填入 /compact 壓縮上下文', '填入 /compact 到輸入框壓縮上下文', 'Fill /compact into composer', '入力欄に /compact を入力して圧縮'],
     copyBtnTitle: ['复制遥测报告摘要', '複製遙測報告摘要', '複製遙測報告摘要', 'Copy telemetry report summary', 'テレメトリレポート概要をコピー'],
@@ -590,6 +591,16 @@
         : lang === 'ja'
         ? `待機 ${waitStr}`
         : `Wait ${waitStr}`;
+    out.quotaPoolModelsCount = (n) =>
+      lang === 'zh-CN'
+        ? `${n} 个模型共享`
+        : lang === 'zh-TW'
+        ? `${n} 個模型共享`
+        : lang === 'yue'
+        ? `${n} 個模型共享`
+        : lang === 'ja'
+        ? `${n} モデル共有`
+        : `${n} models shared`;
     return out;
   }
 
