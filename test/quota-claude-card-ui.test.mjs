@@ -515,6 +515,7 @@ function createClaudeUiTestEnv({
 
   function inject(cfgOverride = {}) {
     const expr = cdp.buildInjectExpression({
+      receivePrerelease: true,
       language,
       palette: 'claude',
       composerRestyle: true,

@@ -6368,6 +6368,10 @@
     }
 
     function isRowDimmed(key, cfg) {
+      if (key === 'quotaAutoRetry' && !cfg?.receivePrerelease) return true;
+      if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
+      if (key === 'homeRipple' && cfg?.homeLayout === 'off') return true;
+      if (key === 'pluginPageTranslate' && cfg?.language === 'en') return true;
       if (key === 'effortAccent' && cfg.effortSliderStyle !== 'claude') return true;
       if (key === 'compactPreset' && cfg.compactEnhance === false) return true;
       if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
@@ -6448,7 +6452,7 @@
           cfg.thoughtTranslate !== false,
           cfg.thoughtTranslate !== false && Boolean(cfg.thoughtAutoTranslate) && Boolean(cfg.thoughtAutoExpand),
         ];
-        const on = flags.filter(Boolean).length;
+        const on = cfg?.receivePrerelease ? flags.filter(Boolean).length : 0;
         return { text: t.activeRatioBadge(on, flags.length), cls: '' };
       }
       return { text: t.countBadge(0), cls: '' };

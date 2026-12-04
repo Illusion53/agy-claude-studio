@@ -323,11 +323,11 @@ test('inject expression mounts and REMOVE_EXPRESSION cleanly tears down on simul
 
     // Queued message container before composer shell gets raised by 46px when Clawd crab is active
     assert.equal(queuedWrap.getAttribute('data-ag-cs-queued'), '1');
-    assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '');
 
     const injectedCss = head.querySelector('#ag-claude-studio-css')?.textContent || '';
     assert.ok(injectedCss.includes('width: 264px'));
-    assert.ok(injectedCss.includes('margin-bottom: 46px !important'));
+    assert.match(injectedCss, /html\[data-ag-cs-style="1"\] \[data-ag-cs-queued="1"\],\s*html\[data-ag-cs-style="1"\] \[data-ag-cs-takeover="1"\]\s*\{\s*margin-bottom: 46px !important/);
     assert.ok(injectedCss.includes('z-index: 12 !important'));
     assert.ok(injectedCss.includes('[data-effort-theme="light"]'));
 
@@ -1739,12 +1739,14 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
   sandbox.globalThis = sandbox;
 
   try {
+    takeoverWrap.style.setProperty('margin-bottom', '17px');
+    queuedWrap.style.setProperty('margin-bottom', '8px');
     const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), sandbox);
     assert.equal(res.status, 'ok');
 
     // 1. Q&A takeover card alone: wrapper raised by 46px with data-ag-cs-takeover="1"
     assert.equal(takeoverWrap.getAttribute('data-ag-cs-takeover'), '1');
-    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '17px');
     assert.equal(queuedWrap.hasAttribute('data-ag-cs-queued'), false);
     assert.equal(runningWrap.hasAttribute('data-ag-cs-queued'), false);
 
@@ -1753,9 +1755,9 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
     queuedWrap.appendChild(queuedItem);
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(queuedWrap.getAttribute('data-ag-cs-queued'), '1');
-    assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '8px');
     assert.equal(takeoverWrap.hasAttribute('data-ag-cs-takeover'), false);
-    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '');
+    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '17px');
 
     // 3. When queued clears and side-question-panel sits below takeoverWrap, side-question-panel takes clearance
     queuedItem.remove();
@@ -1763,14 +1765,14 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
     rtcWrap.insertBefore(sideQ, contentsWrap);
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(sideQ.getAttribute('data-ag-cs-takeover'), '1');
-    assert.equal(sideQ.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(sideQ.style.getPropertyValue('margin-bottom'), '');
     assert.equal(takeoverWrap.hasAttribute('data-ag-cs-takeover'), false);
 
     // 4. When running-items-panel expands (grid-rows-[1fr]), its wrapper takes the 46px clearance
     runningPanel.className = 'grid grid-rows-[1fr]';
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(runningWrap.getAttribute('data-ag-cs-queued'), '1');
-    assert.equal(runningWrap.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(runningWrap.style.getPropertyValue('margin-bottom'), '');
     assert.equal(sideQ.hasAttribute('data-ag-cs-takeover'), false);
     assert.equal(takeoverWrap.hasAttribute('data-ag-cs-takeover'), false);
 
@@ -1779,16 +1781,16 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
     sideQ.remove();
     sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, mascot: 'off' });
     assert.equal(takeoverWrap.hasAttribute('data-ag-cs-takeover'), false);
-    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '');
+    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '17px');
     assert.equal(runningWrap.hasAttribute('data-ag-cs-queued'), false);
 
     // 6. Re-enable crab, verify takeover clearance returns, then verify REMOVE_EXPRESSION tears down cleanly
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(takeoverWrap.getAttribute('data-ag-cs-takeover'), '1');
-    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '46px');
+    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '17px');
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.equal(takeoverWrap.hasAttribute('data-ag-cs-takeover'), false);
-    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '');
+    assert.equal(takeoverWrap.style.getPropertyValue('margin-bottom'), '17px');
 
     const injectedCss = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
     assert.ok(injectedCss.includes('interaction-takeover-card'));
