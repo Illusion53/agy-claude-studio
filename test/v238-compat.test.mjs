@@ -132,6 +132,12 @@ function createMiniDom() {
       append(...nodes) {
         nodes.forEach((n) => this.appendChild(n));
       },
+      removeChild(child) {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        if (child) child.parentElement = null;
+        return child;
+      },
       remove() {
         if (!this.parentElement) return;
         const idx = this.parentElement.children.indexOf(this);
@@ -395,5 +401,46 @@ test('v2.38.0 new UI strings and dynamic rules translate across all 4 locale pac
       const out = tr.t(src);
       assert.notEqual(out, src, `${lang} should translate "${src}"`);
     }
+  }
+});
+
+test('v2.38.0 native model-selector-icon avoids duplicate sparkle trigger and cleans legacy .ag-cs-periodic-trigger', () => {
+  const dom = createMiniDom();
+  try {
+    const inputBox = dom.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+    const card = dom.makeEl('div', { className: 'surface-composer-card' });
+    const footer = dom.makeEl('div', { className: 'agy-composer-footer', attrs: { 'data-ag-cs-has-periodic': '1' } });
+    const legacySparkle = dom.makeEl('button', { className: 'ag-cs-periodic-trigger' });
+    const modelWrap = dom.makeEl('div', { className: 'no-focus-agent-input' });
+    const modelBtn = dom.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' } });
+    const nativeIcon = dom.makeEl('img', { attrs: { 'data-testid': 'model-selector-icon', 'data-icon': '' } });
+    const label = dom.makeEl('span', { text: 'Gemini 4 Neon' });
+    modelBtn.append(nativeIcon, label);
+    modelWrap.appendChild(modelBtn);
+    footer.append(legacySparkle, modelWrap);
+    card.appendChild(footer);
+    inputBox.appendChild(card);
+    dom.body.appendChild(inputBox);
+
+    vm.runInNewContext(
+      cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, periodicSelector: true, mascot: 'off', homeLayout: 'off' }),
+      dom.sandbox
+    );
+
+    assert.equal(footer.querySelector('.ag-cs-periodic-trigger'), null, 'legacy sparkle trigger removed on inject');
+    assert.equal(footer.hasAttribute('data-ag-cs-has-periodic'), false, 'legacy data-ag-cs-has-periodic attr cleaned');
+    assert.ok(modelBtn.querySelector('[data-testid="model-selector-icon"]'), 'native v2.38.0 model brand icon preserved');
+
+    dom.sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
+    assert.equal(dom.sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, true);
+    assert.equal(footer.getAttribute('data-ag-cs-periodic-open'), '1');
+    assert.equal(modelBtn.getAttribute('data-ag-cs-periodic-open'), '1');
+
+    dom.sandbox.window.__agClaudeStudio.openPeriodicSelector(null, modelBtn);
+    assert.equal(dom.sandbox.window.__agClaudeStudio.getState().hasPeriodicSelector, false);
+    assert.equal(footer.hasAttribute('data-ag-cs-periodic-open'), false);
+    assert.equal(modelBtn.hasAttribute('data-ag-cs-periodic-open'), false);
+  } finally {
+    dom.cleanup();
   }
 });
