@@ -548,6 +548,12 @@
   let effortConfigGeneration = 0;
   let lastEffortSliderEnabled = null;
   let pendingEffortBadgeRaf = 0;
+  const effortCutCache = new WeakMap();
+  let effortCutEpoch = 0;
+
+  function invalidateEffortCutCache() {
+    effortCutEpoch += 1;
+  }
 
   function cancelPendingEffortBadgeRaf() {
     if (pendingEffortBadgeRaf) {
@@ -566,6 +572,7 @@
   }
 
   function cleanupEffortBadgesInDom() {
+    invalidateEffortCutCache();
     if (openEffortPop) closeEffortPopover();
     const btns = document.querySelectorAll('[data-testid="model-selector-trigger"]');
     for (const modelBtn of btns) {
@@ -3052,7 +3059,10 @@
     if (old) old.remove();
   }
 
+  let compactGuideHintsMounted = false;
+
   function teardownCompactGuideHints() {
+    compactGuideHintsMounted = false;
     for (const unsub of Array.from(lexCompactUnsubs)) {
       try {
         if (typeof unsub === 'function') unsub();
@@ -3071,12 +3081,13 @@
   function syncCompactGuideHint(card, ui) {
     if (!card || destroyed) return;
     if (cfg.compactEnhance === false) {
-      teardownCompactGuideHints();
+      if (compactGuideHintsMounted) teardownCompactGuideHints();
       return;
     }
     const ed = card.querySelector('[contenteditable="true"]');
     const wrap = ed?.parentElement || null;
     if (!ed || !wrap) return;
+    compactGuideHintsMounted = true;
 
     if (!ed._agCsCompactHintBound) {
       ed._agCsCompactHintBound = true;
@@ -8686,8 +8697,11 @@
   const UM_CAPSULE_ID = 'ag-usage-monitor-capsule';
   const UM_SPLIT_STYLE_ID = 'ag-cs-um-split-css';
   const UM_CTX_PROXY_CLS = 'ag-cs-um-ctx-proxy';
+  let umFooterSplitCleaned = false;
 
-  function cleanupUsageMonitorFooterSplit() {
+  function cleanupUsageMonitorFooterSplit(force = false) {
+    if (!force && umFooterSplitCleaned) return;
+    umFooterSplitCleaned = !force;
     const cap = document.getElementById(UM_CAPSULE_ID);
     const sr = cap && cap.shadowRoot;
     if (sr) {
@@ -10240,22 +10254,27 @@
     return { pinned: nextPinned, list: nextList };
   }
 
+  let pluginsSubmenuPinMounted = false;
+
   function syncPluginsSubmenuPinButtons() {
     if (destroyed) return;
     if (!isToolbarPluginPinEnabled()) {
-      document.querySelectorAll('.ag-cs-menu-pin-btn').forEach((el) => {
-        try {
-          if (el.parentElement?.hasAttribute?.('data-ag-cs-has-pin')) {
-            el.parentElement.removeAttribute('data-ag-cs-has-pin');
-          }
-          el.remove();
-        } catch {}
-      });
-      document.querySelectorAll('[data-ag-cs-has-pin]').forEach((el) => {
-        try {
-          el.removeAttribute('data-ag-cs-has-pin');
-        } catch {}
-      });
+      if (pluginsSubmenuPinMounted) {
+        pluginsSubmenuPinMounted = false;
+        document.querySelectorAll('.ag-cs-menu-pin-btn').forEach((el) => {
+          try {
+            if (el.parentElement?.hasAttribute?.('data-ag-cs-has-pin')) {
+              el.parentElement.removeAttribute('data-ag-cs-has-pin');
+            }
+            el.remove();
+          } catch {}
+        });
+        document.querySelectorAll('[data-ag-cs-has-pin]').forEach((el) => {
+          try {
+            el.removeAttribute('data-ag-cs-has-pin');
+          } catch {}
+        });
+      }
       return;
     }
     const items = document.querySelectorAll('[role="menu"] [role="menuitem"]');
@@ -10315,6 +10334,7 @@
       if (item.getAttribute?.('data-ag-cs-has-pin') !== '1') {
         item.setAttribute('data-ag-cs-has-pin', '1');
       }
+      pluginsSubmenuPinMounted = true;
 
       const pinned = pinnedSet.has(sidecarId);
       pinBtn.setAttribute('data-ag-cs-pin-sidecar', sidecarId);
@@ -10364,6 +10384,7 @@
   }
 
   function teardownToolbarPinnedPlugins() {
+    pluginsSubmenuPinMounted = false;
     if (toolbarPinGroupEl && toolbarPinGroupEl.parentElement) {
       try {
         toolbarPinGroupEl.remove();
@@ -10564,6 +10585,9 @@
       wasCollapsed !== Boolean(pinnedDock.collapsed) ||
       insetChanged ||
       widthChanged;
+    if (widthChanged || wasSolo !== Boolean(pinnedDock.soloMode) || wasAuxMax !== Boolean(pinnedDock.auxMaximized)) {
+      invalidateEffortCutCache();
+    }
 
     const lang = getLang();
     if (pinnedDock.lastLang !== lang) {
@@ -10968,7 +10992,7 @@
   }
 
   function syncComposers() {
-    if (cfg.compactEnhance === false) teardownCompactGuideHints();
+    if (cfg.compactEnhance === false && compactGuideHintsMounted) teardownCompactGuideHints();
     const cards = Array.from(document.querySelectorAll('[data-testid="agent-input-box"] .surface-composer-card'));
     const lang = getLang();
     const ui = uiText(lang);
@@ -11005,12 +11029,15 @@
       }
 
       // 1b. Inline ghost guidance hint when standalone /compact pill is active
-      syncCompactGuideHint(card, ui);
+      if (cfg.compactEnhance !== false) {
+        syncCompactGuideHint(card, ui);
+      }
 
       // 2. Effort level accent badge inside [data-testid="model-selector-trigger"]
       const modelBtn = card.querySelector('[data-testid="model-selector-trigger"]');
       if (modelBtn) {
         if (!isEffortSliderEnabled()) {
+          effortCutCache.delete(modelBtn);
           if (
             modelBtn._agCsHasEffortTagged ||
             modelBtn.hasAttribute('data-ag-cs-has-effort') ||
@@ -11080,19 +11107,30 @@
             modelBtn.setAttribute('data-ag-cs-has-effort', '1');
           }
           modelBtn._agCsHasEffortTagged = true;
-          let effortCut = 0;
-          if (typeof modelBtn.getBoundingClientRect === 'function' && typeof activeEffortSpan.getBoundingClientRect === 'function') {
-            const btnRect = modelBtn.getBoundingClientRect();
-            const effortRect = activeEffortSpan.getBoundingClientRect();
-            if (btnRect && effortRect && btnRect.width > 0 && effortRect.width > 0) {
-              effortCut = Math.max(0, Math.round(btnRect.right - effortRect.left) + 4);
+          const winW = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
+          const effortAttr = activeEffortSpan.getAttribute ? activeEffortSpan.getAttribute('data-ag-cs-effort') || '' : '';
+          const cutSig = `${effortCutEpoch}|${winW}|${String(modelBtn.textContent || '')}|${String(activeEffortSpan.textContent || '')}|${effortAttr}|${cfg.effortSliderStyle || ''}|${cfg.effortAccent !== false ? '1' : '0'}`;
+          const cachedCut = effortCutCache.get(modelBtn);
+          let cutVal;
+          if (cachedCut && cachedCut.sig === cutSig && cachedCut.span === activeEffortSpan) {
+            cutVal = cachedCut.cutVal;
+          } else {
+            let effortCut = 0;
+            if (typeof modelBtn.getBoundingClientRect === 'function' && typeof activeEffortSpan.getBoundingClientRect === 'function') {
+              const btnRect = modelBtn.getBoundingClientRect();
+              const effortRect = activeEffortSpan.getBoundingClientRect();
+              if (btnRect && effortRect && btnRect.width > 0 && effortRect.width > 0) {
+                effortCut = Math.max(0, Math.round(btnRect.right - effortRect.left) + 4);
+              }
             }
+            cutVal = effortCut + 'px';
+            effortCutCache.set(modelBtn, { sig: cutSig, span: activeEffortSpan, cutVal });
           }
-          const cutVal = effortCut + 'px';
           if (modelBtn.style?.getPropertyValue?.('--ag-cs-effort-cut') !== cutVal) {
             modelBtn.style?.setProperty?.('--ag-cs-effort-cut', cutVal);
           }
         } else {
+          effortCutCache.delete(modelBtn);
           if (modelBtn.hasAttribute('data-ag-cs-has-effort')) {
             modelBtn.removeAttribute('data-ag-cs-has-effort');
           }
@@ -12234,6 +12272,8 @@
   let thoughtAutoExpandTimer = null;
   let thoughtAutoExpandPostTimer = null;
   let thoughtAutoActive = false;
+  let thoughtTranslateMounted = false;
+  let thoughtAutoExpandMounted = false;
   let thoughtAutoTimer = null;
   let thoughtStabilityTimer = null;
   let thoughtStabilityDueAt = 0;
@@ -12343,6 +12383,7 @@
 
   function syncThoughtAutoExpand(triggers) {
     if (destroyed || !isThoughtAutoExpandEnabled()) return;
+    thoughtAutoExpandMounted = true;
     const list = triggers || document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
     const now = Date.now();
     let expandedThisPass = 0;
@@ -12415,6 +12456,7 @@
   }
 
   function teardownThoughtAutoExpand() {
+    thoughtAutoExpandMounted = false;
     if (thoughtAutoExpandTimer) {
       clearTimeout(thoughtAutoExpandTimer);
       thoughtAutoExpandTimer = null;
@@ -13321,13 +13363,16 @@
   }
 
   function syncThoughtTranslateButtons() {
+    if (!isThoughtTranslateEnabled()) {
+      if (thoughtTranslateMounted) {
+        teardownThoughtTranslate();
+      }
+      return;
+    }
+    thoughtTranslateMounted = true;
     const triggers = document.querySelectorAll(THOUGHT_TR_TRIGGER_SEL);
     syncThoughtAutoExpand(triggers);
     syncToolGroupThoughtScrollClamps(triggers);
-    if (!isThoughtTranslateEnabled()) {
-      teardownThoughtTranslate();
-      return;
-    }
     hydrateThoughtTranslateCache();
     const lang = getLang();
     const autoEnabled = isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true;
@@ -13449,6 +13494,7 @@
   }
 
   function teardownThoughtTranslate() {
+    thoughtTranslateMounted = false;
     if (thoughtPersistTimer) {
       flushPersistThoughtTranslateCache();
     }
@@ -15825,6 +15871,8 @@
   const taggedWfSummaryEls = new Set();
   const taggedWfRowSummaryEls = new Set();
   const wfSummaryCache = new WeakMap();
+  const streamStepCache = new WeakMap();
+  const tgVisualCache = new WeakMap();
 
   function setElAttrIfChanged(el, attr, val) {
     if (!el || typeof el.getAttribute !== 'function') return;
@@ -15934,6 +15982,7 @@
   }
 
   function clearStreamStepVisuals() {
+    if (!taggedStepIconEls.size && !taggedStepBodyEls.size) return;
     for (const el of taggedStepIconEls) {
       try {
         el.removeAttribute('data-ag-cs-step-icon');
@@ -15949,6 +15998,7 @@
   }
 
   function clearWorkedForSummaries() {
+    if (!taggedWfSummaryEls.size && !taggedWfRowSummaryEls.size) return;
     for (const el of taggedWfSummaryEls) {
       try {
         el.removeAttribute('data-ag-cs-wf-text');
@@ -15994,10 +16044,18 @@
     const tgBtns = document.querySelectorAll('button[data-testid="tool-group-collapsible"]');
     for (const btn of tgBtns) {
       if (!btn || isOwnPluginNode(btn)) continue;
-      const iconKind = streamStepsCore.classifyStepAction({
-        testId: 'tool-group-collapsible',
-        text: (btn.textContent || '').trim().slice(0, 140),
-      });
+      const tgText = (btn.textContent || '').trim().slice(0, 140);
+      const cachedTg = tgVisualCache.get(btn);
+      let iconKind;
+      if (cachedTg && cachedTg.text === tgText) {
+        iconKind = cachedTg.iconKind;
+      } else {
+        iconKind = streamStepsCore.classifyStepAction({
+          testId: 'tool-group-collapsible',
+          text: tgText,
+        });
+        tgVisualCache.set(btn, { text: tgText, iconKind: iconKind || null });
+      }
       if (iconKind) {
         setElAttrIfChanged(btn, 'data-ag-cs-step-icon', iconKind);
         nextIconEls.add(btn);
@@ -16029,36 +16087,86 @@
     for (const stepEl of stepNodes) {
       if (!stepEl || isOwnPluginNode(stepEl)) continue;
       if (typeof stepEl.querySelector !== 'function') continue;
+      const stepIdx = stepEl.getAttribute ? stepEl.getAttribute('data-step-index') || '' : '';
+      const stepChildCount = stepEl.childElementCount ?? stepEl.children?.length ?? -1;
+      const cachedStep = streamStepCache.get(stepEl);
       if (
-        stepEl.querySelector('[data-testid="thinking-collapsible-trigger"]') ||
-        stepEl.querySelector('[data-testid="tool-group-collapsible"]') ||
-        stepEl.querySelector('[data-testid="worked-for-collapsible"]') ||
-        stepEl.querySelector('[data-testid="planner-response-text"]') ||
-        stepEl.querySelector('[data-testid="agent-loading"]')
+        cachedStep &&
+        cachedStep.skip &&
+        cachedStep.stepIdx === stepIdx &&
+        cachedStep.stepChildCount === stepChildCount &&
+        cachedStep.nonToolEl &&
+        cachedStep.nonToolEl.isConnected !== false &&
+        (typeof stepEl.contains !== 'function' || stepEl.contains(cachedStep.nonToolEl))
       ) {
         continue;
       }
-      const headerRow = stepEl.querySelector('.group.flex.w-full.min-w-0.items-center');
-      if (!headerRow || isOwnPluginNode(headerRow)) continue;
-      const headerTestId = headerRow.getAttribute ? headerRow.getAttribute('data-testid') : '';
-      if (
-        nextIconEls.has(headerRow) ||
-        headerTestId === 'thinking-collapsible-trigger' ||
-        headerTestId === 'tool-group-collapsible' ||
-        headerTestId === 'worked-for-collapsible'
-      ) {
-        continue;
-      }
-      if (typeof headerRow.closest === 'function' && headerRow.closest('[data-step-index]') !== stepEl) continue;
 
-      if (!hasLeadingNativeIcon(headerRow)) {
-        const stepObj = findStepObjectFromFiber(stepEl);
-        const textPreview = (headerRow.textContent || '').trim().slice(0, 160);
-        const iconKind = streamStepsCore.classifyStepAction({ step: stepObj, text: textPreview });
-        if (iconKind) {
-          setElAttrIfChanged(headerRow, 'data-ag-cs-step-icon', iconKind);
-          nextIconEls.add(headerRow);
+      let headerRow = null;
+      let iconKind = null;
+      if (
+        cachedStep &&
+        !cachedStep.skip &&
+        cachedStep.stepIdx === stepIdx &&
+        cachedStep.stepChildCount === stepChildCount &&
+        cachedStep.headerRow &&
+        cachedStep.headerRow.isConnected !== false &&
+        (typeof stepEl.contains !== 'function' || stepEl.contains(cachedStep.headerRow))
+      ) {
+        const hr = cachedStep.headerRow;
+        const hrChildCount = hr.childElementCount ?? hr.children?.length ?? -1;
+        const textPreview = (hr.textContent || '').trim().slice(0, 160);
+        if (cachedStep.hrChildCount === hrChildCount && cachedStep.textPreview === textPreview) {
+          headerRow = hr;
+          iconKind = cachedStep.iconKind;
         }
+      }
+
+      if (!headerRow) {
+        const nonToolEl =
+          stepEl.querySelector('[data-testid="thinking-collapsible-trigger"]') ||
+          stepEl.querySelector('[data-testid="tool-group-collapsible"]') ||
+          stepEl.querySelector('[data-testid="worked-for-collapsible"]') ||
+          stepEl.querySelector('[data-testid="planner-response-text"]') ||
+          stepEl.querySelector('[data-testid="agent-loading"]');
+        if (nonToolEl) {
+          streamStepCache.set(stepEl, { skip: true, stepIdx, stepChildCount, nonToolEl });
+          continue;
+        }
+        headerRow = stepEl.querySelector('.group.flex.w-full.min-w-0.items-center');
+        if (!headerRow || isOwnPluginNode(headerRow)) continue;
+        const headerTestId = headerRow.getAttribute ? headerRow.getAttribute('data-testid') : '';
+        if (
+          nextIconEls.has(headerRow) ||
+          headerTestId === 'thinking-collapsible-trigger' ||
+          headerTestId === 'tool-group-collapsible' ||
+          headerTestId === 'worked-for-collapsible'
+        ) {
+          continue;
+        }
+        if (typeof headerRow.closest === 'function' && headerRow.closest('[data-step-index]') !== stepEl) continue;
+
+        const hrChildCount = headerRow.childElementCount ?? headerRow.children?.length ?? -1;
+        const textPreview = (headerRow.textContent || '').trim().slice(0, 160);
+        if (!hasLeadingNativeIcon(headerRow)) {
+          const stepObj = findStepObjectFromFiber(stepEl);
+          iconKind = streamStepsCore.classifyStepAction({ step: stepObj, text: textPreview });
+        }
+        streamStepCache.set(stepEl, {
+          skip: false,
+          stepIdx,
+          stepChildCount,
+          headerRow,
+          hrChildCount,
+          textPreview,
+          iconKind: iconKind || null,
+        });
+      }
+
+      if (nextIconEls.has(headerRow)) continue;
+      if (iconKind) {
+        setElAttrIfChanged(headerRow, 'data-ag-cs-step-icon', iconKind);
+        nextIconEls.add(headerRow);
       }
 
       if (headerRow.getAttribute('aria-expanded') === 'true') {
@@ -16121,19 +16229,34 @@
       } else if (wfBtn.getAttribute('aria-expanded') === 'true') {
         const body = findCollapsibleBodyForTrigger(wfBtn);
         if (body && typeof body.querySelectorAll === 'function') {
-          const thoughts = body.querySelectorAll('button[data-testid="thinking-collapsible-trigger"]').length;
-          let tools = 0;
-          const stepRows = body.querySelectorAll('[data-step-index]');
-          for (const row of stepRows) {
-            if (
-              row.querySelector &&
-              !row.querySelector('[data-testid="thinking-collapsible-trigger"]') &&
-              !row.querySelector('[data-testid="planner-response-text"]')
-            ) {
-              tools += 1;
+          const bodyChildCount = body.childElementCount ?? body.children?.length ?? -1;
+          const bodyTextLen = typeof body.textContent === 'string' ? body.textContent.length : -1;
+          const cachedDom = wfSummaryCache.get(wfBtn);
+          if (
+            cachedDom &&
+            cachedDom.mode === 'dom' &&
+            cachedDom.body === body &&
+            cachedDom.bodyChildCount === bodyChildCount &&
+            cachedDom.bodyTextLen === bodyTextLen &&
+            cachedDom.lang === lang
+          ) {
+            summary = cachedDom.summary;
+          } else {
+            const thoughts = body.querySelectorAll('button[data-testid="thinking-collapsible-trigger"]').length;
+            let tools = 0;
+            const stepRows = body.querySelectorAll('[data-step-index]');
+            for (const row of stepRows) {
+              if (
+                row.querySelector &&
+                !row.querySelector('[data-testid="thinking-collapsible-trigger"]') &&
+                !row.querySelector('[data-testid="planner-response-text"]')
+              ) {
+                tools += 1;
+              }
             }
+            summary = streamStepsCore.formatWorkedForSummary({ progress: 0, tools, thoughts }, lang);
+            wfSummaryCache.set(wfBtn, { mode: 'dom', body, bodyChildCount, bodyTextLen, lang, summary });
           }
-          summary = streamStepsCore.formatWorkedForSummary({ progress: 0, tools, thoughts }, lang);
         }
       }
 
@@ -16191,13 +16314,16 @@
     for (const el of nextRowEls) taggedWfRowSummaryEls.add(el);
   }
 
+  let quotaAutoRetryMounted = false;
+
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
     const htmlHasStyle = Boolean(document.documentElement?.hasAttribute?.('data-ag-cs-style'));
     if (cfg.quotaAutoRetry === false || !htmlHasStyle) {
-      teardownQuotaAutoRetry();
+      if (quotaAutoRetryMounted) teardownQuotaAutoRetry();
       return;
     }
+    quotaAutoRetryMounted = true;
     checkQuotaRetryConversationSwitches();
     const now = Date.now();
     const seenKeys = new Set();
@@ -16404,6 +16530,7 @@
   }
 
   function teardownQuotaAutoRetry() {
+    quotaAutoRetryMounted = false;
     clearAllQuotaRetryPendingTimers();
     quotaRetryComposing = false;
     if (quotaRetryTickTimer !== null) {
@@ -17450,6 +17577,7 @@
 
   function onWindowResize() {
     if (destroyed || pinnedDock.dispatchingHostResize) return;
+    invalidateEffortCutCache();
     if (openFileMenu) closeFileLinkMenu();
     if (openPopover && openPopover.isConnected && openPopoverAnchor && openPopoverAnchor.isConnected) {
       positionPopoverAboveAnchor(openPopover, openPopoverAnchor);
@@ -17684,6 +17812,9 @@
       }
       if (isDockStateAttrMutation(m)) {
         hasDockAttrOnly = true;
+        if (m.attributeName === 'data-visible' || m.attributeName === 'data-aux-pane-open' || m.attributeName === 'data-active-tab-id') {
+          invalidateEffortCutCache();
+        }
         if (sideQuestionRestoreActive && m.target) {
           if (m.attributeName === 'data-active-tab-id') {
             const curTab = m.target.getAttribute('data-active-tab-id') || '';
@@ -18332,6 +18463,7 @@
         } catch {}
       }
       applyRootAttrs();
+      if (typeof invalidateEffortCutCache === 'function') invalidateEffortCutCache();
       if (cfg.fileLinkContextMenu === false) {
         if (openFileMenu) closeFileLinkMenu();
         for (const pending of pendingFileActions.values()) clearTimeout(pending.timer);
@@ -18339,10 +18471,10 @@
         clearFileLinkToast();
       }
       if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
-        teardownThoughtTranslate();
+        if (typeof thoughtTranslateMounted !== 'boolean' || thoughtTranslateMounted) teardownThoughtTranslate();
       }
       if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
-        teardownThoughtAutoExpand();
+        if (typeof thoughtAutoExpandMounted !== 'boolean' || thoughtAutoExpandMounted) teardownThoughtAutoExpand();
       }
       if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
         teardownToolbarPinnedPlugins();
@@ -18457,7 +18589,8 @@
         unmountRipple,
         unmountPanelSeat,
         unmountCrab,
-        cleanupUsageMonitorFooterSplit,
+        () => cleanupUsageMonitorFooterSplit(true),
+        teardownCompactGuideHints,
         cleanupLegacyAuroraArtifacts,
         restoreGreetings,
         teardownPageTranslate,

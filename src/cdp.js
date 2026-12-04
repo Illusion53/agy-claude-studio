@@ -347,27 +347,25 @@ function sanitizeConfig(raw) {
   } else if (out.ringMode === 'context-used') {
     out.ringMode = 'quota-used';
   }
-  if (!CONFIG_VALIDATORS.ringMode.includes(out.ringMode)) {
-    out.ringMode = DEFAULT_CONFIG.ringMode;
-  }
   if (out.nativeContextRing === true) {
     out.nativeContextRing = 'auto';
   } else if (out.nativeContextRing === false) {
     out.nativeContextRing = 'hide';
   }
-  if (!CONFIG_VALIDATORS.nativeContextRing.includes(out.nativeContextRing)) {
-    out.nativeContextRing = DEFAULT_CONFIG.nativeContextRing;
+  for (const [key, rule] of Object.entries(CONFIG_VALIDATORS)) {
+    if (rule === 'boolean') {
+      if (typeof out[key] !== 'boolean') {
+        out[key] = DEFAULT_CONFIG[key];
+      }
+    } else if (Array.isArray(rule)) {
+      if (typeof out[key] !== 'string' || !rule.includes(out[key])) {
+        out[key] = DEFAULT_CONFIG[key];
+      }
+    }
   }
-  if (!CONFIG_VALIDATORS.hudTopBarMode.includes(out.hudTopBarMode)) {
-    out.hudTopBarMode = DEFAULT_CONFIG.hudTopBarMode;
+  if (!Number.isInteger(out.pollIntervalMs) || out.pollIntervalMs < 250 || out.pollIntervalMs > 60000) {
+    out.pollIntervalMs = DEFAULT_CONFIG.pollIntervalMs;
   }
-  if (!CONFIG_VALIDATORS.compactPreset.includes(out.compactPreset)) {
-    out.compactPreset = DEFAULT_CONFIG.compactPreset;
-  }
-  if (!CONFIG_VALIDATORS.stepTimelineStyle.includes(out.stepTimelineStyle)) {
-    out.stepTimelineStyle = DEFAULT_CONFIG.stepTimelineStyle;
-  }
-  out.workedForSummary = out.workedForSummary !== false;
   out.compactCustomText =
     typeof out.compactCustomText === 'string' ? out.compactCustomText.replace(/\0/g, '').slice(0, 600) : '';
   out.configSchemaVersion =
@@ -1161,9 +1159,9 @@ function buildConfigScriptExpression(customConfig, expectedCodeHash) {
   delete payload.configSchemaVersion;
   delete payload.autoRelaunchWithCdp;
   delete payload.exitOnHostClose;
-  if (extraOptOut.length) payload.i18nOptOutSelectors = extraOptOut;
-  if (periodicOverride) payload.periodicOverride = periodicOverride;
-  if (Object.keys(pinnedPluginIcons).length) payload.pinnedPluginIcons = pinnedPluginIcons;
+  payload.i18nOptOutSelectors = Array.isArray(extraOptOut) ? extraOptOut : [];
+  payload.periodicOverride = periodicOverride || null;
+  payload.pinnedPluginIcons = pinnedPluginIcons && typeof pinnedPluginIcons === 'object' ? pinnedPluginIcons : {};
   if (cloudPack && cloudPack.pack) {
     payload.i18nPackOverride = cloudPack.pack;
     payload.i18nPackHash = cloudPack.hash || '';

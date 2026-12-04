@@ -31,7 +31,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(initial.model, 'gemma-4-26b-a4b-it');
     assert.equal(initial.fallbackModel, 'gemma-4-31b-it');
     assert.equal(initial.longTextModel, 'gemini-3.5-flash-lite');
-    assert.equal(initial.autoTranslateThoughts, false);
+    assert.equal('autoTranslateThoughts' in initial, false);
 
     // Env fallback
     const envPublic = aiTranslateCore.toPublicAiTranslateConfig(initial, {
@@ -42,7 +42,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(envPublic.keyMasked, 'AIzaSy••••9876');
     assert.equal('apiKey' in envPublic, false);
 
-    // Write config and verify config.json is untouched
+    // Write config and verify config.json is untouched (dead autoTranslateThoughts is ignored)
     const saved = aiTranslateCore.writeAiTranslateConfig(dir, {
       apiKey: 'AIzaSyTestSecretKeyValue1234',
       model: 'gemma-4-31b-it',
@@ -59,7 +59,7 @@ test('isolated ai-translate.json storage, masking, and env fallback never leak p
     assert.equal(pub.hasEnvKey, false);
     assert.equal(pub.keyMasked, 'AIzaSy••••1234');
     assert.equal(pub.model, 'gemma-4-31b-it');
-    assert.equal(pub.autoTranslateThoughts, true);
+    assert.equal('autoTranslateThoughts' in pub, false);
     assert.equal('apiKey' in pub, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -311,7 +311,7 @@ test('sidecar AI translate APIs read, save, clear, and test with unsaved overrid
     assert.equal(saved1.config.hasKey, true);
     assert.equal(saved1.config.keyMasked, 'AIzaSy••••7777');
     assert.equal(saved1.config.model, 'gemma-4-31b-it');
-    assert.equal(saved1.config.autoTranslateThoughts, true);
+    assert.equal('autoTranslateThoughts' in saved1.config, false);
     assert.equal('apiKey' in saved1.config, false);
 
     // Updating model without apiKey preserves existing key
