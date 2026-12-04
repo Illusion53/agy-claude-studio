@@ -719,21 +719,20 @@ html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet[data-ag-cs-ho
 }
 
 /* Preserve Antigravity v2.37.0+ Electron WebContentsView browser-hole compositing */
-html[data-ag-cs-style] > body[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.theme-light[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.light-theme[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.light[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.theme-dark[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.dark-theme[data-has-browser-hole="true"],
-html[data-ag-cs-style][data-ag-cs-palette] > body.dark[data-has-browser-hole="true"] {
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.theme-light[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.light-theme[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.light[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.theme-dark[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.dark-theme[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) > body.dark[data-has-browser-hole="true"] {
   --body-background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
 }
 
-html[data-ag-cs-style] .browser-hole-ancestor[data-has-browser-hole="true"],
-html[data-ag-cs-style] [data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole="0"]) {
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) .browser-hole-ancestor[data-has-browser-hole="true"],
+html[data-ag-cs-style="1"]:is([data-ag-cs-palette]:not([data-ag-cs-palette="host"]), [data-ag-cs-glass="on"]) [data-browser-hole]:not([data-browser-hole="false"]):not([data-browser-hole="0"]) {
   background-color: transparent !important;
   background-image: none !important;
 }
@@ -2031,8 +2030,8 @@ html[data-ag-cs-composer="off"] .agy-composer-footer[data-ag-cs-has-hud-widgets=
 /* Prevent Queued-Message ("排队中的消息 / 待发消息"), Q&A / Permission Takeover Card,
    Side-Question Panel, and active Running-Tasks Panel from overlapping Clawd mascot.
    Tagged in JS by syncCrabClearance() to avoid document-wide sibling :has() selectors. */
-html[data-ag-cs-style] [data-testid="agent-input-box"] [data-ag-cs-queued="1"],
-html[data-ag-cs-style] [data-ag-cs-takeover="1"] {
+html[data-ag-cs-style="1"] [data-ag-cs-queued="1"],
+html[data-ag-cs-style="1"] [data-ag-cs-takeover="1"] {
   margin-bottom: 46px !important;
   position: relative !important;
   z-index: 12 !important;

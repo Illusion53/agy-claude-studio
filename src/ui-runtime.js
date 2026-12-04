@@ -1,62 +1,260 @@
-(function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory;
-  else root.__agCsUiMain = factory;
-})(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig) {
-  const sidecarCore = globalThis.__agCsSidecarCore;
-  if (sidecarCore && typeof location !== 'undefined' && sidecarCore.isSidecarLocation(location)) {
-    return sidecarCore.mountSidecar(initialConfig);
-  }
+(function (root, attachActiveRuntime) {
+  const STORAGE_SETTINGS_KEY = 'agClaudeStyle.settings.v1';
+  const STORAGE_FILE_CFG_KEY = 'agClaudeStyle.lastFileConfig.v1';
 
-  const VERSION = 2;
-  const CODE_HASH = initialConfig?.codeHash || '';
-  if (window.__agTokenHud) {
+  function loadSettings(base) {
     try {
-      window.__agTokenHud.destroy();
-    } catch {}
-    delete window.__agTokenHud;
-  }
-  document
-    .querySelectorAll(
-      '#ag-token-hud-style, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
-    )
-    .forEach((n) => n.remove());
-
-  if (
-    window.__agClaudeStudio &&
-    window.__agClaudeStudio.version === VERSION &&
-    (!CODE_HASH || window.__agClaudeStudio.codeHash === CODE_HASH)
-  ) {
-    window.__agClaudeStudio.refreshConfig(initialConfig);
-    return;
-  }
-  if (Array.isArray(globalThis.__agCsCleanups)) {
-    while (globalThis.__agCsCleanups.length) {
-      const fn = globalThis.__agCsCleanups.pop();
+      const cleanBase = { ...base };
+      delete cleanBase.binding;
+      delete cleanBase.pollIntervalMs;
+      delete cleanBase.codeHash;
+      delete cleanBase.pinnedPluginIcons;
+      const baseJson = JSON.stringify(cleanBase);
+      const prevBaseJson = localStorage.getItem(STORAGE_FILE_CFG_KEY);
+      let saved = {};
       try {
-        if (typeof fn === 'function') fn();
+        const rawSaved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || '{}');
+        if (rawSaved && typeof rawSaved === 'object') saved = rawSaved;
       } catch {}
+      if (prevBaseJson && prevBaseJson !== baseJson) {
+        // 3-way diff merge: only keys modified externally in config.json override saved UI state.
+        let prevBase = {};
+        try {
+          prevBase = JSON.parse(prevBaseJson) || {};
+        } catch {}
+        const sameConfigVal = (a, b) => {
+          if (a === b) return true;
+          if (a && b && typeof a === 'object' && typeof b === 'object') {
+            try {
+              return JSON.stringify(a) === JSON.stringify(b);
+            } catch {}
+          }
+          return false;
+        };
+        const merged = { ...saved };
+        for (const key of Object.keys(cleanBase)) {
+          if (!sameConfigVal(prevBase[key], cleanBase[key])) {
+            merged[key] = cleanBase[key];
+          }
+        }
+        localStorage.setItem(STORAGE_FILE_CFG_KEY, baseJson);
+        localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(merged));
+        return { ...base, ...merged };
+      }
+      if (!prevBaseJson) localStorage.setItem(STORAGE_FILE_CFG_KEY, baseJson);
+      return { ...base, ...saved };
+    } catch {
+      return { ...base };
     }
   }
-  if (window.__agClaudeStudio) {
-    try {
-      window.__agClaudeStudio.destroy();
-    } catch {}
-    delete window.__agClaudeStudio;
-  }
-  if (window.__agClaudeStyle) {
-    try {
-      window.__agClaudeStyle.destroy();
-    } catch {}
-    delete window.__agClaudeStyle;
+
+  function isAllFeaturesDisabled(cfg) {
+    // Child settings (ripple, placeholder, page translation, effort accent, HUD mode,
+    // compact preset/text and pinned IDs) have no independent renderer lifecycle.
+    // Schema/launcher/channel/polling settings alone likewise need no renderer hooks.
+    return cfg.language === 'en' && cfg.palette === 'host' && cfg.homeLayout === 'off' &&
+      cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
+      cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
+      cfg.effortSliderStyle === 'off' &&
+      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
+        'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
+        'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
+        'fileLinkContextMenu', 'toolbarPluginPin', 'geminiLoader'].every(key => cfg[key] === false) &&
+      !(cfg.receivePrerelease === true && (cfg.thoughtTranslate !== false || cfg.quotaAutoRetry !== false));
   }
 
-  if (window.__agCsI18n && typeof window.__agCsI18n.destroy === 'function') {
-    try {
-      window.__agCsI18n.destroy();
-    } catch {}
-    delete window.__agCsI18n;
+  // Self-contained: cdp.js embeds this same sweep when no live controller survives.
+  function clearRuntimeDom() {
+    const attrs = `
+      data-ag-cs-bot-key data-ag-cs-cache-key data-ag-cs-caret-host data-ag-cs-caret-typing
+      data-ag-cs-caret-visible data-ag-cs-cjk data-ag-cs-composer data-ag-cs-convo-crab data-ag-cs-crab-anchor
+      data-ag-cs-crab-lifted data-ag-cs-crab-tucked data-ag-cs-dock-aux-max data-ag-cs-dock-dragging
+      data-ag-cs-dock-hidden data-ag-cs-dock-inset data-ag-cs-dock-open data-ag-cs-dock-solo
+      data-ag-cs-docked-slot data-ag-cs-effort data-ag-cs-effort-accent data-ag-cs-effort-slider
+      data-ag-cs-fx-glass data-ag-cs-fx-glow data-ag-cs-fx-media data-ag-cs-fx-scrollbar data-ag-cs-fx-terminal
+      data-ag-cs-fx-voice data-ag-cs-gemini-loader data-ag-cs-gemini-loader-host data-ag-cs-glass
+      data-ag-cs-glass-search data-ag-cs-has-effort data-ag-cs-has-glyph data-ag-cs-has-hud-widgets
+      data-ag-cs-has-periodic data-ag-cs-has-pin data-ag-cs-hint-kind data-ag-cs-home data-ag-cs-home-crab-tips
+      data-ag-cs-home-ripple data-ag-cs-home-sheet data-ag-cs-host-theme data-ag-cs-hud-compact
+      data-ag-cs-i18n-ignore data-ag-cs-in-home data-ag-cs-inline-model-wrap data-ag-cs-lang
+      data-ag-cs-logo-ink data-ag-cs-native-ctx-ring data-ag-cs-palette data-ag-cs-periodic
+      data-ag-cs-periodic-open data-ag-cs-pin-sidecar data-ag-cs-placeholder data-ag-cs-pt-key
+      data-ag-cs-queued data-ag-cs-quota-actions data-ag-cs-quota-banner data-ag-cs-quota-body
+      data-ag-cs-quota-chat-card data-ag-cs-quota-close data-ag-cs-quota-head data-ag-cs-quota-head-has-close
+      data-ag-cs-quota-mode data-ag-cs-quota-no-icon data-ag-cs-quota-plans-hidden data-ag-cs-quota-retry
+      data-ag-cs-quota-retry-mode data-ag-cs-quota-slim-active data-ag-cs-quota-slot data-ag-cs-quota-summary
+      data-ag-cs-quota-title data-ag-cs-quota-trim-turn data-ag-cs-quota-typea-hidden data-ag-cs-quota-unwrap
+      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidecar-id
+      data-ag-cs-smooth-caret data-ag-cs-stats-key data-ag-cs-step-body data-ag-cs-step-icon
+      data-ag-cs-step-timeline data-ag-cs-style data-ag-cs-takeover data-ag-cs-thought-scroll
+      data-ag-cs-top-key data-ag-cs-turn-key data-ag-cs-wf-row-summary data-ag-cs-wf-summary data-ag-cs-wf-text
+    `.trim().split(/\s+/);
+    const strip = el => {
+      if (!el) return;
+      for (const name of el.getAttributeNames?.() || attrs) {
+        if (name.startsWith('data-ag-cs-') && el.hasAttribute?.(name)) el.removeAttribute(name);
+      }
+    };
+    document.querySelectorAll('[data-ag-cs-docked-slot], [data-ag-cs-dock-hidden]').forEach(slot => {
+      for (const edge of ['left', 'top', 'width', 'height']) {
+        slot.parentElement?.style?.removeProperty?.('--ag-cs-dock-slot-' + edge);
+      }
+    });
+    const stripHost = el => {
+      strip(el);
+      for (const prop of ['--ag-cs-rim-color', '--ag-cs-crab-lift', '--ag-cs-effort-cut',
+        '--ag-cs-dock-w', '--ag-cs-dock-solo-pr', '--ag-cs-dock-inset-top', '--ag-cs-split-w',
+        '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height']) {
+        el.style?.removeProperty?.(prop);
+      }
+    };
+    if (document.documentElement) stripHost(document.documentElement);
+    const taggedHosts = attrs.map(name => '[' + name + ']');
+    taggedHosts.push('[style*="--ag-cs-"]'); // An interrupted teardown may already have cleared the marker.
+    document.querySelectorAll(taggedHosts.join(', ')).forEach(stripHost);
+    for (const selector of ['.ag-cs-effort-badge', '.ag-cs-thought-orig-hidden']) {
+      document.querySelectorAll(selector).forEach(el => el.classList.remove(selector.slice(1)));
+    }
+    const nodes = document.querySelectorAll(`
+      style#ag-cs-aurora-theme-css, style#ag-token-hud-style, .ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn,
+      .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat,
+      .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger,
+      .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy,
+      .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar,
+      .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip,
+      .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap,
+      .ag-cs-quota-chat-card, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown,
+      .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover,
+      .ag-th-turn-bar, .ag-th-reopen-pill, .ag-cs-home-panel, .ag-cs-page-translate-btn, .ag-cs-file-menu,
+      .ag-cs-file-toast, .ag-cs-script-chat-card, #ag-cs-periodic-dynamic, #ag-cs-periodic-dynamic-css
+    `);
+    nodes.forEach(el => el.remove());
+    const shadow = document.getElementById?.('ag-usage-monitor-capsule')?.shadowRoot;
+    (shadow?.getElementById?.('ag-cs-um-split-css') || shadow?.querySelector?.('#ag-cs-um-split-css'))?.remove();
+    return nodes.length;
   }
 
+  function mount(initialConfig) {
+    const sidecarCore = globalThis.__agCsSidecarCore;
+    if (sidecarCore && typeof location !== 'undefined' && sidecarCore.isSidecarLocation(location)) {
+      return sidecarCore.mountSidecar(initialConfig);
+    }
+
+    const VERSION = 2;
+    const CODE_HASH = initialConfig?.codeHash || '';
+    if (window.__agTokenHud) {
+      try {
+        window.__agTokenHud.destroy();
+      } catch {}
+      delete window.__agTokenHud;
+    }
+    document
+      .querySelectorAll(
+        '#ag-token-hud-style, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
+      )
+      .forEach((n) => n.remove());
+
+    if (
+      window.__agClaudeStudio &&
+      window.__agClaudeStudio.version === VERSION &&
+      (!CODE_HASH || window.__agClaudeStudio.codeHash === CODE_HASH)
+    ) {
+      window.__agClaudeStudio.refreshConfig(initialConfig);
+      return;
+    }
+    if (Array.isArray(globalThis.__agCsCleanups)) {
+      while (globalThis.__agCsCleanups?.length) {
+        const fn = globalThis.__agCsCleanups.pop();
+        try {
+          if (typeof fn === 'function') fn();
+        } catch {}
+      }
+    }
+    if (window.__agClaudeStudio) {
+      try {
+        window.__agClaudeStudio.destroy();
+      } catch {}
+      delete window.__agClaudeStudio;
+    }
+    if (window.__agClaudeStyle) {
+      try {
+        window.__agClaudeStyle.destroy();
+      } catch {}
+      delete window.__agClaudeStyle;
+    }
+
+    if (window.__agCsI18n && typeof window.__agCsI18n.destroy === 'function') {
+      try {
+        window.__agCsI18n.destroy();
+      } catch {}
+      delete window.__agCsI18n;
+    }
+
+    let base = { ...initialConfig };
+    let cfg = loadSettings(base);
+    let active = null;
+    let disposed = false;
+    const controller = { version: VERSION, codeHash: CODE_HASH, refreshConfig, destroy };
+
+    function detachActiveRuntime() {
+      if (!active) return;
+      const previous = active;
+      active = null;
+      for (const name of Object.keys(previous.api)) delete controller[name];
+      const cleanups = globalThis.__agCsCleanups;
+      const index = cleanups?.indexOf(destroy) ?? -1;
+      if (index >= 0) {
+        cleanups.splice(index, 1);
+        if (!cleanups.length) delete globalThis.__agCsCleanups;
+      }
+      try { previous.destroy(); } finally {
+        clearRuntimeDom();
+        previous.restoreTitleBar();
+      }
+    }
+
+    function reconcile() {
+      if (isAllFeaturesDisabled(cfg)) {
+        detachActiveRuntime();
+      } else if (!active) {
+        // A fresh generation isolates delayed host promises and feature caches from reactivation.
+        active = attachActiveRuntime(base, cfg, STORAGE_SETTINGS_KEY, reconcile);
+        (globalThis.__agCsCleanups ||= []).push(destroy);
+        Object.assign(controller, active.api);
+        active.start();
+      } else {
+        active.refresh(cfg);
+      }
+    }
+
+    function refreshConfig(next) {
+      if (disposed) return;
+      if (next && typeof next === 'object') {
+        base = { ...base, ...next };
+        cfg = loadSettings(base);
+      } else {
+        try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || '{}') }; } catch {}
+      }
+      reconcile();
+    }
+
+    function destroy() {
+      if (disposed) return;
+      disposed = true;
+      detachActiveRuntime();
+      if (window.__agClaudeStudio === controller) delete window.__agClaudeStudio;
+    }
+
+    window.__agClaudeStudio = controller;
+    if (isAllFeaturesDisabled(cfg)) {
+      try { globalThis[Symbol.for('ag-cs.pdf-measure-guard')]?.(); } catch {}
+      clearRuntimeDom();
+    } else reconcile();
+  }
+
+  if (typeof module === 'object' && module.exports) module.exports = Object.assign(mount, { clearRuntimeDom });
+  else root.__agCsUiMain = mount;
+})(typeof globalThis !== 'undefined' ? globalThis : window, function (initialConfig, cfg, STORAGE_SETTINGS_KEY, reconcile) {
   const usageCore = globalThis.__agCsUsageCore;
   const rippleCore = globalThis.__agCsRippleCore;
   const mascotCore = globalThis.__agCsMascotCore;
@@ -141,24 +339,26 @@
     window.__agCsI18n = domTranslator;
   }
 
-  const STORAGE_SETTINGS_KEY = 'agClaudeStyle.settings.v1';
-  const STORAGE_FILE_CFG_KEY = 'agClaudeStyle.lastFileConfig.v1';
   const STORAGE_USAGE_CACHE_KEY = 'agClaudeStyle.trajRollup.v1';
   const STORAGE_LAST_STD_MODEL_KEY = 'agClaudeStyle.lastStdModel.v1';
   const STORAGE_LAST_ORCH_PLANNER_KEY = 'agClaudeStyle.lastOrchPlanner.v1';
 
   let lastStandardModelMeta = null;
-  try {
-    const rawStd = JSON.parse(localStorage.getItem(STORAGE_LAST_STD_MODEL_KEY) || 'null');
-    if (rawStd && typeof rawStd === 'object') lastStandardModelMeta = rawStd;
-  } catch {}
-
   let lastOrchPlannerMeta = null;
   let restoredOrchPlannerOnce = false;
-  try {
-    const rawOrch = JSON.parse(localStorage.getItem(STORAGE_LAST_ORCH_PLANNER_KEY) || 'null');
-    if (rawOrch && typeof rawOrch === 'object') lastOrchPlannerMeta = rawOrch;
-  } catch {}
+  let modelPrefsLoaded = false;
+  function loadModelPrefs() {
+    if (modelPrefsLoaded) return;
+    modelPrefsLoaded = true;
+    function read(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        return value && typeof value === 'object' ? value : null;
+      } catch { return null; }
+    }
+    lastStandardModelMeta = read(STORAGE_LAST_STD_MODEL_KEY);
+    lastOrchPlannerMeta = read(STORAGE_LAST_ORCH_PLANNER_KEY);
+  }
 
   function rememberOrchestratorPlanner(opt) {
     if (!opt || !periodicCore) return;
@@ -321,55 +521,32 @@
     } catch {}
   }
 
-  function loadSettings(base) {
-    try {
-      const cleanBase = { ...base };
-      delete cleanBase.binding;
-      delete cleanBase.pollIntervalMs;
-      delete cleanBase.codeHash;
-      delete cleanBase.pinnedPluginIcons;
-      const baseJson = JSON.stringify(cleanBase);
-      const prevBaseJson = localStorage.getItem(STORAGE_FILE_CFG_KEY);
-      let saved = {};
-      try {
-        const rawSaved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || '{}');
-        if (rawSaved && typeof rawSaved === 'object') saved = rawSaved;
-      } catch {}
-      if (prevBaseJson && prevBaseJson !== baseJson) {
-        // 3-way diff merge: only keys modified externally in config.json override saved UI state.
-        let prevBase = {};
-        try {
-          prevBase = JSON.parse(prevBaseJson) || {};
-        } catch {}
-        const sameConfigVal = (a, b) => {
-          if (a === b) return true;
-          if (a && b && typeof a === 'object' && typeof b === 'object') {
-            try {
-              return JSON.stringify(a) === JSON.stringify(b);
-            } catch {}
-          }
-          return false;
-        };
-        const merged = { ...saved };
-        for (const key of Object.keys(cleanBase)) {
-          if (!sameConfigVal(prevBase[key], cleanBase[key])) {
-            merged[key] = cleanBase[key];
-          }
-        }
-        localStorage.setItem(STORAGE_FILE_CFG_KEY, baseJson);
-        localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(merged));
-        return { ...base, ...merged };
-      }
-      if (!prevBaseJson) localStorage.setItem(STORAGE_FILE_CFG_KEY, baseJson);
-      return { ...base, ...saved };
-    } catch {
-      return { ...base };
-    }
-  }
-
-  let runtimeInitConfig = { ...initialConfig };
-  let cfg = loadSettings(runtimeInitConfig);
   let destroyed = false;
+  // Include short-lived retries/animation frames as well as named feature timers.
+  // A late host promise cannot schedule work for a disposed generation.
+  const clockCleanups = [];
+  function ownClock(schedule, cancel, repeats = false) {
+    if (!schedule) return [];
+    const pending = new Set();
+    const stop = id => { pending.delete(id); cancel?.call(globalThis, id); };
+    clockCleanups.push(() => { for (const id of pending) stop(id); });
+    return [(fn, ...args) => {
+      if (destroyed) return 0;
+      let id;
+      let fired = false;
+      id = schedule.call(globalThis, (...values) => {
+        fired = true;
+        if (!repeats) pending.delete(id);
+        if (!destroyed) fn(...values);
+      }, ...args);
+      if (repeats || !fired) pending.add(id);
+      return id;
+    }, stop];
+  }
+  const [setTimeout, clearTimeout] = ownClock(globalThis.setTimeout, globalThis.clearTimeout);
+  const [setInterval, clearInterval] = ownClock(globalThis.setInterval, globalThis.clearInterval, true);
+  const [requestAnimationFrame, cancelAnimationFrame] = ownClock(globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame);
+  const snapshotWaiters = new Set();
 
   function saveSetting(key, value) {
     cfg[key] = value;
@@ -382,8 +559,7 @@
       const send = window[cfg.binding];
       if (typeof send === 'function') send(JSON.stringify({ key, value }));
     } catch {}
-    applyRootAttrs();
-    scheduleSync();
+    reconcile();
   }
 
   function getLang() {
@@ -774,6 +950,7 @@
   }
 
   function applyRootAttrs() {
+    if (destroyed) return;
     const html = document.documentElement;
     if (!html) return;
     const setHtmlAttr = (name, val) => {
@@ -788,6 +965,7 @@
     const lang = getLang();
     const dark = isDarkTheme();
     const nextEffortEnabled = isEffortSliderEnabled();
+    if (cfg.orchestratorSwitch !== false || cfg.periodicSelector !== false || nextEffortEnabled) loadModelPrefs();
     if (lastEffortSliderEnabled !== null && lastEffortSliderEnabled !== nextEffortEnabled) {
       effortConfigGeneration += 1;
       cancelPendingEffortBadgeRaf();
@@ -920,6 +1098,7 @@
   }
 
   function ensureHooks(allowPartial = false) {
+    if (destroyed) return null;
     const anchors = document.querySelectorAll(
       '[data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="agent-response"], [data-testid="conversation-row-sidebar"], [data-testid="new-conversation-button"], [data-testid="home-greeting"]'
     );
@@ -1145,6 +1324,7 @@
           const finish = () => {
             if (settled) return;
             settled = true;
+            snapshotWaiters.delete(finish);
             clearTimeout(timer);
             try {
               if (typeof disp === 'function') disp();
@@ -1152,6 +1332,7 @@
             } catch {}
             resolve();
           };
+          snapshotWaiters.add(finish);
           const timer = setTimeout(finish, timeoutMs);
           try {
             disp = prov.onDidChange(() => {
@@ -1167,7 +1348,7 @@
           } catch {}
         });
       }
-      return prov.getState();
+      return destroyed ? null : prov.getState();
     } catch {
       return null;
     } finally {
@@ -7293,7 +7474,8 @@
   function syncOrchestratorSwitch(card, footer, modelBtn) {
     if (!card) return;
     const existing = card.querySelector('.ag-cs-orch-switch');
-    if (!modelBtn || !periodicCore || typeof periodicCore.resolveOrchestratorState !== 'function') {
+    if ((cfg.orchestratorSwitch === false && cfg.periodicSelector === false && !isEffortSliderEnabled()) ||
+        !modelBtn || !periodicCore || typeof periodicCore.resolveOrchestratorState !== 'function') {
       if (existing) existing.remove();
       return;
     }
@@ -7310,9 +7492,7 @@
       fp.selectedModel,
       lastStandardModelMeta?.effortId || ''
     );
-    if (cfg.orchestratorSwitch !== false || cfg.periodicSelector !== false || isEffortSliderEnabled()) {
-      syncOrRestoreOrchestratorPlanner(fp, state);
-    }
+    syncOrRestoreOrchestratorPlanner(fp, state);
 
     if (cfg.orchestratorSwitch === false || !state.available) {
       if (existing) existing.remove();
@@ -8553,12 +8733,8 @@
     if (!el) return;
     if (active) {
       if (el.getAttribute(attrName) !== '1') el.setAttribute(attrName, '1');
-      if (el.style.getPropertyValue('margin-bottom') !== '46px') {
-        el.style.setProperty('margin-bottom', '46px', 'important');
-      }
     } else if (el.hasAttribute(attrName)) {
       el.removeAttribute(attrName);
-      el.style.removeProperty('margin-bottom');
     }
   }
 
@@ -9808,7 +9984,7 @@
     }
   }
 
-  hydrateToolbarPluginIcons(runtimeInitConfig?.pinnedPluginIcons);
+  hydrateToolbarPluginIcons(initialConfig?.pinnedPluginIcons);
 
   function parseHostSidecarMeta(id, scCfg, fallbackTitle, extra = null) {
     const cfgObj = scCfg && typeof scCfg === 'object' ? scCfg : {};
@@ -12794,6 +12970,7 @@
     if (cur) chunks.push(cur);
     const translatedChunks = [];
     for (const chunk of chunks) {
+      if (destroyed) throw new Error('teardown');
       const out = await fetchGoogleTranslateText(chunk, gtxLang);
       translatedChunks.push(out);
     }
@@ -12861,6 +13038,7 @@
     } else {
       fallbackReason = 'binding_unavailable';
     }
+    if (destroyed || !isThoughtTranslateEnabled()) throw new Error('teardown');
     const gtxRes = await fetchThoughtFallbackGoogle(text, targetLang);
     gtxRes.fallbackReason = fallbackReason;
     return gtxRes;
@@ -13160,6 +13338,7 @@
 
     try {
       const res = await reqPromise;
+      if (destroyed) return;
       const translatedText = String(res?.translatedText || '').trim();
       if (!translatedText) {
         throw new Error('empty_translation');
@@ -13182,7 +13361,6 @@
       thoughtTranslateUiState.set(cacheKey, effectiveUi);
       flushPersistThoughtTranslateCache();
 
-      if (destroyed) return;
       if (!parentEl.isConnected) {
         // Original container unmounted (e.g. outer "Worked for Xs" auto-collapsed); sync any re-mounted DOM.
         scheduleSync();
@@ -13766,7 +13944,7 @@
 
     // Hide duplicate native "View plans" button inside slim bottom bar when in-chat card already proxies it,
     // keeping only the primary overage button ("允许超额") + close × on the right just like Claude Code's "Get more usage".
-    if (actionRow && quotaRetryCore && cfg.quotaAutoRetry !== false) {
+    if (actionRow && quotaRetryCore && cfg.receivePrerelease === true && cfg.quotaAutoRetry !== false) {
       const viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(card, actionRow);
       if (viewPlansBtn && typeof actionRow.querySelectorAll === 'function') {
         const actionBtns = Array.from(actionRow.querySelectorAll('button, a')).filter(
@@ -16194,7 +16372,7 @@
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
     const htmlHasStyle = Boolean(document.documentElement?.hasAttribute?.('data-ag-cs-style'));
-    if (cfg.quotaAutoRetry === false || !htmlHasStyle) {
+    if (cfg.receivePrerelease !== true || cfg.quotaAutoRetry === false || !htmlHasStyle) {
       teardownQuotaAutoRetry();
       return;
     }
@@ -17670,7 +17848,7 @@
     queueSmoothCaret(false, false);
   }
   const observer = new MutationObserver((mutations) => {
-    if (mutations.length === 0) return;
+    if (destroyed || mutations.length === 0) return;
     let hasRelevant = false;
     let hasNonCharData = false;
     let hasDockAttrOnly = false;
@@ -17756,7 +17934,10 @@
   function teardownCore() {
     if (coreTornDown) return;
     coreTornDown = true;
+    cancelReady();
     destroyed = true;
+    for (const finish of snapshotWaiters) finish();
+    for (const clear of clockCleanups) clear();
     cancelScheduledSync();
     cancelScheduledDockSync();
     cancelPendingEffortBadgeRaf();
@@ -17838,14 +18019,7 @@
         document.removeEventListener('visibilitychange', syncCrabVisibility);
       } catch {}
     }
-    if (Array.isArray(globalThis.__agCsCleanups)) {
-      const idx = globalThis.__agCsCleanups.indexOf(teardownCore);
-      if (idx >= 0) globalThis.__agCsCleanups.splice(idx, 1);
-    }
   }
-
-  globalThis.__agCsCleanups = Array.isArray(globalThis.__agCsCleanups) ? globalThis.__agCsCleanups : [];
-  globalThis.__agCsCleanups.push(teardownCore);
 
   // ── PDF.js Hidden Measurement Canvas Guard ───────────────────────────────
   // Antigravity's bundled PDF.js TextLayer appends <canvas class="hiddenCanvasElement">
@@ -17864,6 +18038,7 @@
     if (!proto || typeof proto.measureText !== 'function') return;
     const orig = proto.measureText;
     const wrapped = function agCsGuardedMeasureText() {
+      if (guardedCanvasMeasureText !== wrapped) return orig.apply(this, arguments);
       const canvas = this && this.canvas;
       const isPdfHiddenCanvas = Boolean(
         canvas &&
@@ -17882,6 +18057,7 @@
       proto.measureText = wrapped;
       origCanvasMeasureText = orig;
       guardedCanvasMeasureText = wrapped;
+      globalThis[Symbol.for('ag-cs.pdf-measure-guard')] = uninstallPdfMeasureTextGuard;
     } catch {}
   }
 
@@ -17893,6 +18069,8 @@
         proto.measureText = origCanvasMeasureText;
       }
     } catch {}
+    const key = Symbol.for('ag-cs.pdf-measure-guard');
+    if (globalThis[key] === uninstallPdfMeasureTextGuard) delete globalThis[key];
     guardedCanvasMeasureText = null;
     origCanvasMeasureText = null;
   }
@@ -18283,9 +18461,7 @@
     return { ok: true };
   }
 
-  window.__agClaudeStudio = {
-    version: VERSION,
-    codeHash: CODE_HASH,
+  const api = {
     onFileLinkActionResult(result) {
       if (destroyed || cfg.fileLinkContextMenu === false) return;
       const requestId = String(result?.requestId || '');
@@ -18317,43 +18493,6 @@
     },
     getThoughtTranslateSummary() {
       return getThoughtTranslateSummary();
-    },
-    refreshConfig(next) {
-      if (next && typeof next === 'object') {
-        runtimeInitConfig = { ...runtimeInitConfig, ...next };
-        cfg = loadSettings(runtimeInitConfig);
-        if (typeof hydrateToolbarPluginIcons === 'function') {
-          hydrateToolbarPluginIcons(runtimeInitConfig.pinnedPluginIcons);
-        }
-      } else {
-        try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || '{}');
-          cfg = { ...runtimeInitConfig, ...cfg, ...saved };
-        } catch {}
-      }
-      applyRootAttrs();
-      if (cfg.fileLinkContextMenu === false) {
-        if (openFileMenu) closeFileLinkMenu();
-        for (const pending of pendingFileActions.values()) clearTimeout(pending.timer);
-        pendingFileActions.clear();
-        clearFileLinkToast();
-      }
-      if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
-        teardownThoughtTranslate();
-      }
-      if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
-        teardownThoughtAutoExpand();
-      }
-      if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
-        teardownToolbarPinnedPlugins();
-      }
-      if (typeof invalidateHostSidecarPluginsCache === 'function') {
-        invalidateHostSidecarPluginsCache();
-      }
-      refreshOpenEffortPopover();
-      refreshOpenPeriodicSelector();
-      runSync();
-      scheduleSync();
     },
     openPeriodicSelector(triggerBtn, modelBtn) {
       openPeriodicSelector(triggerBtn, modelBtn);
@@ -18439,166 +18578,97 @@
         quotaManualCooldownMs: getQuotaManualCooldown().remainingMs,
       };
     },
-    destroy() {
-      for (const pending of pendingFileActions.values()) clearTimeout(pending.timer);
-      pendingFileActions.clear();
-      teardownCore();
-      for (const fn of [
-        teardownPinnedStudioDock,
-        teardownToolbarPinnedPlugins,
-        closePeriodicSelector,
-        closeContextPopover,
-        closeEffortPopover,
-        closeFileLinkMenu,
-        clearFileLinkToast,
-        closeScriptOutputCard,
-        teardownSmoothCarets,
-        clearTurnBadges,
-        unmountRipple,
-        unmountPanelSeat,
-        unmountCrab,
-        cleanupUsageMonitorFooterSplit,
-        cleanupLegacyAuroraArtifacts,
-        restoreGreetings,
-        teardownPageTranslate,
-        uninstallPdfMeasureTextGuard,
-        teardownThoughtTranslate,
-        teardownThoughtAutoExpand,
-        teardownQuotaAutoRetry,
-        () => {
-          for (const unsub of Array.from(lexCompactUnsubs)) {
-            try {
-              if (typeof unsub === 'function') unsub();
-            } catch {}
-          }
-          lexCompactUnsubs.clear();
-        },
-        () => domTranslator && typeof domTranslator.destroy === 'function' && domTranslator.destroy(),
-      ]) {
-        try {
-          fn();
-        } catch {}
-      }
-      document.querySelectorAll('[data-ag-cs-placeholder]').forEach((el) => el.removeAttribute('data-ag-cs-placeholder'));
-      document.querySelectorAll('[data-ag-cs-effort]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-effort');
-        el.classList.remove('ag-cs-effort-badge');
-      });
-      document.querySelectorAll('[data-ag-cs-has-effort]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-has-effort');
-        el.style?.removeProperty?.('--ag-cs-effort-cut');
-      });
-      document.querySelectorAll('[data-ag-cs-inline-model-wrap]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-inline-model-wrap');
-      });
-      document
-        .querySelectorAll('[data-ag-cs-has-pin], [data-ag-cs-has-periodic], [data-ag-cs-periodic-open], [data-ag-cs-has-hud-widgets]')
-        .forEach((el) => {
-          el.removeAttribute('data-ag-cs-has-pin');
-          el.removeAttribute('data-ag-cs-has-periodic');
-          el.removeAttribute('data-ag-cs-periodic-open');
-          el.removeAttribute('data-ag-cs-has-hud-widgets');
-        });
-      document.querySelectorAll('[data-ag-cs-gemini-loader-host]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-gemini-loader-host');
-      });
-      document.querySelectorAll('[data-ag-cs-glass-search]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-glass-search');
-      });
-      document.querySelectorAll('[data-ag-cs-home-sheet]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-home-sheet');
-      });
-      document.querySelectorAll('[data-ag-cs-home-crab-tips]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-home-crab-tips');
-      });
-      document.querySelectorAll('[data-ag-cs-crab-tucked]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-crab-tucked');
-      });
-      document.querySelectorAll('[data-ag-cs-crab-lifted]').forEach((el) => {
-        clearCardCrabLift(el);
-      });
-      cleanupAllQuotaSlimBanners();
-      clearStreamStepVisuals();
-      clearWorkedForSummaries();
-      document.querySelectorAll('[data-ag-cs-has-glyph]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-has-glyph');
-      });
-      taggedGlyphRows.clear();
-      taggedGeminiLoaderHosts.clear();
-      taggedGlassSearchHosts.clear();
-      taggedHomeSheets.clear();
-      taggedHomeCrabTips.clear();
-      document.querySelectorAll('[data-ag-cs-convo-crab]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-convo-crab');
-      });
-      lastConvoCrabView = null;
-      document.querySelectorAll('[data-ag-cs-queued], [data-ag-cs-takeover]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-queued');
-        el.removeAttribute('data-ag-cs-takeover');
-        el.style.removeProperty('margin-bottom');
-      });
-      document.querySelectorAll('[data-ag-cs-rim]').forEach((el) => {
-        el.removeAttribute('data-ag-cs-rim');
-        el.style.removeProperty('--ag-cs-rim-color');
-      });
-      if (psSyncState.timer) {
-        clearTimeout(psSyncState.timer);
-        psSyncState.timer = null;
-      }
-      try {
-        delete window.__agCsOnPeriodicSyncResult;
-      } catch {}
-      document.getElementById(PERIODIC_DYNAMIC_STYLE_ID)?.remove();
-      document
-        .querySelectorAll(
-          '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-compact-hint, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
-            SETTINGS_SEC_ID
-        )
-        .forEach((el) => el.remove());
-      const html = document.documentElement;
-      if (html) {
-        for (const attr of [
-          'data-ag-cs-style',
-          'data-ag-cs-palette',
-          'data-ag-cs-host-theme',
-          'data-ag-cs-glass',
-          'data-ag-cs-home',
-          'data-ag-cs-home-ripple',
-          'data-ag-cs-in-home',
-          'data-ag-cs-composer',
-          'data-ag-cs-step-timeline',
-          'data-ag-cs-wf-summary',
-          'data-ag-cs-native-ctx-ring',
-          'data-ag-cs-logo-ink',
-          'data-ag-cs-gemini-loader',
-          'data-ag-cs-sidebar',
-          'data-ag-cs-sidebar-compact',
-          'data-ag-cs-hud-compact',
-          'data-ag-cs-effort-slider',
-          'data-ag-cs-effort-accent',
-          'data-ag-cs-periodic',
-          'data-ag-cs-lang',
-          'data-ag-cs-cjk',
-        ]) {
-          html.removeAttribute(attr);
-        }
-      }
-      lastTitleBarOverlayKey = '';
-      syncWindowsTitleBarOverlay(true);
-    },
   };
 
-  if (document.documentElement) {
-    startLifecycle();
-  } else if (typeof document.addEventListener === 'function') {
-    const onReady = () => {
-      if (document.documentElement) {
-        document.removeEventListener('readystatechange', onReady);
-        document.removeEventListener('DOMContentLoaded', onReady);
-        startLifecycle();
-      }
-    };
-    document.addEventListener('readystatechange', onReady);
-    document.addEventListener('DOMContentLoaded', onReady);
+  function refresh(next) {
+    cfg = next;
+    hydrateToolbarPluginIcons(cfg.pinnedPluginIcons);
+    if (!lifecycleStarted) return;
+    applyRootAttrs();
+    if (cfg.fileLinkContextMenu === false) {
+      if (openFileMenu) closeFileLinkMenu();
+      for (const pending of pendingFileActions.values()) clearTimeout(pending.timer);
+      pendingFileActions.clear();
+      clearFileLinkToast();
+    }
+    if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
+      teardownThoughtTranslate();
+    }
+    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
+      teardownThoughtAutoExpand();
+    }
+    if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
+      teardownToolbarPinnedPlugins();
+    }
+    if (typeof invalidateHostSidecarPluginsCache === 'function') {
+      invalidateHostSidecarPluginsCache();
+    }
+    refreshOpenEffortPopover();
+    refreshOpenPeriodicSelector();
+    runSync();
+    scheduleSync();
   }
+
+  function destroy() {
+    for (const pending of pendingFileActions.values()) clearTimeout(pending.timer);
+    pendingFileActions.clear();
+    teardownCore();
+    for (const fn of [
+      teardownPinnedStudioDock,
+      teardownToolbarPinnedPlugins,
+      closePeriodicSelector,
+      closeContextPopover,
+      closeEffortPopover,
+      closeFileLinkMenu,
+      clearFileLinkToast,
+      closeScriptOutputCard,
+      teardownSmoothCarets,
+      clearTurnBadges,
+      unmountRipple,
+      unmountPanelSeat,
+      unmountCrab,
+      cleanupUsageMonitorFooterSplit,
+      cleanupLegacyAuroraArtifacts,
+      restoreGreetings,
+      teardownPageTranslate,
+      uninstallPdfMeasureTextGuard,
+      teardownThoughtTranslate,
+      teardownThoughtAutoExpand,
+      teardownQuotaAutoRetry,
+      teardownCompactGuideHints,
+      () => domTranslator && typeof domTranslator.destroy === 'function' && domTranslator.destroy(),
+    ]) {
+      try {
+        fn();
+      } catch {}
+    }
+    if (window.__agCsI18n === domTranslator) delete window.__agCsI18n;
+    delete window.__agCsOnPeriodicSyncResult;
+    cleanupAllQuotaSlimBanners();
+    clearStreamStepVisuals();
+    clearWorkedForSummaries();
+  }
+
+  function restoreTitleBar() {
+    lastTitleBarOverlayKey = '';
+    syncWindowsTitleBarOverlay(true);
+  }
+
+  function onReady() {
+    if (!document.documentElement || destroyed) return;
+    cancelReady();
+    startLifecycle();
+  }
+  function cancelReady() {
+    document.removeEventListener?.('readystatechange', onReady);
+    document.removeEventListener?.('DOMContentLoaded', onReady);
+  }
+  function start() {
+    if (document.documentElement) startLifecycle();
+    else {
+      document.addEventListener('readystatechange', onReady);
+      document.addEventListener('DOMContentLoaded', onReady);
+    }
+  }
+  return { api, start, refresh, destroy, restoreTitleBar };
 });

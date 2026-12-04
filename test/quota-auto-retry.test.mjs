@@ -643,6 +643,8 @@ function createSimulatedRuntimeEnv({
 
   function inject(cfgOverride = {}) {
     const expr = cdp.buildInjectExpression({
+      receivePrerelease: true,
+      thoughtTranslate: false,
       language,
       homeRipple: false,
       mascot: 'off',
