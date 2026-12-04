@@ -1,0 +1,980 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+const cdp = require('../src/cdp.js');
+const forkCore = require('../src/fork-core.js');
+const locales = require('../src/i18n-locales.js');
+
+function createDomSandbox() {
+  function matchSingle(el, raw) {
+    const s = raw.trim();
+    if (!s) return false;
+    if (s.includes('>')) {
+      const parts = s.split('>').map((x) => x.trim());
+      if (!matchSingle(el, parts[parts.length - 1])) return false;
+      let cur = el.parentElement;
+      for (let i = parts.length - 2; i >= 0; i -= 1) {
+        if (!cur || !matchSingle(cur, parts[i])) return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    }
+    if (s.includes(' ')) {
+      const parts = s.split(/\s+/);
+      if (!matchSingle(el, parts[parts.length - 1])) return false;
+      let cur = el.parentElement;
+      while (cur) {
+        if (matchSingle(cur, parts[0])) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    let rest = s;
+    const tagMatch = rest.match(/^([a-zA-Z0-9_-]+)/);
+    if (tagMatch) {
+      if (el.tagName !== tagMatch[1].toUpperCase()) return false;
+      rest = rest.slice(tagMatch[1].length);
+    }
+    const tokenRe = /(\.[a-zA-Z0-9_-]+|#[a-zA-Z0-9_-]+|\[[^\]]+\])/g;
+    let m;
+    while ((m = tokenRe.exec(rest)) !== null) {
+      const tok = m[1];
+      if (tok.startsWith('.')) {
+        if (!el.classList.contains(tok.slice(1))) return false;
+      } else if (tok.startsWith('#')) {
+        if (el.id !== tok.slice(1)) return false;
+      } else {
+        const am = tok.match(/^\[([^=\]*~^$]+)(?:(\*?=)"([^"]*)")?\]$/);
+        if (!am) return false;
+        const v = el.getAttribute(am[1]);
+        if (!am[2]) {
+          if (v === null) return false;
+        } else if (am[2] === '*=') {
+          if (v === null || !v.includes(am[3])) return false;
+        } else if (v !== am[3]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  let docEl = null;
+
+  function makeEl(tag, { id = '', className = '', attrs = {}, text = '' } = {}) {
+    const classes = new Set(String(className || '').split(/\s+/).filter(Boolean));
+    const attrMap = new Map(Object.entries(attrs));
+    const listeners = new Map();
+    const styleProps = new Map();
+    if (id) attrMap.set('id', id);
+
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      id,
+      children: [],
+      parentElement: null,
+      _text: text,
+      disabled: Boolean(attrMap.has('disabled')),
+      get childNodes() {
+        return this._text
+          ? [{ nodeType: 3, nodeValue: this._text, textContent: this._text }, ...this.children]
+          : this.children;
+      },
+      get childElementCount() {
+        return this.children.length;
+      },
+      get firstElementChild() {
+        return this.children[0] || null;
+      },
+      get lastElementChild() {
+        return this.children[this.children.length - 1] || null;
+      },
+      get textContent() {
+        if (this.children.length === 0) return this._text;
+        return this._text + this.children.map((c) => c.textContent).join('');
+      },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        this.children = [];
+      },
+      set innerHTML(html) {
+        this._innerHTML = String(html || '');
+        this._text = '';
+        this.children = [];
+      },
+      get innerHTML() {
+        return this._innerHTML || '';
+      },
+      get className() {
+        return Array.from(classes).join(' ');
+      },
+      set className(v) {
+        classes.clear();
+        for (const c of String(v || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        add(...cs) {
+          for (const c of cs) if (c) classes.add(c);
+        },
+        remove(...cs) {
+          for (const c of cs) classes.delete(c);
+        },
+        contains(c) {
+          return classes.has(c);
+        },
+        toggle(c, force) {
+          const on = force === undefined ? !classes.has(c) : Boolean(force);
+          if (on) classes.add(c);
+          else classes.delete(c);
+          return on;
+        },
+      },
+      style: {
+        setProperty(k, v) {
+          styleProps.set(k, String(v));
+        },
+        getPropertyValue(k) {
+          return styleProps.get(k) || '';
+        },
+        removeProperty(k) {
+          styleProps.delete(k);
+        },
+      },
+      get isConnected() {
+        let cur = this;
+        while (cur) {
+          if (cur === docEl) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      get nextSibling() {
+        if (!this.parentElement) return null;
+        const idx = this.parentElement.children.indexOf(this);
+        return idx >= 0 ? this.parentElement.children[idx + 1] || null : null;
+      },
+      get previousElementSibling() {
+        if (!this.parentElement) return null;
+        const idx = this.parentElement.children.indexOf(this);
+        return idx > 0 ? this.parentElement.children[idx - 1] || null : null;
+      },
+      getAttribute(k) {
+        if (k === 'disabled' && this.disabled && !attrMap.has('disabled')) return '';
+        return attrMap.has(k) ? attrMap.get(k) : null;
+      },
+      getAttributeNames() {
+        return Array.from(attrMap.keys());
+      },
+      setAttribute(k, v) {
+        attrMap.set(k, String(v));
+        if (k === 'id') this.id = String(v);
+        if (k === 'disabled') this.disabled = true;
+      },
+      removeAttribute(k) {
+        attrMap.delete(k);
+        if (k === 'disabled') this.disabled = false;
+      },
+      hasAttribute(k) {
+        if (k === 'disabled' && this.disabled) return true;
+        return attrMap.has(k);
+      },
+      appendChild(c) {
+        if (c.parentElement) c.remove();
+        c.parentElement = this;
+        this.children.push(c);
+        return c;
+      },
+      insertBefore(c, ref) {
+        if (c.parentElement) c.remove();
+        c.parentElement = this;
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, c);
+        else this.children.push(c);
+        return c;
+      },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
+      remove() {
+        if (this.parentElement) {
+          const i = this.parentElement.children.indexOf(this);
+          if (i >= 0) this.parentElement.children.splice(i, 1);
+          this.parentElement = null;
+        }
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = listeners.get(type);
+        if (!arr) return;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      },
+      click() {
+        if (this.disabled) return;
+        const ev = { type: 'click', target: this, preventDefault() {}, stopPropagation() {} };
+        for (const fn of [...(listeners.get('click') || [])]) fn(ev);
+      },
+      getBoundingClientRect() {
+        return { left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30 };
+      },
+      matches(sel) {
+        return sel
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .some((part) => matchSingle(this, part));
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (cur.matches(sel)) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelector(sel) {
+        return this.querySelectorAll(sel)[0] || null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (node) => {
+          for (const c of node.children) {
+            if (c.matches(sel)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      contains(other) {
+        let cur = other;
+        while (cur) {
+          if (cur === this) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+    };
+    return el;
+  }
+
+  docEl = makeEl('html');
+  const head = makeEl('head');
+  const body = makeEl('body', { className: 'theme-light' });
+  const rootEl = makeEl('div', { id: 'root' });
+  body.appendChild(rootEl);
+  docEl.append(head, body);
+
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const historyCalls = [];
+
+  const document = {
+    documentElement: docEl,
+    head,
+    body,
+    readyState: 'complete',
+    hidden: false,
+    title: 'Antigravity',
+    createElement: (tag) => makeEl(tag),
+    createTextNode: (t) => ({ nodeType: 3, textContent: String(t ?? ''), remove() {} }),
+    getElementById: (id) => docEl.querySelector(`#${id}`),
+    querySelector: (sel) => docEl.querySelector(sel),
+    querySelectorAll: (sel) => docEl.querySelectorAll(sel),
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+  };
+
+  class MockPopStateEvent {
+    constructor(type) {
+      this.type = type;
+    }
+  }
+
+  const windowObj = {
+    document,
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 1,
+    location: {
+      href: 'file:///antigravity/index.html',
+      protocol: 'file:',
+      pathname: '/c/11111111-2222-3333-4444-555555555555',
+      search: '?project=proj-a',
+      hash: '',
+    },
+    history: {
+      pushState(state, title, url) {
+        historyCalls.push({ state, title, url });
+        const [p, rest] = String(url || '').split('?');
+        windowObj.location.pathname = p;
+        windowObj.location.search = rest ? '?' + rest.split('#')[0] : '';
+      },
+    },
+    PopStateEvent: MockPopStateEvent,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = winListeners.get(type);
+      if (!arr) return;
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+    dispatchEvent(ev) {
+      for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev);
+    },
+    getComputedStyle() {
+      return {
+        backgroundColor: 'rgb(255, 255, 255)',
+        color: 'rgb(24, 24, 27)',
+        display: 'block',
+        visibility: 'visible',
+        opacity: '1',
+        getPropertyValue: () => '',
+      };
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    localStorage: {
+      _map: new Map(),
+      getItem(k) {
+        return this._map.has(k) ? this._map.get(k) : null;
+      },
+      setItem(k, v) {
+        this._map.set(k, String(v));
+      },
+      removeItem(k) {
+        this._map.delete(k);
+      },
+    },
+  };
+
+  const timers = new Set();
+  const sandbox = {
+    window: windowObj,
+    document,
+    globalThis: null,
+    console,
+    location: windowObj.location,
+    navigator: { userAgent: 'Mozilla/5.0 Windows' },
+    performance: { now: () => Date.now() },
+    URLSearchParams,
+    PopStateEvent: MockPopStateEvent,
+    getComputedStyle: windowObj.getComputedStyle.bind(windowObj),
+    localStorage: windowObj.localStorage,
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: (cb) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        cb(Date.now());
+      }, 0);
+      id.unref?.();
+      timers.add(id);
+      return id;
+    },
+    cancelAnimationFrame: (id) => {
+      timers.delete(id);
+      clearTimeout(id);
+    },
+    setTimeout: (cb, ms) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        cb();
+      }, ms);
+      id.unref?.();
+      timers.add(id);
+      return id;
+    },
+    clearTimeout: (id) => {
+      timers.delete(id);
+      clearTimeout(id);
+    },
+    setInterval: (cb, ms) => {
+      const id = setInterval(cb, ms);
+      id.unref?.();
+      timers.add(id);
+      return id;
+    },
+    clearInterval: (id) => {
+      timers.delete(id);
+      clearInterval(id);
+    },
+    cleanup() {
+      try {
+        windowObj.__agClaudeStudio?.destroy?.();
+      } catch {}
+      for (const id of timers) {
+        clearTimeout(id);
+        clearInterval(id);
+      }
+      timers.clear();
+    },
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  return { sandbox, window: windowObj, document, body, rootEl, docEl, makeEl, historyCalls, cleanup: sandbox.cleanup };
+}
+
+function buildConversationTurn(dom, {
+  responseText = 'Here is the result.',
+  steps = null,
+  disabled = false,
+  isRunning = false,
+  isLatest = false,
+  withNativeFork = false,
+  nativeForkMode = 'label',
+  inSubagent = false,
+} = {}) {
+  const turnWrap = dom.makeEl('div', { className: 'turn-wrap' });
+  const respEl = dom.makeEl('div', {
+    attrs: { 'data-testid': 'agent-response' },
+    text: responseText,
+  });
+  const fs = dom.makeEl('fieldset', {
+    attrs: disabled ? { 'aria-label': 'Response actions', disabled: '' } : { 'aria-label': 'Response actions' },
+  });
+  const toolbar = dom.makeEl('div', {
+    attrs: { 'data-testid': 'cascade-system-message-toolbar' },
+  });
+  const outerRow = dom.makeEl('div', { className: '-mx-1 flex flex-wrap items-center' });
+  const btnRow = dom.makeEl('div', { className: 'flex shrink-0 items-center' });
+  const copyBtn = dom.makeEl('button', { attrs: { 'aria-label': 'Copy' } });
+  const upBtn = dom.makeEl('button', { attrs: { 'aria-label': 'Good response' } });
+  const downBtn = dom.makeEl('button', { attrs: { 'aria-label': 'Bad response' } });
+  btnRow.appendChild(copyBtn);
+  if (withNativeFork) {
+    const nfBtn = dom.makeEl('button', {
+      attrs: nativeForkMode === 'label' ? { 'aria-label': 'Fork Conversation' } : {},
+    });
+    if (nativeForkMode === 'icon') {
+      nfBtn.appendChild(dom.makeEl('span', { attrs: { 'data-icon': 'fork_left' } }));
+    } else if (nativeForkMode === 'text') {
+      nfBtn.appendChild(dom.makeEl('span', { text: 'fork_left' }));
+    }
+    btnRow.appendChild(nfBtn);
+  }
+  btnRow.append(upBtn, downBtn);
+  outerRow.appendChild(btnRow);
+  toolbar.appendChild(outerRow);
+  fs.appendChild(toolbar);
+  turnWrap.append(respEl, fs);
+
+  if (steps || isRunning || isLatest) {
+    toolbar.__reactFiber$test = {
+      memoizedProps: {
+        ...(steps ? { steps } : {}),
+        isRunning,
+        isLatest,
+      },
+      return: null,
+    };
+  }
+
+  if (inSubagent) {
+    const subWrap = dom.makeEl('div', { attrs: { 'data-testid': 'subagent-tab-conversation' } });
+    subWrap.appendChild(turnWrap);
+    return { wrap: subWrap, respEl, fs, toolbar, btnRow, copyBtn };
+  }
+  return { wrap: turnWrap, respEl, fs, toolbar, btnRow, copyBtn };
+}
+
+test('fork-core: isNativeForkFlagEnabled and hasNativeForkButton detect host fork accurately', () => {
+  assert.equal(forkCore.isNativeForkFlagEnabled(null), false);
+  assert.equal(forkCore.isNativeForkFlagEnabled({}), false);
+  assert.equal(forkCore.isNativeForkFlagEnabled({ get: () => ({ conversationForkingEnabled: false }) }), false);
+  assert.equal(
+    forkCore.isNativeForkFlagEnabled({ get: (k) => (k === 'conversationView' ? { conversationForkingEnabled: true } : null) }),
+    true
+  );
+  assert.equal(
+    forkCore.isNativeForkFlagEnabled({ get: () => { throw new Error('boom'); } }),
+    false
+  );
+
+  const dom = createDomSandbox();
+  const row = dom.makeEl('div');
+  const ourBtn = dom.makeEl('button', { className: 'ag-cs-fork-btn', attrs: { 'aria-label': 'Fork conversation from here' } });
+  const copyBtn = dom.makeEl('button', { attrs: { 'aria-label': 'Copy' } });
+  row.append(copyBtn, ourBtn);
+  assert.equal(forkCore.hasNativeForkButton(row), false, 'own .ag-cs-fork-btn must not trigger self-hide');
+
+  const nativeLabelBtn = dom.makeEl('button', { attrs: { 'aria-label': 'Fork Conversation' } });
+  row.appendChild(nativeLabelBtn);
+  assert.equal(forkCore.hasNativeForkButton(row), true);
+
+  nativeLabelBtn.remove();
+  const iconBtn = dom.makeEl('button');
+  iconBtn.appendChild(dom.makeEl('span', { attrs: { 'data-icon': 'fork_left' } }));
+  row.appendChild(iconBtn);
+  assert.equal(forkCore.hasNativeForkButton(row), true);
+
+  iconBtn.remove();
+  const jaBtn = dom.makeEl('button', { attrs: { 'aria-label': '会話を分岐' } });
+  const optSpan = dom.makeEl('span', { attrs: { 'data-testid': 'fork-target-option' } });
+  row.append(jaBtn, optSpan);
+  assert.equal(forkCore.hasNativeForkButton(row), true);
+});
+
+test('fork-core: extractStepIndexFromSteps, Fiber, and Trajectory fallbacks resolve exact stepIndex', () => {
+  assert.equal(forkCore.extractStepIndexFromSteps([]), -1);
+  assert.equal(
+    forkCore.extractStepIndexFromSteps([
+      { metadata: { sourceTrajectoryStepInfo: { stepIndex: 2 } } },
+      { metadata: { sourceTrajectoryStepInfo: { stepIndex: 7 } } },
+      { metadata: {} },
+    ]),
+    7
+  );
+  assert.equal(forkCore.extractStepIndexFromSteps([{ stepIndex: 4 }]), 4);
+
+  const dom = createDomSandbox();
+  const cv = dom.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
+  const r1 = dom.makeEl('div', { attrs: { 'data-testid': 'agent-response' }, text: 'Alpha answer from step 3' });
+  const r2 = dom.makeEl('div', { attrs: { 'data-testid': 'agent-response' }, text: 'Beta answer from step 9' });
+  const t1 = dom.makeEl('div');
+  const t2 = dom.makeEl('div');
+  cv.append(r1, t1, r2, t2);
+  dom.body.appendChild(cv);
+
+  // 1. Direct mjd.steps on anchor fiber
+  t1.__reactFiber$test = {
+    memoizedProps: { steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 3 } } }] },
+    return: null,
+  };
+  assert.equal(forkCore.extractStepIndexFromFiber(t1, r1, dom.document), 3);
+
+  // 2. mp.step fallback on response fiber
+  const t3 = dom.makeEl('div');
+  const r3 = dom.makeEl('div', { attrs: { 'data-testid': 'agent-response' }, text: 'Gamma' });
+  r3.__reactFiber$test = {
+    memoizedProps: { step: { metadata: { sourceTrajectoryStepInfo: { stepIndex: 12 } } } },
+    return: null,
+  };
+  assert.equal(forkCore.extractStepIndexFromFiber(t3, r3, dom.document), 12);
+
+  // 3. trajectorySteps alignment fallback
+  const trajSteps = [
+    { step: { case: 'userInput', value: {} }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 0 } } },
+    { step: { case: 'plannerResponse', value: { response: 'Alpha answer from step 3' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 3 } } },
+    { step: { case: 'userInput', value: {} }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 5 } } },
+    { step: { case: 'plannerResponse', value: { response: 'Beta answer from step 9' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 9 } } },
+  ];
+  t2.__reactFiber$test = { memoizedProps: { trajectorySteps: trajSteps }, return: null };
+  assert.equal(forkCore.extractStepIndexFromFiber(t2, r2, dom.document), 9);
+
+  // 4. Trajectory RPC fallback
+  assert.equal(
+    forkCore.extractStepIndexFromTrajectory({ trajectory: { steps: trajSteps } }, r1, dom.document),
+    3
+  );
+});
+
+test('fork-core: buildForkPayload, extractNewCascadeId, classifyForkError, and navigateToForkedConversation', async () => {
+  assert.deepEqual(forkCore.buildForkPayload('cid-12345678', 5), {
+    sourceCascadeId: 'cid-12345678',
+    targetForkWorkspace: 1,
+    forkAtStepIndex: 5,
+  });
+  assert.deepEqual(forkCore.buildForkPayload('cid-12345678', -1), {
+    sourceCascadeId: 'cid-12345678',
+    targetForkWorkspace: 1,
+  });
+
+  assert.equal(forkCore.extractNewCascadeId({ newCascadeId: 'abc-123' }), 'abc-123');
+  assert.equal(forkCore.extractNewCascadeId({ cascadeId: 'def-456' }), 'def-456');
+  assert.equal(forkCore.extractNewCascadeId('ghi-789'), 'ghi-789');
+  assert.equal(forkCore.extractNewCascadeId(null), '');
+
+  assert.equal(
+    forkCore.classifyForkError(new Error('Forking conversations with subagent calls is not supported yet')),
+    'subagent'
+  );
+  assert.equal(forkCore.classifyForkError(new Error('The server returned no conversation to fork into.')), 'no_target');
+  assert.equal(forkCore.classifyForkError(Object.assign(new Error('empty'), { code: 'no_target' })), 'no_target');
+  assert.equal(forkCore.classifyForkError(new Error('network timeout')), 'generic');
+
+  // 1. Primary TanStack Router navigate
+  const navCalls = [];
+  const dom = createDomSandbox();
+  const ok1 = await forkCore.navigateToForkedConversation({
+    router: {
+      routesByPath: {},
+      async navigate(opts) {
+        navCalls.push(opts);
+      },
+    },
+    newCascadeId: 'new-cid-001',
+    newProjectId: 'proj-new',
+    win: dom.window,
+  });
+  assert.equal(ok1, true);
+  assert.equal(navCalls.length, 1);
+  assert.equal(navCalls[0].to, '/c/$cascadeId');
+  assert.deepEqual(navCalls[0].params, { cascadeId: 'new-cid-001' });
+  assert.deepEqual(navCalls[0].search({ foo: 'bar' }), { foo: 'bar', project: 'proj-new' });
+
+  // 2. Router path fallback when route-id navigate rejects
+  const fallbackNavCalls = [];
+  const ok2 = await forkCore.navigateToForkedConversation({
+    router: {
+      routesByPath: {},
+      async navigate(opts) {
+        fallbackNavCalls.push(opts);
+        if (opts.to === '/c/$cascadeId') throw new Error('unknown route');
+      },
+    },
+    newCascadeId: 'new-cid-002',
+    win: dom.window,
+  });
+  assert.equal(ok2, true);
+  assert.equal(fallbackNavCalls.length, 2);
+  assert.equal(fallbackNavCalls[1].to, '/c/new-cid-002');
+
+  // 3. history.pushState + popstate fallback when router is absent or throws
+  let popEvents = 0;
+  dom.window.addEventListener('popstate', () => {
+    popEvents += 1;
+  });
+  const ok3 = await forkCore.navigateToForkedConversation({
+    router: {
+      async navigate() {
+        throw new Error('router unavailable');
+      },
+    },
+    newCascadeId: 'new-cid-003',
+    newProjectId: 'proj-z',
+    win: dom.window,
+  });
+  assert.equal(ok3, true);
+  assert.equal(dom.historyCalls.length, 1);
+  assert.equal(dom.historyCalls[0].url, '/c/new-cid-003?project=proj-z');
+  assert.equal(popEvents, 1);
+});
+
+test('runtime integration: mounts fork button, enforces guards & auto-hide, handles in-flight click + navigation, and cleans up', async () => {
+  const dom = createDomSandbox();
+  const forkCalls = [];
+  const navCalls = [];
+  let resolveFork = null;
+  let flagEnabled = false;
+  let battleMode = false;
+  let forkCapable = true;
+
+  const svc = {
+    async forkConversation(payload) {
+      forkCalls.push(payload);
+      return new Promise((resolve) => {
+        resolveFork = resolve;
+      });
+    },
+    async getCascadeTrajectory() {
+      return { trajectory: { steps: [] } };
+    },
+  };
+  const router = {
+    routesByPath: {},
+    async navigate(opts) {
+      navCalls.push(opts);
+    },
+  };
+
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'source-cid-9999' },
+  });
+  cv.__reactFiber$test = {
+    memoizedProps: { value: svc },
+    dependencies: {
+      firstContext: {
+        memoizedValue: router,
+        next: {
+          memoizedValue: {
+            get: (k) => (k === 'conversationView' ? { conversationForkingEnabled: flagEnabled } : null),
+          },
+          next: {
+            memoizedValue: {
+              get isBattleConversation() {
+                return battleMode;
+              },
+              get capabilities() {
+                return { fork: forkCapable };
+              },
+            },
+            next: null,
+          },
+        },
+      },
+    },
+    return: null,
+  };
+
+  const completedTurn = buildConversationTurn(dom, {
+    responseText: 'Completed answer',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 6 } } }],
+  });
+  const streamingTurn = buildConversationTurn(dom, {
+    responseText: 'Streaming answer',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 8 } } }],
+    disabled: true,
+    isRunning: true,
+    isLatest: true,
+  });
+  const subagentTurn = buildConversationTurn(dom, {
+    responseText: 'Subagent answer',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 2 } } }],
+    inSubagent: true,
+  });
+  const nativeTurn = buildConversationTurn(dom, {
+    responseText: 'Native fork already present',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 4 } } }],
+    withNativeFork: true,
+  });
+
+  cv.append(completedTurn.wrap, streamingTurn.wrap, subagentTurn.wrap, nativeTurn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    const res = vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    assert.equal(res.status, 'ok');
+
+    // Only completedTurn should get .ag-cs-fork-btn, inserted right after Copy button
+    const allForkBtns = dom.document.querySelectorAll('.ag-cs-fork-btn');
+    assert.equal(allForkBtns.length, 1);
+    assert.equal(completedTurn.btnRow.children[0], completedTurn.copyBtn);
+    assert.equal(completedTurn.btnRow.children[1], allForkBtns[0]);
+    assert.equal(allForkBtns[0].getAttribute('aria-label'), 'Fork conversation from here');
+    assert.equal(streamingTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
+    assert.equal(subagentTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
+    assert.equal(nativeTurn.btnRow.querySelector('.ag-cs-fork-btn'), null);
+
+    // Language switch updates existing button label
+    dom.window.__agClaudeStudio.refreshConfig({ language: 'zh-CN' });
+    assert.equal(allForkBtns[0].getAttribute('aria-label'), '从此回复创建分支会话');
+
+    // Click triggers forkConversation & in-flight lock prevents duplicate calls
+    const btn = allForkBtns[0];
+    btn.click();
+    btn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(forkCalls.length, 1);
+    assert.deepEqual({ ...forkCalls[0] }, {
+      sourceCascadeId: 'source-cid-9999',
+      forkAtStepIndex: 6,
+      targetForkWorkspace: 1,
+    });
+    assert.equal(btn.disabled, true);
+    assert.equal(btn.getAttribute('aria-busy'), 'true');
+    assert.equal(btn.classList.contains('is-loading'), true);
+
+    resolveFork({ newCascadeId: 'forked-cid-1234', newProjectId: 'proj-forked' });
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.hasAttribute('aria-busy'), false);
+    assert.equal(navCalls.length, 1);
+    assert.equal(navCalls[0].params.cascadeId, 'forked-cid-1234');
+    assert.ok(dom.document.querySelector('.ag-cs-fork-toast'), 'success toast should be visible');
+
+    // Read-only native flag enabled -> auto-hides our button
+    flagEnabled = true;
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0);
+
+    // Reset flag, test battle conversation hide
+    flagEnabled = false;
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1);
+    battleMode = true;
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0);
+
+    // Reset battleMode, test capabilities.fork === false hide
+    battleMode = false;
+    forkCapable = false;
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0);
+
+    // Restore capability, then hot-disable conversationFork
+    forkCapable = true;
+    dom.window.__agClaudeStudio.refreshConfig({ conversationFork: true });
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1);
+    dom.window.__agClaudeStudio.refreshConfig({ conversationFork: false });
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0);
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-toast').length, 0);
+
+    // Re-enable and run REMOVE_EXPRESSION -> complete teardown
+    dom.window.__agClaudeStudio.refreshConfig({ conversationFork: true });
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1);
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, dom.sandbox);
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0);
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-toast').length, 0);
+    assert.equal(dom.sandbox.__agCsForkCore, undefined);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('runtime integration: subagent fork error displays localized error toast', async () => {
+  const dom = createDomSandbox();
+  const svc = {
+    async forkConversation() {
+      throw new Error('Forking conversation with subagent is not supported');
+    },
+  };
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'source-cid-sub' },
+  });
+  cv.__reactFiber$test = { memoizedProps: { value: svc }, return: null };
+  const turn = buildConversationTurn(dom, {
+    responseText: 'Subagent invoked earlier',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 10 } } }],
+  });
+  cv.appendChild(turn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN' }), dom.sandbox);
+    const btn = dom.document.querySelector('.ag-cs-fork-btn');
+    assert.ok(btn);
+    btn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    const toast = dom.document.querySelector('.ag-cs-fork-toast.is-error');
+    assert.ok(toast, 'error toast must appear');
+    assert.equal(toast.textContent, locales.getUiStrings('zh-CN').forkSubagentUnsupported);
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('runtime integration: falls back to sibling action row and getCascadeTrajectory when toolbar testid or Fiber steps are absent', async () => {
+  const dom = createDomSandbox();
+  const forkCalls = [];
+  const trajCalls = [];
+  const svc = {
+    async getCascadeTrajectory(req) {
+      trajCalls.push(req);
+      return {
+        trajectory: {
+          steps: [
+            { step: { case: 'userInput', value: {} }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 1 } } },
+            {
+              step: { case: 'plannerResponse', value: { response: 'Fallback trajectory reply text' } },
+              metadata: { sourceTrajectoryStepInfo: { stepIndex: 4 } },
+            },
+          ],
+        },
+      };
+    },
+    async forkConversation(payload) {
+      forkCalls.push(payload);
+      return { newCascadeId: 'cid-fallback-nav' };
+    },
+  };
+
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'source-cid-traj' },
+  });
+  cv.__reactFiber$test = { memoizedProps: { value: svc }, return: null };
+
+  const turn = dom.makeEl('div', { className: 'turn-fallback' });
+  const resp = dom.makeEl('div', {
+    attrs: { 'data-testid': 'agent-response' },
+    text: 'Fallback trajectory reply text',
+  });
+  const btnRow = dom.makeEl('div', { className: 'flex shrink-0 items-center' });
+  btnRow.append(
+    dom.makeEl('button', { attrs: { 'aria-label': 'Copy' } }),
+    dom.makeEl('button', { attrs: { 'aria-label': 'Good response' } })
+  );
+  turn.append(resp, btnRow);
+  cv.appendChild(turn);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    const btn = btnRow.querySelector('.ag-cs-fork-btn');
+    assert.ok(btn, 'fallback row with 2+ native buttons should receive fork button');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(trajCalls.length, 1);
+    assert.deepEqual({ ...trajCalls[0] }, { cascadeId: 'source-cid-traj' });
+    assert.equal(forkCalls.length, 1);
+    assert.deepEqual({ ...forkCalls[0] }, {
+      sourceCascadeId: 'source-cid-traj',
+      forkAtStepIndex: 4,
+      targetForkWorkspace: 1,
+    });
+    assert.equal(dom.historyCalls.at(-1)?.url, '/c/cid-fallback-nav?project=proj-a');
+  } finally {
+    dom.cleanup();
+  }
+});
+
+test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, and zero forbidden :has() selectors', () => {
+  assert.equal(cdp.DEFAULT_CONFIG.conversationFork, true);
+  assert.equal(cdp.CONFIG_VALIDATORS.conversationFork, 'boolean');
+  assert.equal(cdp.validateConfigSetting('conversationFork', true), true);
+  assert.equal(cdp.validateConfigSetting('conversationFork', false), true);
+  assert.equal(cdp.validateConfigSetting('conversationFork', 'yes'), false);
+  assert.equal(cdp.sanitizeConfig({ conversationFork: false }).conversationFork, false);
+
+  const forkIdx = cdp.RUNTIME_PARTS.indexOf('fork-core.js');
+  const runtimeIdx = cdp.RUNTIME_PARTS.indexOf('ui-runtime.js');
+  assert.ok(forkIdx >= 0 && runtimeIdx > forkIdx, 'fork-core.js must precede ui-runtime.js in RUNTIME_PARTS');
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('__agCsForkCore'));
+
+  const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'config.example.json'), 'utf8'));
+  assert.equal(exampleCfg.conversationFork, true);
+
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const ui = locales.getUiStrings(lang);
+    for (const key of [
+      'forkBtnTitle',
+      'forkBtnLabel',
+      'forkCreating',
+      'forkCreated',
+      'forkUnavailable',
+      'forkSubagentUnsupported',
+      'forkFailed',
+    ]) {
+      assert.ok(typeof ui[key] === 'string' && ui[key].length > 0, `${lang}.${key} must be non-empty`);
+    }
+  }
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'src/style.css'), 'utf8');
+  const styleNoComments = styleCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/(?:^|[\s,{])(?:\*|div|span|button):has\(/m.test(styleNoComments), false, 'style.css must not use unanchored/wildcard :has()');
+  assert.equal(/:has\([^)]*\[role=/.test(styleNoComments), false, 'style.css must not use :has([role=...])');
+  assert.equal(/:has\([^)]*\*/.test(styleNoComments), false, 'style.css must not use wildcard inside :has()');
+  assert.ok(styleCss.includes('.ag-cs-fork-btn'));
+  assert.ok(styleCss.includes('.ag-cs-fork-toast'));
+});

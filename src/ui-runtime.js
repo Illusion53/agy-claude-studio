@@ -59,7 +59,7 @@
       ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
         'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
         'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
-        'fileLinkContextMenu', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
+        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
       !(cfg.receivePrerelease === true && cfg.thoughtTranslate !== false);
   }
 
@@ -126,7 +126,7 @@
       .ag-cs-quota-chat-card, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown,
       .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover,
       .ag-th-turn-bar, .ag-th-reopen-pill, .ag-cs-home-panel, .ag-cs-page-translate-btn, .ag-cs-file-menu,
-      .ag-cs-file-toast, .ag-cs-script-chat-card, #ag-cs-periodic-dynamic, #ag-cs-periodic-dynamic-css
+      .ag-cs-file-toast, .ag-cs-fork-btn, .ag-cs-fork-toast, .ag-cs-script-chat-card, #ag-cs-periodic-dynamic, #ag-cs-periodic-dynamic-css
     `);
     nodes.forEach(el => el.remove());
     const shadow = document.getElementById?.('ag-usage-monitor-capsule')?.shadowRoot;
@@ -263,6 +263,7 @@
   const periodicCore = globalThis.__agCsPeriodicCore;
   const quotaRetryCore = globalThis.__agCsQuotaRetryCore;
   const streamStepsCore = globalThis.__agCsStreamStepsCore;
+  const forkCore = globalThis.__agCsForkCore;
   const i18nCore = globalThis.__agCsI18nCore;
   const i18nLocales = globalThis.__agCsLocales;
 
@@ -17478,11 +17479,329 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-fork-btn, .ag-cs-fork-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
     );
+  }
+
+  // ── Message-level Conversation Fork ─────────────────────────────────────
+  const FORK_BTN_CLS = 'ag-cs-fork-btn';
+  const FORK_TOAST_CLS = 'ag-cs-fork-toast';
+  let forkInFlight = false;
+  let forkToastEl = null;
+  let forkToastTimer = null;
+  const forkBtnTargetMap = new WeakMap();
+
+  function clearForkToast() {
+    if (forkToastTimer !== null) {
+      clearTimeout(forkToastTimer);
+      forkToastTimer = null;
+    }
+    if (forkToastEl) {
+      try {
+        forkToastEl.remove();
+      } catch {}
+      forkToastEl = null;
+    }
+  }
+
+  function showForkToast(message, isError = false, durationMs = 2600) {
+    clearForkToast();
+    if (!message || !document.body) return;
+    const el = document.createElement('div');
+    el.className = FORK_TOAST_CLS + (isError ? ' is-error' : '');
+    el.setAttribute('data-ag-no-i18n', '1');
+    el.setAttribute('role', 'status');
+    el.textContent = String(message);
+    document.body.appendChild(el);
+    forkToastEl = el;
+    forkToastTimer = setTimeout(() => {
+      clearForkToast();
+    }, durationMs);
+  }
+
+  function removeAllForkButtons(scope = document) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('.' + FORK_BTN_CLS).forEach((el) => {
+      try {
+        el.remove();
+      } catch {}
+    });
+  }
+
+  function teardownConversationFork() {
+    forkInFlight = false;
+    clearForkToast();
+    removeAllForkButtons(document);
+  }
+
+  function findResponseElForToolbar(toolbarEl) {
+    if (!toolbarEl) return null;
+    const direct = toolbarEl.closest?.('[data-testid="agent-response"]');
+    if (direct) return direct;
+    const fs = toolbarEl.closest?.('fieldset') || toolbarEl;
+    let prev = fs.previousElementSibling;
+    for (let i = 0; i < 6 && prev; i += 1, prev = prev.previousElementSibling) {
+      if (prev.matches?.('[data-testid="agent-response"]')) return prev;
+      const nested = prev.querySelector?.('[data-testid="agent-response"]');
+      if (nested) return nested;
+    }
+    const parent = fs.parentElement;
+    if (parent && typeof parent.querySelector === 'function') {
+      const siblingResp = parent.querySelector('[data-testid="agent-response"]');
+      if (siblingResp && !siblingResp.closest?.('[data-testid="subagent-tab-conversation"]')) {
+        return siblingResp;
+      }
+    }
+    return null;
+  }
+
+  function countNativeButtonsInRow(rowEl) {
+    if (!rowEl || typeof rowEl.querySelectorAll !== 'function') return 0;
+    const btns = rowEl.querySelectorAll('button');
+    let count = 0;
+    for (let i = 0; i < btns.length; i += 1) {
+      if (btns[i] && !isOwnPluginNode(btns[i])) count += 1;
+    }
+    return count;
+  }
+
+  function findForkButtonHostCandidates() {
+    const candidates = [];
+    const seenContainers = new Set();
+    const toolbars = Array.from(document.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'));
+
+    if (toolbars.length > 0) {
+      for (let i = 0; i < toolbars.length; i += 1) {
+        const toolbar = toolbars[i];
+        if (!toolbar || toolbar.closest?.('[data-testid="subagent-tab-conversation"]')) {
+          removeAllForkButtons(toolbar);
+          continue;
+        }
+        const row =
+          toolbar.querySelector?.('div.flex.shrink-0.items-center') ||
+          toolbar.querySelector?.('.flex.shrink-0.items-center');
+        const btnContainer = row && countNativeButtonsInRow(row) >= 1 ? row : null;
+        if (!btnContainer || seenContainers.has(btnContainer)) continue;
+        seenContainers.add(btnContainer);
+        candidates.push({
+          toolbarEl: toolbar,
+          btnContainer,
+          respEl: findResponseElForToolbar(toolbar),
+        });
+      }
+      return candidates;
+    }
+
+    const resps = Array.from(document.querySelectorAll('[data-testid="agent-response"]'));
+    for (let i = 0; i < resps.length; i += 1) {
+      const resp = resps[i];
+      if (!resp || resp.closest?.('[data-testid="subagent-tab-conversation"]')) continue;
+      const scopes = [resp, resp.parentElement].filter(Boolean);
+      for (let s = 0; s < scopes.length; s += 1) {
+        const rows = Array.from(
+          scopes[s].querySelectorAll?.('div.flex.shrink-0.items-center, .flex.shrink-0.items-center') || []
+        );
+        for (let r = 0; r < rows.length; r += 1) {
+          const row = rows[r];
+          if (!row || seenContainers.has(row)) continue;
+          if (row.closest?.('[data-testid="subagent-tab-conversation"]')) continue;
+          if (countNativeButtonsInRow(row) < 2) continue;
+          seenContainers.add(row);
+          candidates.push({
+            toolbarEl: row.closest?.('[data-testid="cascade-system-message-toolbar"]') || row,
+            btnContainer: row,
+            respEl: resp,
+          });
+        }
+      }
+    }
+    return candidates;
+  }
+
+  async function handleForkClick(btn, initialToolbarEl, initialRespEl) {
+    if (forkInFlight || destroyed || cfg.conversationFork === false || !forkCore) return;
+    const meta = forkBtnTargetMap.get(btn) || { toolbarEl: initialToolbarEl, respEl: initialRespEl };
+    const toolbarEl = meta.toolbarEl || initialToolbarEl;
+    const respEl = meta.respEl || initialRespEl;
+    const ui = uiText(getLang());
+
+    const ctx = forkCore.inspectHostForkContext(toolbarEl || btn, document, window);
+    const cascadeId =
+      ctx.cascadeId ||
+      resolveCascadeId(
+        toolbarEl?.closest?.('[data-testid="conversation-view"]')?.querySelector?.('[data-testid="agent-input-box"]') ||
+          document.querySelector('[data-testid="agent-input-box"]')
+      );
+
+    if (
+      ctx.nativeForkEnabled ||
+      ctx.isBattleConversation ||
+      !ctx.forkCapable ||
+      !ctx.svc ||
+      typeof ctx.svc.forkConversation !== 'function' ||
+      !cascadeId
+    ) {
+      showForkToast(ui.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+      return;
+    }
+
+    forkInFlight = true;
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.setAttribute('aria-busy', 'true');
+    showForkToast(ui.forkCreating || 'Creating forked conversation…', false, 15000);
+
+    try {
+      let stepIndex = forkCore.extractStepIndexFromFiber(toolbarEl || btn, respEl, document);
+      if (stepIndex < 0 && typeof ctx.svc.getCascadeTrajectory === 'function') {
+        try {
+          const trajRes = await ctx.svc.getCascadeTrajectory({ cascadeId });
+          if (destroyed || cfg.conversationFork === false) return;
+          stepIndex = forkCore.extractStepIndexFromTrajectory(trajRes, respEl || toolbarEl, document);
+        } catch {}
+      }
+      if (destroyed || cfg.conversationFork === false) return;
+
+      const payload = forkCore.buildForkPayload(cascadeId, stepIndex, 1);
+      const res = await ctx.svc.forkConversation(payload);
+      if (destroyed || cfg.conversationFork === false) return;
+
+      const newCascadeId = forkCore.extractNewCascadeId(res);
+      if (!newCascadeId) {
+        const emptyErr = new Error('The server returned no conversation to fork into.');
+        emptyErr.code = 'no_target';
+        throw emptyErr;
+      }
+
+      const freshUi = uiText(getLang());
+      showForkToast(freshUi.forkCreated || 'Forked conversation created', false, 2600);
+      await forkCore.navigateToForkedConversation({
+        router: ctx.router,
+        newCascadeId,
+        newProjectId: res?.newProjectId || '',
+        win: window,
+      });
+    } catch (err) {
+      if (destroyed || cfg.conversationFork === false) return;
+      const errUi = uiText(getLang());
+      const kind = forkCore.classifyForkError(err);
+      const msg =
+        kind === 'subagent'
+          ? errUi.forkSubagentUnsupported || 'Conversations that invoked subagents cannot be forked yet'
+          : errUi.forkFailed || 'Failed to fork conversation';
+      showForkToast(msg, true, 4500);
+    } finally {
+      forkInFlight = false;
+      if (btn && btn.isConnected) {
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+        btn.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  function syncConversationForkButtons() {
+    if (destroyed || cfg.conversationFork === false || !forkCore) {
+      removeAllForkButtons(document);
+      if (cfg.conversationFork === false) clearForkToast();
+      return;
+    }
+
+    const subagentForkBtns = document.querySelectorAll('[data-testid="subagent-tab-conversation"] .' + FORK_BTN_CLS);
+    subagentForkBtns.forEach((el) => {
+      try {
+        el.remove();
+      } catch {}
+    });
+
+    const candidates = findForkButtonHostCandidates();
+    if (candidates.length === 0) {
+      removeAllForkButtons(document);
+      return;
+    }
+
+    const hostCtx = forkCore.inspectHostForkContext(
+      candidates[0].toolbarEl || candidates[0].btnContainer,
+      document,
+      window
+    );
+    if (hostCtx.nativeForkEnabled || hostCtx.isBattleConversation || !hostCtx.forkCapable) {
+      removeAllForkButtons(document);
+      return;
+    }
+
+    const ui = uiText(getLang());
+    const btnTitle = ui.forkBtnTitle || 'Fork conversation from here';
+    const activeButtons = new Set();
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const { toolbarEl, btnContainer, respEl } = candidates[i];
+      if (
+        forkCore.hasNativeForkButton(btnContainer) ||
+        (toolbarEl && toolbarEl !== btnContainer && forkCore.hasNativeForkButton(toolbarEl))
+      ) {
+        removeAllForkButtons(btnContainer);
+        if (toolbarEl && toolbarEl !== btnContainer) removeAllForkButtons(toolbarEl);
+        continue;
+      }
+
+      const fs = (toolbarEl || btnContainer).closest?.('fieldset');
+      const disabledFs = Boolean(fs && (fs.disabled === true || fs.hasAttribute?.('disabled')));
+      const running = disabledFs || forkCore.isTurnRunningFromFiber(toolbarEl || btnContainer, respEl);
+      if (running) {
+        removeAllForkButtons(btnContainer);
+        continue;
+      }
+
+      let btn = btnContainer.querySelector?.('.' + FORK_BTN_CLS) || null;
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = FORK_BTN_CLS;
+        btn.setAttribute('data-ag-no-i18n', '1');
+        btn.setAttribute('aria-label', btnTitle);
+        btn.setAttribute('title', btnTitle);
+        btn.innerHTML =
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<circle cx="5" cy="3.5" r="1.5"/>' +
+          '<circle cx="11" cy="4.5" r="1.5"/>' +
+          '<circle cx="5" cy="12.5" r="1.5"/>' +
+          '<path d="M5 5v6"/>' +
+          '<path d="M11 6v1a3 3 0 0 1-3 3H5"/>' +
+          '</svg>';
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          handleForkClick(btn, toolbarEl, respEl);
+        });
+
+        const firstNativeBtn =
+          Array.from(btnContainer.children || []).find((c) => c.tagName === 'BUTTON' && !isOwnPluginNode(c)) ||
+          Array.from(btnContainer.querySelectorAll?.('button') || []).find((b) => !isOwnPluginNode(b));
+        if (firstNativeBtn && firstNativeBtn.parentElement === btnContainer) {
+          btnContainer.insertBefore(btn, firstNativeBtn.nextSibling);
+        } else {
+          btnContainer.appendChild(btn);
+        }
+      } else {
+        if (btn.getAttribute('aria-label') !== btnTitle) btn.setAttribute('aria-label', btnTitle);
+        if (btn.getAttribute('title') !== btnTitle) btn.setAttribute('title', btnTitle);
+      }
+
+      forkBtnTargetMap.set(btn, { toolbarEl, respEl });
+      activeButtons.add(btn);
+    }
+
+    document.querySelectorAll('.' + FORK_BTN_CLS).forEach((el) => {
+      if (!activeButtons.has(el)) {
+        try {
+          el.remove();
+        } catch {}
+      }
+    });
   }
 
   const GEMINI_LOADER_SPIN_SEL =
@@ -17686,6 +18005,7 @@
     syncPluginsSubmenuPinButtons();
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
+    syncConversationForkButtons();
     ensureSettingsSection();
   }
 
@@ -18278,6 +18598,9 @@
     if (isOwnPluginNode(m.target)) return true;
     if (m.type === 'attributes' && m.target !== document.body && m.target !== document.documentElement) {
       if (isDockStateAttrMutation(m)) return false;
+      if (m.attributeName === 'disabled' && cfg.conversationFork !== false && targetEl?.tagName === 'FIELDSET') {
+        return false;
+      }
       return !isTrackedHostClassMutation(m, targetEl);
     }
     if (m.type === 'characterData') {
@@ -19146,6 +19469,9 @@
     if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
       teardownToolbarPinnedPlugins();
     }
+    if (cfg.conversationFork === false && typeof teardownConversationFork === 'function') {
+      teardownConversationFork();
+    }
     if (typeof invalidateHostSidecarPluginsCache === 'function') {
       invalidateHostSidecarPluginsCache();
     }
@@ -19167,6 +19493,7 @@
       closeEffortPopover,
       closeFileLinkMenu,
       clearFileLinkToast,
+      teardownConversationFork,
       closeScriptOutputCard,
       teardownSmoothCarets,
       clearTurnBadges,

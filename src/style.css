@@ -6584,3 +6584,70 @@ html[data-ag-cs-style][data-ag-cs-wf-summary="on"] [data-ag-cs-wf-row-summary]:h
     transition: none;
   }
 }
+
+/* ── 23. Message-level Conversation Fork Button & Toast ────────────────── */
+.ag-cs-fork-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground, var(--secondary-foreground, currentColor));
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.ag-cs-fork-btn:hover:not(:disabled) {
+  background: var(--secondary, var(--ag-cs-hover-wash, rgba(128, 128, 128, 0.12)));
+  color: var(--foreground, currentColor);
+}
+.ag-cs-fork-btn:focus-visible {
+  outline: 1.5px solid var(--ag-cs-accent, var(--primary, #d97757));
+  outline-offset: 1px;
+}
+.ag-cs-fork-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.ag-cs-fork-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  pointer-events: none;
+}
+.ag-cs-fork-btn.is-loading svg {
+  animation: ag-cs-fork-pulse 0.9s ease-in-out infinite;
+}
+@keyframes ag-cs-fork-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+.ag-cs-fork-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 2147483641;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 7px 14px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--popover, var(--background, #ffffff)) 90%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--foreground, #141413);
+  border: 1px solid var(--ag-cs-pill-border, var(--border, rgba(128, 128, 128, 0.25)));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+  animation: ag-cs-file-menu-in 120ms ease;
+}
+.ag-cs-fork-toast.is-error {
+  color: var(--ag-cs-warn-fg, #d9534f);
+  border-color: var(--ag-cs-warn-border, rgba(217, 83, 79, 0.4));
+}

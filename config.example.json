@@ -34,6 +34,7 @@
   "orchestratorSwitch": true,
   "pluginPageTranslate": true,
   "fileLinkContextMenu": true,
+  "conversationFork": true,
   "thoughtTranslate": true,
   "thoughtAutoTranslate": false,
   "thoughtAutoExpand": false,
