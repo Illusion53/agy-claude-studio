@@ -1165,19 +1165,21 @@ test('bottom-right context ring navigates directly to quotas or breakdown tab ba
   sandbox.globalThis = sandbox;
 
   try {
-    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'context' }), sandbox);
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota' }), sandbox);
     await new Promise((r) => setTimeout(r, 80));
 
+    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
-    assert.ok(ringBtn, 'Expected bottom-right context ring widget');
+    assert.ok(inlineBtn, 'Expected inline stats widget');
+    assert.ok(ringBtn, 'Expected bottom-right quota ring widget');
 
-    ringBtn.dispatch('click');
+    inlineBtn.dispatch('click');
     let pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
     pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
 
     doc.hidden = true;
-    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota' });
+    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota-used' });
     await new Promise((r) => setTimeout(r, 80));
     doc.hidden = false;
 
@@ -4107,14 +4109,16 @@ test('hudBottomBar reads passive host quota cache in context mode without auto R
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
     assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
 
-    // 2. Low context (12% remaining <= 20%) flags ring, top bar & /compact button
+    // 2. Low context (12% remaining <= 20%) flags top bar & /compact button (quota ring stays clean for 65% quota)
+    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
     const topBar = card.querySelector('.ag-cs-hud-top-bar');
-    assert.equal(ringBtn?.getAttribute('data-ctx-low'), 'warn');
+    assert.ok(ringBtn);
+    assert.equal(ringBtn?.getAttribute('data-ctx-low'), null);
     assert.equal(topBar?.getAttribute('data-ctx-low'), 'warn');
 
-    // 3. Popover shows low-ctx banner & working Copy button
-    ringBtn.dispatch('click');
+    // 3. Breakdown popover shows low-ctx banner & working Copy button
+    inlineBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 40));
     const pop = body.querySelector('.ag-cs-ctx-popover');
     assert.ok(pop);

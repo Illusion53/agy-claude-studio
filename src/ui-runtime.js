@@ -806,10 +806,9 @@
       cfg.stepTimelineStyle === 'card' ? 'card' : cfg.stepTimelineStyle === 'off' ? 'off' : 'guide'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
-    const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && cfg.ringMode !== 'off';
-    const showNativeCtxRing =
-      !studioRingActive ||
-      (cfg.nativeContextRing === 'auto' && isQuotaRingMode(cfg.ringMode));
+    const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
+    const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && effRingMode !== 'off';
+    const showNativeCtxRing = !studioRingActive || cfg.nativeContextRing !== 'hide';
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
@@ -2619,8 +2618,15 @@
     return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
   }
 
+  function resolveEffectiveRingMode(mode) {
+    if (mode === 'off') return 'off';
+    if (mode === 'quota-used' || mode === 'context-used') return 'quota-used';
+    return 'quota';
+  }
+
   function isQuotaRingMode(mode) {
-    return mode === 'quota' || mode === 'quota-used';
+    const eff = resolveEffectiveRingMode(mode);
+    return eff === 'quota' || eff === 'quota-used';
   }
 
   function getRingTelemetryForCard(card, data) {
@@ -2637,7 +2643,7 @@
           activeInfo: effectiveInfo,
           quotaInfo: activeQuota,
           draftTokens: draftEst.tokens,
-          ringMode: cfg.ringMode || 'context',
+          ringMode: resolveEffectiveRingMode(cfg.ringMode),
           knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : null,
         }),
         draftEst,
@@ -2649,7 +2655,7 @@
     const remainingTokens = Math.max(0, maxTokens - usedTokens);
     const remainingPct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
     const usedPct = maxTokens > 0 ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
-    const wantUsed = cfg.ringMode === 'context-used' || cfg.ringMode === 'quota-used';
+    const wantUsed = resolveEffectiveRingMode(cfg.ringMode) === 'quota-used';
     const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
     const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
@@ -11236,7 +11242,7 @@
       if (cacheEl) cacheEl.textContent = cacheTxt;
     }
 
-    if (cfg.ringMode === 'off') {
+    if (resolveEffectiveRingMode(cfg.ringMode) === 'off') {
       if (ringBtn) ringBtn.remove();
       if (footer.getAttribute?.('data-ag-cs-has-hud-widgets') !== '1') {
         footer.setAttribute?.('data-ag-cs-has-hud-widgets', '1');

@@ -152,8 +152,8 @@ const DEFAULT_CONFIG = {
   pinRightPane: 'studio',
   usageStatsEnabled: true,
   inlineStats: true,
-  ringMode: 'context',
-  nativeContextRing: 'hide',
+  ringMode: 'quota',
+  nativeContextRing: 'auto',
   turnBadges: true,
   hudTopBar: true,
   hudTopBarMode: 'remaining',
@@ -201,7 +201,7 @@ const CONFIG_VALIDATORS = {
   pinRightPane: ['off', 'studio'],
   usageStatsEnabled: 'boolean',
   inlineStats: 'boolean',
-  ringMode: ['context', 'context-used', 'quota', 'quota-used', 'off'],
+  ringMode: ['quota', 'quota-used', 'off'],
   nativeContextRing: ['hide', 'auto'],
   turnBadges: 'boolean',
   hudTopBar: 'boolean',
@@ -342,8 +342,18 @@ function sanitizeConfig(raw) {
   }
   out.i18nIgnoreSelectors = sanitizeSelectorList(out.i18nIgnoreSelectors);
   out.pinnedToolbarPlugins = sanitizePinnedToolbarPlugins(out.pinnedToolbarPlugins);
+  if (out.ringMode === 'context') {
+    out.ringMode = 'quota';
+  } else if (out.ringMode === 'context-used') {
+    out.ringMode = 'quota-used';
+  }
   if (!CONFIG_VALIDATORS.ringMode.includes(out.ringMode)) {
     out.ringMode = DEFAULT_CONFIG.ringMode;
+  }
+  if (out.nativeContextRing === true) {
+    out.nativeContextRing = 'auto';
+  } else if (out.nativeContextRing === false) {
+    out.nativeContextRing = 'hide';
   }
   if (!CONFIG_VALIDATORS.nativeContextRing.includes(out.nativeContextRing)) {
     out.nativeContextRing = DEFAULT_CONFIG.nativeContextRing;
