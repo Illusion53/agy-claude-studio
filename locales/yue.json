@@ -2179,7 +2179,227 @@
     "No pinned conversations": "暫時冇置頂對話",
     "Moved conversation up": "已將對話搬上一格",
     "Moved conversation down": "已將對話搬下一格",
-    "Resolving link…": "解析緊連結…"
+    "Resolving link…": "解析緊連結…",
+    "Environments": "環境",
+    "Credentials": "憑證",
+    "Environment variables": "環境變數",
+    "Network secrets": "網絡密鑰",
+    "Available directly inside your environment. Code running in the environment can read these values.": "可以直接喺環境入面用。喺環境入面行嘅代碼可以讀到呢啲值。",
+    "Never exposed inside your environment. Injected by the proxy only on requests to allowed hosts.": "絕對唔會暴露喺環境入面。只會喺向允許嘅主機發請求嗰陣由代理注入。",
+    "+ Add variable": "+ 加變數",
+    "+ Add secret": "+ 加密鑰",
+    "No environment variables saved for this project yet.": "呢個專案仲未存任何環境變數。",
+    "No global environment variables saved yet.": "仲未存任何全域環境變數。",
+    "No network secrets saved for this project yet.": "呢個專案仲未存任何網絡密鑰。",
+    "No global network secrets saved yet.": "仲未存任何全域網絡密鑰。",
+    "Environment error": "環境出錯",
+    "Saved securely. Secret values are hidden after saving.": "已經安全儲存。存咗之後會收埋密鑰值。",
+    "Failed to save credential.": "存憑證失敗咗。",
+    "Failed to delete credential.": "刪憑證失敗咗。",
+    "Configure": {
+      "[data-testid^=\"credential-row-\"], [role=\"dialog\"]": "設定"
+    },
+    "Replace": {
+      "[data-testid^=\"credential-row-\"], [role=\"dialog\"]": "替換"
+    },
+    "Add Environment Variable": "加環境變數",
+    "Add Network Secret": "加網絡密鑰",
+    "Network Secret": "網絡密鑰",
+    "Environment Variable": "環境變數",
+    "Code in the environment can read this value directly. Use Network Secrets for API keys instead.": "環境入面嘅代碼可以直接讀到呢個值。API 密鑰請改用「網絡密鑰」。",
+    "Never exposed inside your environment. The proxy injects this secret only on requests to allowed hosts.": "絕對唔會暴露喺環境入面。代理只會喺向允許嘅主機發請求嗰陣注入呢個密鑰。",
+    "Paste a single KEY=VALUE line or fill fields below": "貼上一行 KEY=VALUE，或者填下面啲欄位",
+    "Paste .env": "貼上 .env",
+    "Paste .env entries": "貼上 .env 項目",
+    "Parse .env": "解析 .env",
+    "No KEY=VALUE entries found in .env text.": "喺 .env 文字入面搵唔到 KEY=VALUE 項目。",
+    "e.g. App Environment": "例如 App Environment",
+    "e.g. Service API Key": "例如 Service API Key",
+    "Key": {
+      "[role=\"dialog\"]": "鍵名"
+    },
+    "Value": {
+      "[role=\"dialog\"]": "值"
+    },
+    "Scope": {
+      "[role=\"dialog\"]": "適用範圍"
+    },
+    "New value": "新值",
+    "Enter value (hidden after saving; multiline supported)": "輸入值（存咗之後會收埋；支援多行）",
+    "New secret value": "新密鑰值",
+    "Secret value": "密鑰值",
+    "Paste secret key (hidden after saving)": "貼上密鑰（存咗之後會收埋）",
+    "Allowed hosts": "允許嘅主機",
+    "At least one host is required (comma-separated). Leaving this empty does not allow all hosts.": "最少要填一個主機（逗號分隔）。留空唔代表允許全部主機。",
+    "Auth format": "驗證格式",
+    "Custom Header": "自訂請求頭",
+    "Query": {
+      "[role=\"dialog\"], [role=\"listbox\"]": "Query 參數"
+    },
+    "Header name": "請求頭名稱",
+    "Header prefix (optional)": "請求頭前綴（選填）",
+    "Cookie name": "Cookie 名稱",
+    "Query param": "查詢參數名",
+    "Username (optional)": "用戶名（選填）",
+    "Placeholder env var": "佔位環境變數",
+    "Your environment gets a fake placeholder value under this name. The proxy swaps in the real secret only on requests to allowed hosts.": "你嘅環境會用呢個名攞到個假佔位值，只會喺向允許嘅主機發請求嗰陣由代理換返真密鑰。",
+    "Global (all projects)": "全域（所有專案）",
+    "Saving...": "儲存緊…",
+    "Deleting...": "刪除緊…",
+    "Replace Variable": "替換變數",
+    "Replace Secret": "替換密鑰",
+    "Save Variable": "儲存變數",
+    "Save Secret": "儲存密鑰",
+    "Name is required.": "名唔可以留空。",
+    "Key is required.": "鍵名唔可以留空。",
+    "Value is required.": "值唔可以留空。",
+    "Secret value is required.": "密鑰值唔可以留空。",
+    "Placeholder env var is required.": "佔位環境變數唔可以留空。",
+    "At least one allowed host is required.": "最少要填一個允許嘅主機。",
+    "Cookie name is required.": "Cookie 名稱唔可以留空。",
+    "Query param is required.": "查詢參數名唔可以留空。",
+    "Key can only use letters, numbers, and underscores, and cannot start with a number or $.": "鍵名只可以用字母、數字同底線，而且唔可以由數字或者 $ 開頭。",
+    "Environment variable name can only use letters, numbers, and underscores, and cannot start with a number or $.": "環境變數名只可以用字母、數字同底線，而且唔可以由數字或者 $ 開頭。",
+    "Delete Environment Variable": "刪除環境變數",
+    "Delete Network Secret": "刪除網絡密鑰",
+    "Deleted environment variables cannot be recovered.": "刪咗嘅環境變數冇得復原。",
+    "Deleted secrets cannot be recovered.": "刪咗嘅密鑰冇得復原。",
+    "Are you sure you want to delete": "確定要刪除",
+    "Enter the required configuration values to install this MCP server.": "填寫所需嘅設定值嚟安裝呢個 MCP 伺服器。",
+    "Failed to save configuration": "儲存設定失敗",
+    "Enabling...": "啟用緊…",
+    "Installing...": "安裝緊…",
+    "Enter value": "輸入值",
+    "Install": {
+      "[role=\"dialog\"]": "安裝"
+    },
+    "Send after the current tool call.": "喺目前工具呼叫完咗之後發送。",
+    "Enter to send": "按 Enter 發送",
+    "Send messages with the keyboard's Enter key instead of starting a new line.": "用鍵盤 Enter 鍵直接發送訊息，而唔係換行。",
+    "Press Cmd+Enter to send, Enter for a new line.": "撳 Cmd+Enter 發送，Enter 換行。",
+    "Terminal placement": "終端機顯示位置",
+    "Choose where terminal sessions appear.": "揀選終端機對話顯示喺邊。",
+    "Bottom Panel": "底部面板",
+    "Side Panel": "側邊面板",
+    "Side Panel Preview": "側邊面板預覽",
+    "Terminal commands automatically proceed inside the sandbox. A command that needs to leave the sandbox proceeds only if an agent judges it reversible, and otherwise requests review.": "終端機指令喺沙箱入面會自動執行。要出沙箱嘅指令只會喺代理判斷係可逆嗰陣先繼續，否則會等你批核。",
+    "Controls whether terminal commands require your approval before running.\n\nNote: A change to this setting will only apply to new messages sent to the agent. In-progress responses will use the previous setting value.": "控制終端機指令行之前係咪要你批准。\n\n注意：改呢個設定只會對之後發俾代理嘅新訊息生效，進行中嘅回覆會繼續用舊設定。",
+    "The agent never asks for confirmation before executing terminal commands (except those in the Deny list). This provides the agent with the maximum ability to operate over long periods without intervention, but also has the highest risk of the agent executing an unsafe terminal command.": "代理行終端機指令之前唔會問你確認（拒絕清單入面嘅除外）。咁樣代理可以長時間自主運作，但係執行唔安全指令嘅風險亦最高。",
+    "Enable browser agent": "開啟瀏覽器代理",
+    "Let the agent open URLs, read web pages, and interact with browser content. This gives the agent access to important (and often critical) knowledge and methods of validation, but any browser integration does increase exposure to external malicious parties for security exploits.": "等代理可以開網址、讀網頁同操作瀏覽器內容。咁樣代理可以拎到重要資料同做驗證，但駁通瀏覽器都會增加受外部惡意攻擊嘅風險。",
+    "Block all browser JavaScript execution.": "封鎖晒所有瀏覽器 JavaScript 執行。",
+    "Prompt for approval before running browser scripts.": "行瀏覽器腳本之前先問你批准。",
+    "Allow full browser script execution without prompting.": "唔使問准就直接執行完整瀏覽器腳本。",
+    "Hide name and email": "收埋姓名同電郵",
+    "Hide your name, email, and profile photo from the greeting, settings, and feedback screens.": "喺歡迎畫面、設定同意見回饋畫面收埋你嘅姓名、電郵同頭像。",
+    "Include Jetski default customizations": "包含 Jetski 預設自訂項目",
+    "Labs": {
+      "[role=\"dialog\"]": "實驗室"
+    },
+    "Nickname": {
+      "[role=\"dialog\"]": "暱稱"
+    },
+    "App": {
+      "[role=\"dialog\"]": "應用程式"
+    },
+    "Default workspace VCS": "預設工作區版本控制 (VCS)",
+    "VCS used when creating a new workspace, including workspaces generated based off your initial prompt.": "開新工作區（包埋跟住初始提示詞自動開嘅工作區）嗰陣用嘅版本控制系統。",
+    "Default Cog repository": "預設 Cog 倉庫",
+    "Git-on-Borg repository used when creating a new Cog workspace from your initial prompt (e.g., chromium/chromium/src or android/platform/superproject).": "跟據初始提示詞開新 Cog 工作區時用嘅 Git-on-Borg 倉庫（例如 chromium/chromium/src 或 android/platform/superproject）。",
+    "Default Cog branch / ref": "預設 Cog 分支 / 引用",
+    "Optional branch or ref used when creating a new Cog workspace (defaults to main if unset).": "開新 Cog 工作區時用嘅可選分支或者引用（唔填就預設用 main）。",
+    "Sync JJ worktrees to head": "將 JJ 工作樹同步到最新提交",
+    "Sync newly created JJ worktrees to head when starting a conversation.": "開新對話嗰陣將新建嘅 JJ 工作樹同步到最新提交 (head)。",
+    "Use full VCS clones for Best of N": "為 Best of N 用完整 VCS 複製",
+    "Use full Git clones for Best of N": "為 Best of N 用完整 Git 複製",
+    "Give each Best of N fork a full clone of your workspace, including its local commit history. Choosing a winner then gives your workspace that fork's state, so the commits it made are kept. Forks take longer to create than the default CitC clone.": "俾每個 Best of N 分叉都有完整工作區複製（包埋本機提交紀錄）。揀咗勝出分支之後，工作區會轉做嗰個狀態同留低啲提交。建立時間會比預設 CitC 複製長啲。",
+    "Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay. Each fork is then a real repository, so commits it makes are kept when you choose it as the winner. Forks take longer to create, and the wait grows with the size of your repository.": "幫每個 Best of N 分叉開獨立嘅 Git 倉庫複製，而唔係用寫入時複製疊層。每個分叉都係真倉庫，揀咗做贏家就會留低啲提交。建立時間會長啲，倉庫越大等越耐。",
+    "Console Telemetry": "控制台遙測",
+    "Print telemetry to the console": "將遙測輸出到控制台",
+    "Logs each telemetry event to the browser's DevTools console as it fires, with the click or key that caused it. Stays on across reloads until you turn it off.": "每次觸發遙測事件，都會連同引發佢嘅點擊或者按鍵寫入瀏覽器 DevTools 控制台。除非你手動閂咗，否則重新載入後仲會開住。",
+    "Custom Flags": "自訂旗標",
+    "Search flags": "搜尋旗標",
+    "No matching flags": "冇符合嘅旗標",
+    "Custom flag to turn on": "要開啟嘅自訂旗標",
+    "Turn on a flag you don't have": "開啟暫時未列出嘅旗標",
+    "This client was started with no custom flags.": "呢個客戶端啟動嗰陣冇帶任何自訂旗標。",
+    "No custom flag matches your search.": "冇自訂旗標符合你嘅搜尋。",
+    "Reset overrides": "重設覆寫項",
+    "Flags come from Mendel experiments and from the host app. Overrides are local to this browser and change how every feature gated on the flag resolves. Some features are only read at startup — reload the window if a change does not take effect.": "旗標嚟自 Mendel 實驗同宿主應用。覆寫設定只會留喺呢個瀏覽器，並影響所有靠該旗標開關嘅功能。部分功能淨係開機先讀——改完唔生效就重載視窗。",
+    "Feature Environment Override": "功能環境覆寫",
+    "Override feature environment": "覆寫功能環境",
+    "When enabled, the values below replace the auto-detected OS, host, and user type used for feature gating.": "開咗之後，下面填嘅值會取代用嚟判斷功能開關嘅自動偵測系統、宿主同用戶類型。",
+    "Simulate running on a different OS.": "模擬喺唔同操作系統上面運行。",
+    "Host environment": "宿主環境",
+    "Simulate a different host (Electron, desktop or mobile Web, Extension, remote control, or installed PWA).": "模擬唔同宿主環境（Electron、電腦/手機 Web、擴充功能、遙控或者已安裝嘅 PWA）。",
+    "User type": "用戶類型",
+    "Simulate a different user cohort (Google, External, Enterprise).": "模擬唔同用戶群組（Google、外部用戶、企業用戶）。",
+    "Voice engine address": "語音引擎地址",
+    "ELMO Composite": "ELMO 複合音色",
+    "Run Jetski Live on the ELMO composite voice actor.": "用 ELMO 複合語音聲線運行 Jetski Live。",
+    "Custom…": "自訂…",
+    "Type a voice variant name, such as rev27.": "輸入語音變體名，例如 rev27。",
+    "Workspace URI Switcher": "工作區 URI 切換器",
+    "Workspace URI query parameter": "工作區 URI 查詢參數",
+    "Current parameter:": "目前參數：",
+    "Select or enter a workspace URI": "揀選或者輸入工作區 URI",
+    "Workspace URI to switch to": "要切換去嘅工作區 URI",
+    "No matching project folders. Apply to use the custom URI.": "冇符合嘅專案資料夾。撳「套用」就可以用自訂 URI。",
+    "Sort and filter conversations": "排序同篩選對話",
+    "Filter workspaces": "篩選工作區",
+    "Filter projects": "篩選專案",
+    "Sort Workspaces": "排序工作區",
+    "Sort Projects": "排序專案",
+    "Project + Worktree": "專案 + 工作樹",
+    "Workspace + Worktree": "工作區 + 工作樹",
+    "Only Archived": "淨係封存咗",
+    "Only Automations": "淨係自動化",
+    "Recent Conversations": "最近對話",
+    "Show in Sidebar": "喺側邊欄顯示",
+    "Loading conversations...": "載入緊對話…",
+    "Untitled Conversation": "未命名對話",
+    "The conversation is read-only": "呢段對話只可讀取",
+    "Use Existing": "用現有目錄",
+    "Select Folder(s)": "揀選資料夾",
+    "Select Resource(s)": "揀選資源",
+    "Repo": {
+      "[role=\"menu\"], [role=\"dialog\"]": "代碼倉庫"
+    },
+    "Subtitles": {
+      "[role=\"menu\"], [role=\"dialog\"]": "副標題"
+    },
+    "Decorations": {
+      "[role=\"menu\"], [role=\"dialog\"]": "裝飾標記"
+    },
+    "Last User Prompt": "對上一次用戶提問",
+    "Manual Order": "手動次序",
+    "Apps": "應用程式",
+    "Category": "分類",
+    "Clear category": "清除分類",
+    "Connected": "已連接",
+    "Reconnect": "重新連接",
+    "Loading apps...": "載入緊應用程式…",
+    "No apps available.": "暫時冇可用應用程式。",
+    "No apps connected yet. Connect one from Marketplace.": "仲未連接任何應用程式，可以去市集連接一個。",
+    "Apps connected to your account": "已經連接到你帳戶嘅應用程式",
+    "Sign in to an app once and your agent can use it on any device. Newly connected apps are available in new conversations. Open an app to see the account it uses or to disconnect it.": "登入一次應用程式，你嘅代理就可以喺任何裝置上面用。新連好嘅應用程式會喺新對話生效。打開應用程式就可以睇用緊邊個帳戶或者斷開連接。",
+    "Failed to load your customizations. Please try again.": "載入自訂設定失敗，請重試。",
+    "Failed to upload skill.": "上載技能失敗。",
+    "Failed to open folder picker.": "打開資料夾選擇器失敗。",
+    "Failed to read skill folder.": "讀取技能資料夾失敗。",
+    "Creating Fork...": "開緊分叉…",
+    "Fork in Current Workspace": "喺目前工作區分叉",
+    "Fork in Shared Workspace": "喺共用工作區分叉",
+    "Fork in New Workspace": "喺新工作區分叉",
+    "Shares this repository, with a working copy of its own. Uncommitted changes stay behind.": "共用同一個倉庫並有獨立工作副本；未提交嘅改動會留喺原位。",
+    "A copy of the workspace snapshot recorded at this step.": "建立呢一步所紀錄工作區快照嘅副本。",
+    "A full copy of this workspace, uncommitted changes included.": "建立呢個工作區嘅完整副本（包埋未提交嘅改動）。",
+    "Rewinds the conversation only. Files in this workspace stay as they are now.": "只係回溯對話內容；呢個工作區入面嘅檔案會保持現狀。",
+    "Keeps working in this workspace. Nothing is copied.": "繼續喺呢個工作區做嘢，唔會複製任何嘢。",
+    "Creating worktree for the forked conversation...": "幫緊分叉對話開工作樹…",
+    "Creating workspace for the forked conversation...": "幫緊分叉對話開工作區…",
+    "Creating the forked conversation...": "開緊分叉對話…",
+    "The server returned no conversation to fork into.": "伺服器冇傳回可以分叉嘅目標對話。"
   },
   "rules": [
     [
@@ -3016,6 +3236,81 @@
       "^Your plan's baseline quota will refresh on (.+?)\\. To continue using this model now, enable AI Credit overages\\.$",
       "",
       "你目前方案嘅基礎配額將會喺 $1 刷新。如果想即刻繼續用呢個模型，請開啟 AI 額度超額計費。"
+    ],
+    [
+      "^Configure global network secrets and environment variables for your (.+?) environments\\.$",
+      "",
+      "幫你嘅 $1 環境設定全域網絡密鑰同環境變數。"
+    ],
+    [
+      "^Configure global network secrets for your (.+?) environments\\.$",
+      "",
+      "幫你嘅 $1 環境設定全域網絡密鑰。"
+    ],
+    [
+      "^Replace environment variable:\\s*(.+)$",
+      "",
+      "替換環境變數：$1"
+    ],
+    [
+      "^Replace secret:\\s*(.+)$",
+      "",
+      "替換密鑰：$1"
+    ],
+    [
+      "^Add environment variable:\\s*(.+)$",
+      "",
+      "加環境變數：$1"
+    ],
+    [
+      "^Add network secret:\\s*(.+)$",
+      "",
+      "加網絡密鑰：$1"
+    ],
+    [
+      "^Environment variable \"(.+?)\" is reserved by the system and cannot be used\\. Choose a different (key|name)\\.$",
+      "",
+      "環境變數「$1」係系統保留名用唔到，請轉過另一個名。"
+    ],
+    [
+      "^Give each Best of N fork a full clone of your workspace, including its local commit history\\. Choosing a winner then gives your workspace that fork's state, so the commits it made are kept\\. Forks take longer to create than the default CitC clone\\. See (.+)\\.$",
+      "",
+      "俾每個 Best of N 分叉都有完整工作區複製（包埋本機提交紀錄）。揀咗勝出分支之後，工作區會轉做嗰個狀態同留低啲提交。建立時間會比預設 CitC 複製長啲。詳情睇 $1。"
+    ],
+    [
+      "^Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay\\. Each fork is then a real repository, so commits it makes are kept when you choose it as the winner\\. Forks take longer to create, and the wait grows with the size of your repository\\. See (.+)\\.$",
+      "",
+      "幫每個 Best of N 分叉開獨立嘅 Git 倉庫複製，而唔係用寫入時複製疊層。每個分叉都係真倉庫，揀咗做贏家就會留低啲提交。建立時間會長啲，倉庫越大等越耐。詳情睇 $1。"
+    ],
+    [
+      "^Reset (\\d+) overrides?$",
+      "",
+      "重設 $1 項覆寫"
+    ],
+    [
+      "^Not referenced by any feature \\((\\d+)\\)$",
+      "",
+      "未被任何功能引用 ($1)"
+    ],
+    [
+      "^Sort and filter conversations \\((\\d+) active\\)$",
+      "",
+      "排序同篩選對話（生效緊 $1 項）"
+    ],
+    [
+      "^No apps found for \"(.+)\"\\.$",
+      "",
+      "搵唔到符合「$1」嘅應用程式。"
+    ],
+    [
+      "^(\\d+) days?$",
+      "",
+      "$1 日"
+    ],
+    [
+      "^\\(([\\d,]+) tokens\\)$",
+      "",
+      "($1 tokens)"
     ]
   ],
   "timeRules": [
