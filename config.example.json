@@ -15,6 +15,7 @@
   "usageStatsEnabled": true,
   "inlineStats": true,
   "ringMode": "context",
+  "nativeContextRing": "hide",
   "turnBadges": true,
   "hudTopBar": true,
   "hudTopBarMode": "remaining",

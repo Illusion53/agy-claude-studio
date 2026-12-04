@@ -153,6 +153,7 @@ const DEFAULT_CONFIG = {
   usageStatsEnabled: true,
   inlineStats: true,
   ringMode: 'context',
+  nativeContextRing: 'hide',
   turnBadges: true,
   hudTopBar: true,
   hudTopBarMode: 'remaining',
@@ -200,7 +201,8 @@ const CONFIG_VALIDATORS = {
   pinRightPane: ['off', 'studio'],
   usageStatsEnabled: 'boolean',
   inlineStats: 'boolean',
-  ringMode: ['context', 'context-used', 'quota', 'quota-used'],
+  ringMode: ['context', 'context-used', 'quota', 'quota-used', 'off'],
+  nativeContextRing: ['hide', 'auto'],
   turnBadges: 'boolean',
   hudTopBar: 'boolean',
   hudTopBarMode: ['remaining', 'used'],
@@ -342,6 +344,9 @@ function sanitizeConfig(raw) {
   out.pinnedToolbarPlugins = sanitizePinnedToolbarPlugins(out.pinnedToolbarPlugins);
   if (!CONFIG_VALIDATORS.ringMode.includes(out.ringMode)) {
     out.ringMode = DEFAULT_CONFIG.ringMode;
+  }
+  if (!CONFIG_VALIDATORS.nativeContextRing.includes(out.nativeContextRing)) {
+    out.nativeContextRing = DEFAULT_CONFIG.nativeContextRing;
   }
   if (!CONFIG_VALIDATORS.hudTopBarMode.includes(out.hudTopBarMode)) {
     out.hudTopBarMode = DEFAULT_CONFIG.hudTopBarMode;
@@ -1212,6 +1217,7 @@ const REMOVE_EXPRESSION = `(() => {
     root.removeAttribute('data-ag-cs-periodic');
     root.removeAttribute('data-ag-cs-step-timeline');
     root.removeAttribute('data-ag-cs-wf-summary');
+    root.removeAttribute('data-ag-cs-native-ctx-ring');
     root.removeAttribute('data-ag-cs-host-theme');
     root.removeAttribute('data-ag-cs-glass');
     root.removeAttribute('data-ag-cs-home-ripple');

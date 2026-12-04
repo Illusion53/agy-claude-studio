@@ -726,9 +726,10 @@
       }
       if (!baseBg) baseBg = dark ? { r: 24, g: 24, b: 27, a: 1 } : { r: 250, g: 249, b: 245, a: 1 };
 
-      // Prefer the actual top-right caption surface (v2.37+ window-controls-reserve or legacy title-menu-bar).
+      // Prefer the actual top-right caption surface (v2.37+ window-controls-reserve, v2.38+ legacy reserve, or title-menu-bar).
       const titleBar =
         document.querySelector('[data-testid="window-controls-reserve"]') ||
+        document.querySelector('[data-testid="legacy-window-controls-reserve"]') ||
         document.querySelector('[data-testid="title-menu-bar"]');
       let bg = baseBg;
       if (titleBar) {
@@ -805,6 +806,11 @@
       cfg.stepTimelineStyle === 'card' ? 'card' : cfg.stepTimelineStyle === 'off' ? 'off' : 'guide'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
+    const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && cfg.ringMode !== 'off';
+    const showNativeCtxRing =
+      !studioRingActive ||
+      (cfg.nativeContextRing === 'auto' && isQuotaRingMode(cfg.ringMode));
+    setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
@@ -11335,6 +11341,14 @@
       if (cacheEl) cacheEl.textContent = cacheTxt;
     }
 
+    if (cfg.ringMode === 'off') {
+      if (ringBtn) ringBtn.remove();
+      if (footer.getAttribute?.('data-ag-cs-has-hud-widgets') !== '1') {
+        footer.setAttribute?.('data-ag-cs-has-hud-widgets', '1');
+      }
+      return;
+    }
+
     const pct = Math.max(0, Math.min(100, ring.pct));
     const ringDisplay = ring.display === 'used' ? 'used' : 'remaining';
     const r = 5.5;
@@ -18656,6 +18670,7 @@
           'data-ag-cs-composer',
           'data-ag-cs-step-timeline',
           'data-ag-cs-wf-summary',
+          'data-ag-cs-native-ctx-ring',
           'data-ag-cs-logo-ink',
           'data-ag-cs-gemini-loader',
           'data-ag-cs-sidebar',

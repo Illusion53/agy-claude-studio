@@ -29,6 +29,8 @@ const ALL_OFF_CONFIG = {
   pinRightPane: 'off',
   usageStatsEnabled: false,
   inlineStats: false,
+  ringMode: 'off',
+  nativeContextRing: 'hide',
   turnBadges: false,
   hudTopBar: false,
   hudBottomBar: false,
@@ -490,6 +492,16 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
       ['accent', 'foreground', 'host'],
       `${lang} logoInk must include host native icon option`,
     );
+    assert.deepEqual(
+      Array.from(items.ringMode[2], ([v]) => v),
+      ['context', 'context-used', 'quota', 'quota-used', 'off'],
+      `${lang} ringMode must include off native option`,
+    );
+    assert.deepEqual(
+      Array.from(items.nativeContextRing[2], ([v]) => v),
+      ['hide', 'auto'],
+      `${lang} nativeContextRing must include hide and auto options`,
+    );
   }
 
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, Array.from(g.keys)]));
@@ -517,6 +529,8 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.SUB_ROW_KEYS.size, 0, 'all dependent rows use flat full-width Claude style');
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
 
   const t = api.TEXTS.en;
   assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
@@ -636,6 +650,7 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     // Active only when a specific feature switch is ON
     if (/data-ag-cs-(glass|composer|sidebar|sidebar-compact|effort-accent|smooth-caret|periodic|gemini-loader|home-ripple|rim|wf-summary|fx-glass|fx-glow|fx-media|fx-scrollbar|fx-terminal|fx-voice)=["']?on/.test(sel)) return true;
     if (/data-ag-cs-step-timeline=["']?(guide|card)/.test(sel)) return true;
+    if (/data-ag-cs-native-ctx-ring=["']?hide/.test(sel)) return true;
     if (/data-ag-cs-home=["']?(studio|classic)/.test(sel)) return true;
     if (/data-ag-cs-effort-slider=["']?(claude|chatgpt|on)/.test(sel)) return true;
     if (/data-ag-cs-logo-ink=["']?(accent|foreground)/.test(sel)) return true;
