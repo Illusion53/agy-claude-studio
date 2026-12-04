@@ -669,7 +669,9 @@ async function translateText({
   try {
     return await task;
   } finally {
-    inFlightRequests.delete(cacheKey);
+    if (inFlightRequests.get(cacheKey) === task) {
+      inFlightRequests.delete(cacheKey);
+    }
   }
 }
 
