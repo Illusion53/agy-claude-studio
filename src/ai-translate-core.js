@@ -68,14 +68,20 @@ function resolveAiTranslateDataDir(env = process.env, fallbackDir = null) {
   if (cdpResolved) {
     return cdpResolved;
   }
-  if (fallbackDir) {
-    return path.resolve(String(fallbackDir));
+  if (fallbackDir !== undefined && fallbackDir !== null && fallbackDir !== '') {
+    if (typeof fallbackDir !== 'string') {
+      throw new TypeError(`Expected fallbackDir to be a string, got ${typeof fallbackDir}`);
+    }
+    return path.resolve(fallbackDir);
   }
   return path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-claude-studio');
 }
 
 function getAiTranslateConfigPath(dataDir) {
-  const dir = dataDir ? path.resolve(String(dataDir)) : resolveAiTranslateDataDir();
+  if (dataDir !== undefined && dataDir !== null && dataDir !== '' && typeof dataDir !== 'string') {
+    throw new TypeError(`Expected dataDir to be a string, got ${typeof dataDir}`);
+  }
+  const dir = dataDir ? path.resolve(dataDir) : resolveAiTranslateDataDir();
   return path.join(dir, 'ai-translate.json');
 }
 

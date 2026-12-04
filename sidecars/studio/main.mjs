@@ -3507,19 +3507,19 @@ async function testNotifyApi(
 
   let title = '🔔 [Claude Studio] 测试推送通知';
   let body =
-    '通道连接验证成功！后续当 Antigravity 完成耗时任务或执行异常时，将通过 Stop Hook 以 0 Token 自动推送到你的手机。';
+    '通道连接验证成功！后续当 Antigravity 完成耗时任务或执行异常时，将由本地 Stop Hook 自动推送到你的手机（不消耗模型上下文）。';
   if (language === 'en') {
     title = '🔔 [Claude Studio] Test Push Notification';
     body =
-      'Connection verified! Mobile notifications will trigger automatically with 0 extra tokens when tasks finish or error.';
+      'Connection verified! Mobile notifications will trigger automatically via the local Stop Hook when tasks finish or error (without consuming model context).';
   } else if (language === 'ja') {
     title = '🔔 [Claude Studio] テスト通知';
     body =
-      'プッシュ設定のテストに成功しました。タスク完了・エラー時に Stop Hook 経由で 0 Token 通知します。';
+      'プッシュ設定のテストに成功しました。タスク完了・エラー時にローカルの Stop Hook 経由で自動通知します（モデルコンテキストを消費しません）。';
   } else if (language === 'zh-TW' || language === 'yue') {
     title = '🔔 [Claude Studio] 測試推播通知';
     body =
-      '連線驗證成功！後續當 Antigravity 完成耗時任務或執行異常時，將透過 Stop Hook 以 0 Token 自動推播至手機。';
+      '連線驗證成功！後續當 Antigravity 完成耗時任務或執行異常時，將由本地 Stop Hook 自動推播至手機（不消耗模型上下文）。';
   }
 
   const msg = {

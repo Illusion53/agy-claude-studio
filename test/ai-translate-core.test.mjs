@@ -730,3 +730,11 @@ test('thoughtTranslate runtime and watcher bridge enforce receivePrerelease gate
   assert.equal(await checkStrict('http://127.0.0.1:3000/preview.html', 'http://127.0.0.1:3000/preview.html'), false);
   assert.equal(await checkStrict('file:///C:/Users/demo/preview.html', 'file:///C:/Users/demo/preview.html'), false);
 });
+
+test('resolveAiTranslateDataDir and getAiTranslateConfigPath reject non-string truthy inputs with TypeError', () => {
+  for (const invalid of [{}, { toString: () => 'evil' }, 123, true, ['x']]) {
+    assert.throws(() => aiTranslateCore.resolveAiTranslateDataDir({}, invalid), TypeError);
+    assert.throws(() => aiTranslateCore.getAiTranslateConfigPath(invalid), TypeError);
+  }
+  assert.equal(fs.existsSync(path.resolve('[object Object]')), false);
+});

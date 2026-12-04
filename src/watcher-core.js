@@ -203,7 +203,7 @@ async function startWatchController(options = {}) {
           const fileAction = msg?.action === 'fileLinkAction';
           const translateAction = msg?.action === 'translateText';
           const strictSource = fileAction || translateAction;
-          if ((strictSource || msg?.key === 'fileLinkContextMenu') && !await trustedSource(executionContextId, strictSource)) return;
+          if (!await trustedSource(executionContextId, strictSource)) return;
           if (msg && msg.action === 'syncPeriodicElements') {
             const requestId = String(msg.requestId || '');
             if (periodicSyncInFlight) {

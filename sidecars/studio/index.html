@@ -7820,12 +7820,20 @@
     }
 
     window.addEventListener('message', (ev) => {
-      if (ev.data?.type === 'theme-change') {
-        const bg = ev.data?.payload?.cssVariables?.['--background'];
-        syncHostThemeAttr(bg);
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => syncHostThemeAttr());
-        }
+      if (ev.source !== window.parent) return;
+      if (!isAllowedParentOrigin(ev.origin)) return;
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object' || msg.type !== 'theme-change') return;
+      const payload = msg.payload;
+      if (payload !== undefined && (!payload || typeof payload !== 'object' || Array.isArray(payload))) return;
+      const cssVars = payload?.cssVariables;
+      if (cssVars !== undefined && (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars))) return;
+      const rawBg = cssVars?.['--background'];
+      if (rawBg !== undefined && typeof rawBg !== 'string') return;
+      const bg = typeof rawBg === 'string' ? rawBg.trim().slice(0, 64) : undefined;
+      syncHostThemeAttr(bg);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => syncHostThemeAttr());
       }
     });
     if (typeof window.matchMedia === 'function') {
