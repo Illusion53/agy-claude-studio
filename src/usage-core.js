@@ -2052,6 +2052,21 @@
       .trim();
   }
 
+  function includesNormalizedModelToken(haystack, needle) {
+    if (!haystack || !needle) return false;
+    const isTokenChar = (ch) => /[a-z0-9._-]/i.test(ch);
+    let idx = haystack.indexOf(needle);
+    while (idx !== -1) {
+      const before = idx > 0 ? haystack[idx - 1] : '';
+      const after = idx + needle.length < haystack.length ? haystack[idx + needle.length] : '';
+      if ((!before || !isTokenChar(before)) && (!after || !isTokenChar(after))) {
+        return true;
+      }
+      idx = haystack.indexOf(needle, idx + 1);
+    }
+    return false;
+  }
+
   function classifyQuotaFallbackProvider(label, modelIdStr) {
     const text = `${String(label || '')} ${String(modelIdStr || '')}`;
     if (/\b(?:claude|sonnet|opus|haiku|gpt|openai)\b/i.test(text)) return 'claude_gpt';
@@ -2392,7 +2407,7 @@
           modelConfigs.find((m) => normalizeQuotaFamilyName(m.label).toLowerCase() === normTarget)) ||
         modelConfigs.find((m) => {
           const clean = normalizeQuotaFamilyName(m.label).toLowerCase().replace(/[()]/g, '').trim();
-          return Boolean(clean && lower.includes(clean));
+          return Boolean(clean && includesNormalizedModelToken(lower, clean));
         }) ||
         null;
     }
