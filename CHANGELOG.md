@@ -2,6 +2,66 @@
 
 All notable changes to **Claude Studio (`agy-claude-studio`)** and its upstream base **AGY Claude Style (`0DNANCY/agy-claude-style`)** are documented in this file.
 
+## [v2.4.0] - 2026-12-04
+
+> [中文](#v240-更新亮点) · [English](#whats-new-in-v240)
+
+### v2.4.0 更新亮点
+
+`v2.4.0` 是一次面向日常体验与底层稳定性的大版本更新：新增消息流步骤卡片与折叠头统计摘要（[#5](https://github.com/eosglyph/agy-claude-studio/issues/5)）、配额耗尽自动重试、9 栏侧边设置轨与实验性思考过程翻译，支持每一项改动单独开关（全部关闭即可还原原版界面），并完成 Antigravity `v2.37.0`–`v2.38.0` 全面适配、配额被动缓存与多轮性能优化。
+
+#### 新功能
+
+- **消息流步骤视觉升级与折叠头统计摘要（[#5](https://github.com/eosglyph/agy-claude-studio/issues/5)）**：展开后的思考块与工具步骤支持「Claude 卡片（默认）/ 导引线 / 关闭」三种风格及 8 类线框动作图标；原生「已运行」折叠头右侧新增轻量统计摘要（进度数、工具步数与思考次数），收起状态也能一眼了解执行规模。
+- **配额耗尽自动重试与 Claude 风格限额卡片（[#11](https://github.com/eosglyph/agy-claude-studio/issues/11)）**：遇到模型额度耗尽提示时可勾选「额度恢复后自动重试」，自动解析重置时刻并按 `+1 / +5 / +30 分钟` 三档退避重试；同时将原生限额提示整理为精简底条与对话内统一限额卡片，手动干预或切换会话时自动撤回。
+- **设置页 9 栏侧边图标轨与实验性思考过程翻译（[#9](https://github.com/eosglyph/agy-claude-studio/issues/9)）**：设置页重组为左侧 9 栏贴边图标轨（独立拆分「效率」与「实验」分组、多语种词库单行折叠、毛玻璃提示胶囊）；开启测试版通道后可在「实验」栏启用思考过程翻译，支持三态切换、自动展开与自备 Gemini API Key 精翻。
+- **按需自由开关，全关即还原原版界面**：补齐「限额恢复自动重试」「`/compact` 增强」与「跟随宿主 Logo」选项；每一项改动都可单独关闭，把所有功能开关关掉后，界面样式、快捷键与后台监听都会彻底休眠，不用卸载就能一键回到 Antigravity 原版外观与交互。
+
+#### 优化与调整
+
+- **Antigravity `v2.37.0`–`v2.38.0` 适配与互补双环**：对接原生上下文指示器并默认开启「互补双环」（原生环显示上下文，Studio 环专注模型配额剩余 / 已用，也可关闭交还原生）；移除与原生图标重复的周期表紫色入口（点击模型名直开），重塑输入框时自动隐藏冲突的季节叠层，并补全 `v2.37`–`v2.38` 4 语种词条与工具分组摘要翻译。
+- **配额查询改为被动读取本地缓存（[#12](https://github.com/eosglyph/agy-claude-studio/issues/12)）**：移除每 25 秒的后台自动额度轮询，直接复用宿主本地配额缓存，手动刷新增加 180 秒冷却保护。
+- **热路径性能与翻译传输再减负**：移除 53 处宽范围样式选择器并优化多处高频 DOM 扫描与布局测量，消除稳态冗余重排与关闭态后台开销；全链路翻译升级为 POST 分段传输，突破 URL 长度上限，避免思考过程、插件市场与更新日志长文本被截断。
+- **技能指南、更新日志脚本与默认体验升级**：Antigravity 更新日志脚本升级为总览表、完整章节与批量翻译输出；内置技能同步补充 Windows 非 TUN 代理排查指引；开箱默认启用步骤卡片样式，并清理历史废弃脚本。
+
+#### 问题修复
+
+- **修复 `v2.37+` 无边框布局与内置浏览器兼容**：修正无边框窗口下常驻右栏顶部安全区与折叠按钮遮挡、打开内置浏览器时画面黑屏，以及三栏模式下辅助浏览器宽度收口问题。
+- **修复看图灯箱遮挡、标题栏取色与拖拽高亮（[#10](https://github.com/eosglyph/agy-claude-studio/issues/10)）**：修正毛玻璃模式下全屏看图顶部操作胶囊被高图遮挡、Windows 右上角窗口三键取色偏差、跨明暗主题边框高光，以及文件拖入输入框时高亮溢出。
+- **修复 `v2.37` 对话正文误翻与模型抽屉交互**：保护助手正文区域不被界面汉化误翻；修复模型抽屉状态同步与套餐锁定分组过滤，并补齐元素周期表 `Extra High` 选项与编排器偏好同步。
+- **修复 15+ 项跨平台与日常稳定性问题**：涵盖带 BOM 配置文件保护、`/compact` 后旧统计残留清理、删除会话后保留首页历史用量统计、宽表格横向滚动、双滚动条与丝滑光标越界、小螃蟹与滑块拖拽中断复位、代理环境下本地回环防控制室白屏、Windows 热更新/卸载目录锁死与重启代理传递安全，以及安装器 High-DPI 缩放与自删兼容。
+
+---
+
+### What's New in v2.4.0
+
+`v2.4.0` is a major feature and stability release introducing stream step cards with lightweight Worked-for header summaries ([#5](https://github.com/eosglyph/agy-claude-studio/issues/5)), quota auto-retry, a 9-rail Settings layout with experimental thought translation, full per-feature toggles that cleanly restore stock Antigravity when turned off, full Antigravity `v2.37.0`–`v2.38.0` compatibility, passive quota caching, and extensive performance hardening.
+
+#### New Features
+
+- **Stream Step Visuals & Worked-for Header Summary ([#5](https://github.com/eosglyph/agy-claude-studio/issues/5))**: Style expanded reasoning and tool steps with **Claude Card (default)**, **Guide Line**, or **Off** plus 8 wireframe action icons, and show lightweight progress, tool-step, and reasoning counts right beside the native **Worked for** header even when collapsed.
+- **Quota Auto-Retry & Unified Claude Quota Cards ([#11](https://github.com/eosglyph/agy-claude-studio/issues/11))**: Opt in to automatic retry after model quota resets with `+1 / +5 / +30 min` backoff, paired with a slim bottom bar and unified in-chat Claude-style quota card that cancels cleanly on manual actions or conversation switches.
+- **9-Rail Settings Panel & Experimental Thought Translation ([#9](https://github.com/eosglyph/agy-claude-studio/issues/9))**: Reorganized Settings into a 9-icon side rail with dedicated **Efficiency** and **Labs** tabs, 1-line collapsible language packs, and adaptive glass toasts; opt into the pre-release channel to unlock **Labs** thought-summary translation (tri-state toggle, auto-expand, and optional BYOK Gemini API key).
+- **Every Feature Toggleable — Turn All Off for Stock UI**: Added toggles for **Quota Auto-Retry**, **`/compact` Enhancements**, and **Host Default Logo**; disable any tweak individually, or turn every toggle off to put styling, listeners, and background timers completely to sleep and return to stock Antigravity without uninstalling.
+
+#### Improvements
+
+- **Antigravity `v2.37.0`–`v2.38.0` Support & Complementary Dual Rings**: Paired the native context indicator with a default-on **Dual Rings** mode (native ring for context, Studio ring for quota left/used, or disable Studio's ring), removed the duplicate periodic sparkle icon (click the model name directly), hid conflicting seasonal composer overlays when restyled, and updated 4-language packs including tool-group summary phrases.
+- **Passive Local Quota Cache ([#12](https://github.com/eosglyph/agy-claude-studio/issues/12))**: Removed 25-second background quota polling in favor of passively reading the host's local quota cache, with a 180-second manual refresh cooldown.
+- **Lower Hot-Path Overhead & Chunked POST Translation**: Eliminated 53 broad style selectors and added caching/dirty guards across frequent DOM scans and layout measurements, removing steady-state reflows and off-state background work; upgraded translation requests to chunked POST bodies so long thought, marketplace, and changelog texts are no longer truncated by URL length limits.
+- **Skills, Changelog Fetcher & Defaults**: Upgraded the built-in Antigravity changelog script with an overview table, full sections, and batched translation; added Windows non-TUN proxy troubleshooting to built-in skills; enabled Card step visuals by default and removed legacy companion scripts.
+
+#### Bug Fixes
+
+- **Fix `v2.37+` Inset-Shell & Built-in Browser Compatibility**: Fixed persistent dock top safe-area alignment and collapse-button overlap in frameless windows, black screens in the built-in browser hole, and auxiliary browser width clamping.
+- **Fix Media Lightbox, Titlebar Controls & Drag Highlight ([#10](https://github.com/eosglyph/agy-claude-studio/issues/10))**: Fixed floating lightbox controls falling behind tall images under frosted glass, Windows titlebar control color mismatches, cross-theme shell edge contrast, and composer drag-over highlight overflow.
+- **Fix `v2.37` Prose Mistranslation & Model Picker Sync**: Shielded agent response prose from UI translation, kept model drawer state in sync while filtering plan-locked groups, and added periodic `Extra High` and orchestrator preference sync.
+- **15+ Cross-Platform & Stability Fixes**: Resolved UTF-8 BOM config preservation, stale breakdown state after `/compact`, preserving home usage totals after deleting conversations, wide table horizontal scrolling, double scrollbars, smooth-caret overflow, pointer-cancel resets for the crab and slider, loopback proxy bypass to prevent blank Studio panels, Windows directory locking during upgrades, safer relaunch proxy passing, and Windows installer High-DPI scaling/self-cleanup.
+
+**Full Changelog**: https://github.com/eosglyph/agy-claude-studio/compare/v2.3.1...v2.4.0
+
+---
+
 ## [v2.3.1] - 2026-12-01
 
 > [中文](#v231-更新亮点) · [English](#whats-new-in-v231)
