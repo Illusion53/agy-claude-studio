@@ -48,7 +48,6 @@ const DEFAULT_AI_TRANSLATE_CONFIG = {
   fallbackModel: 'gemma-4-31b-it',
   longTextModel: 'gemini-3.5-flash-lite',
   customPrompt: '',
-  autoTranslateThoughts: false,
 };
 
 const translateCache = new Map();
@@ -126,7 +125,6 @@ function sanitizeAiTranslateConfig(raw, base = DEFAULT_AI_TRANSLATE_CONFIG) {
     fallbackModel: sanitizeOptionalModelId(safeBase.fallbackModel, DEFAULT_AI_TRANSLATE_CONFIG.fallbackModel),
     longTextModel: sanitizeModelId(safeBase.longTextModel, DEFAULT_AI_TRANSLATE_CONFIG.longTextModel),
     customPrompt: sanitizeCustomPrompt(safeBase.customPrompt),
-    autoTranslateThoughts: Boolean(safeBase.autoTranslateThoughts),
   };
   if (!raw || typeof raw !== 'object') return out;
 
@@ -144,9 +142,6 @@ function sanitizeAiTranslateConfig(raw, base = DEFAULT_AI_TRANSLATE_CONFIG) {
   }
   if (Object.prototype.hasOwnProperty.call(raw, 'customPrompt')) {
     out.customPrompt = sanitizeCustomPrompt(raw.customPrompt);
-  }
-  if (typeof raw.autoTranslateThoughts === 'boolean') {
-    out.autoTranslateThoughts = raw.autoTranslateThoughts;
   }
   return out;
 }
@@ -239,7 +234,6 @@ function toPublicAiTranslateConfig(config, env = process.env) {
     fallbackModel: safe.fallbackModel,
     longTextModel: safe.longTextModel,
     customPrompt: safe.customPrompt,
-    autoTranslateThoughts: Boolean(safe.autoTranslateThoughts),
   };
 }
 

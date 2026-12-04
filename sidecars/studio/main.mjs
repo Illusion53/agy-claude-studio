@@ -3569,9 +3569,6 @@ function saveAiTranslateConfigApi(data, { dataDir = resolveAiTranslateDir(), env
     if (typeof input.customPrompt === 'string') {
       patch.customPrompt = input.customPrompt;
     }
-    if (typeof input.autoTranslateThoughts === 'boolean') {
-      patch.autoTranslateThoughts = input.autoTranslateThoughts;
-    }
   }
   const saved = aiTranslateCore.writeAiTranslateConfig(dataDir, patch, true);
   return {
