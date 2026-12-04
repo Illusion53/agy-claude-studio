@@ -1002,3 +1002,182 @@ test('cold userStatus groups shared-pool models without Weekly mislabel and pres
     env.cleanup();
   }
 });
+
+test('readFailed modelQuotaApi cache does not overwrite valid manual snapshot even past 180s cooldown, and recovers cleanly when readFailed clears', async () => {
+  const futureSec = BigInt(1_796_212_000);
+  const env = createPassiveQuotaSandbox({
+    initialStoreState: {
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:00:00Z' },
+      },
+      modelQuotaApi: { queries: {} },
+      userStatus: {},
+    },
+    onManualQuotaFetch() {
+      return Promise.resolve({
+        groups: [
+          {
+            displayName: 'Gemini',
+            buckets: [
+              {
+                bucketId: 'b5h',
+                window: '5h',
+                disabled: false,
+                remaining: { case: 'remainingFraction', value: 0.91 },
+                resetTime: { seconds: futureSec, nanos: 0 },
+              },
+            ],
+          },
+        ],
+      });
+    },
+  });
+
+  try {
+    const res = vm.runInNewContext(
+      cdp.buildInjectExpression({
+        ...cdp.DEFAULT_CONFIG,
+        language: 'zh-CN',
+        mascot: 'off',
+        usageStatsEnabled: true,
+        inlineStats: true,
+        ringMode: 'quota',
+        hudBottomBar: true,
+      }),
+      env.sandbox,
+    );
+    assert.equal(res?.status, 'ok');
+    await new Promise((r) => setTimeout(r, 80));
+
+    const ringBtn = env.footer.querySelector('.ag-cs-context-ring');
+    const botBar = env.card.querySelector('.ag-cs-hud-bottom-bar');
+    ringBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 40));
+
+    let pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop, 'Expected quotas popover to open');
+    assert.equal(env.getQuotaRpcCalls(), 0);
+
+    // 1. Explicit manual refresh yields valid 91.0% snapshot
+    pop.querySelector('button[data-ctx-act="refresh-quota"]').dispatch('click');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(env.getQuotaRpcCalls(), 1);
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual');
+    assert.ok(pop.innerHTML.includes('91.0%'), 'Manual refresh should render 91.0%');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '91%');
+
+    // 2. Host updates modelQuotaApi.queries.all with readFailed: true + stale 1% groups + newer timestamp
+    env.advanceTimeMs(10_000);
+    const failedTs = env.sandbox.Date.now();
+    env.setStoreState({
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:02:00Z' },
+      },
+      modelQuotaApi: {
+        queries: {
+          all: {
+            status: 'fulfilled',
+            endpointName: 'getModelQuota',
+            startedTimeStamp: failedTs - 50,
+            fulfilledTimeStamp: failedTs,
+            data: {
+              readFailed: true,
+              groups: [
+                {
+                  displayName: 'Gemini',
+                  buckets: [
+                    {
+                      bucketId: 'b5h',
+                      window: '5h',
+                      disabled: false,
+                      remaining: { case: 'remainingFraction', value: 0.01 },
+                      resetTime: { seconds: futureSec, nanos: 0 },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+      userStatus: {},
+    });
+    await new Promise((r) => setTimeout(r, 220));
+
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual', 'readFailed host cache must not overwrite manual snapshot');
+    pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop.innerHTML.includes('91.0%'), 'UI must keep 91.0% when host cache has readFailed: true');
+    assert.doesNotMatch(pop.innerHTML, /\b1\.0%/, 'Stale 1.0% readFailed payload must not leak into UI');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '91%');
+
+    // 3. Advance past 180s cooldown and fire intervals: manual 91.0% must STILL survive readFailed host cache
+    env.advanceTimeMs(185_000);
+    env.fireAllIntervals();
+    await new Promise((r) => setTimeout(r, 60));
+
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'manual', 'readFailed host cache must not overwrite manual snapshot even past 180s cooldown');
+    pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop.innerHTML.includes('91.0%'), 'Manual 91.0% must remain intact past 180s when host cache is readFailed');
+    assert.doesNotMatch(pop.innerHTML, /\b1\.0%/, 'Stale 1.0% readFailed payload must not render past 180s');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '91%');
+    assert.equal(env.getQuotaRpcCalls(), 1, 'Passive ticks must make 0 extra RPC calls');
+
+    // 4. Host modelQuotaApi recovers with readFailed: false and fresh 77.0% data -> smoothly switches to modelQuotaApi
+    const recoveredTs = env.sandbox.Date.now() + 1000;
+    env.setStoreState({
+      cascadeTrajectorySummaries: {
+        '99999999-9999-4999-8999-999999999999': { stepCount: 2, lastModifiedTime: '2026-12-02T10:10:00Z' },
+      },
+      modelQuotaApi: {
+        queries: {
+          all: {
+            status: 'fulfilled',
+            endpointName: 'getModelQuota',
+            startedTimeStamp: recoveredTs - 50,
+            fulfilledTimeStamp: recoveredTs,
+            data: {
+              readFailed: false,
+              groups: [
+                {
+                  displayName: 'Gemini',
+                  buckets: [
+                    {
+                      bucketId: 'b5h',
+                      window: '5h',
+                      disabled: false,
+                      remaining: { case: 'remainingFraction', value: 0.77 },
+                      resetTime: { seconds: futureSec, nanos: 0 },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+      userStatus: {},
+    });
+    await new Promise((r) => setTimeout(r, 220));
+
+    assert.equal(env.sandbox.window.__agClaudeStudio.getState().quotaSource, 'modelQuotaApi', 'Valid recovered modelQuotaApi must supersede manual snapshot');
+    pop = env.body.querySelector('.ag-cs-ctx-popover');
+    assert.ok(pop.innerHTML.includes('77.0%'), 'Recovered host modelQuotaApi must render 77.0%');
+    assert.ok(!pop.innerHTML.includes('91.0%'), 'Previous manual 91.0% should be replaced by recovered 77.0%');
+    assert.equal(ringBtn?.querySelector('span')?.textContent, '77%');
+    assert.ok(botBar?.innerHTML.includes('77%'), `Expected bottom HUD bar to update to 77%, got ${botBar?.innerHTML}`);
+    assert.equal(env.getQuotaRpcCalls(), 1, 'Recovery from host store must make 0 extra RPC calls');
+
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('style.css defines .ag-cs-ctx-quota-members badge styling with nowrap and help cursor', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'src', 'style.css'), 'utf8');
+  const membersRule = css.match(/\.ag-cs-ctx-quota-members\s*\{([^}]+)\}/);
+  assert.ok(membersRule, 'Expected .ag-cs-ctx-quota-members rule in src/style.css');
+  assert.match(membersRule[1], /margin-left:\s*auto/);
+  assert.match(membersRule[1], /white-space:\s*nowrap/);
+  assert.match(membersRule[1], /cursor:\s*help/);
+});

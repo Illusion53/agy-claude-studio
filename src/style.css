@@ -2844,6 +2844,14 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
   font-size: 10.5px;
   color: var(--muted-foreground);
 }
+.ag-cs-ctx-quota-members {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 10px;
+  opacity: 0.85;
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
+}
 .ag-cs-ctx-subagent-tag {
   color: #c084fc;
   font-weight: 600;

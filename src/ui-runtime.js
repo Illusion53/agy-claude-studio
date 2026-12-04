@@ -2603,6 +2603,7 @@
     );
     const hostHasNewerApi =
       hostCache.source === 'modelQuotaApi' &&
+      !hostCache.readFailed &&
       (!manualQuotaSnapshot || hostCache.updatedAt >= manualQuotaSnapshot.fetchedAt || manualExpired);
 
     let chosenRaw = null;
