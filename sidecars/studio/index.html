@@ -6368,7 +6368,6 @@
     }
 
     function isRowDimmed(key, cfg) {
-      if (key === 'quotaAutoRetry' && !cfg?.receivePrerelease) return true;
       if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
       if (key === 'homeRipple' && cfg?.homeLayout === 'off') return true;
       if (key === 'pluginPageTranslate' && cfg?.language === 'en') return true;

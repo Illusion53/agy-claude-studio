@@ -59,8 +59,8 @@
       ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
         'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
         'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
-        'fileLinkContextMenu', 'toolbarPluginPin', 'geminiLoader'].every(key => cfg[key] === false) &&
-      !(cfg.receivePrerelease === true && (cfg.thoughtTranslate !== false || cfg.quotaAutoRetry !== false));
+        'fileLinkContextMenu', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
+      !(cfg.receivePrerelease === true && cfg.thoughtTranslate !== false);
   }
 
   // Self-contained: cdp.js embeds this same sweep when no live controller survives.
@@ -14095,7 +14095,7 @@
 
     // Hide duplicate native "View plans" button inside slim bottom bar when in-chat card already proxies it,
     // keeping only the primary overage button ("允许超额") + close × on the right just like Claude Code's "Get more usage".
-    if (actionRow && quotaRetryCore && cfg.receivePrerelease === true && cfg.quotaAutoRetry !== false) {
+    if (actionRow && quotaRetryCore && cfg.quotaAutoRetry !== false) {
       const viewPlansBtn = quotaRetryCore.findTypeBViewPlansButton(card, actionRow);
       if (viewPlansBtn && typeof actionRow.querySelectorAll === 'function') {
         const actionBtns = Array.from(actionRow.querySelectorAll('button, a')).filter(
@@ -16873,7 +16873,7 @@
   function syncQuotaAutoRetry() {
     if (destroyed || !quotaRetryCore) return;
     const htmlHasStyle = Boolean(document.documentElement?.hasAttribute?.('data-ag-cs-style'));
-    if (cfg.receivePrerelease !== true || cfg.quotaAutoRetry === false || !htmlHasStyle) {
+    if (cfg.quotaAutoRetry === false || !htmlHasStyle) {
       if (quotaAutoRetryMounted) teardownQuotaAutoRetry();
       return;
     }

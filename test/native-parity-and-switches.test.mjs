@@ -628,7 +628,6 @@ test('all-switches-off runtime leaves zero quota retry widget, zero compact hint
 
     // Hot toggle ON then OFF for quotaAutoRetry, compactEnhance, and palette
     dom.window.__agClaudeStudio.refreshConfig({
-      receivePrerelease: true,
       quotaAutoRetry: true,
       compactEnhance: true,
       palette: 'claude',
@@ -755,7 +754,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
   dom.body.appendChild(host);
   dom.docEl.setAttribute('data-ag-cs-style', '1');
   const off = { ...ALL_OFF_CONFIG, pluginPageTranslate: true, homeRipple: true, placeholderStyle: 'studio',
-    thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true, quotaAutoRetry: true };
+    thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
   const assertIdle = () => {
     assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
     assert.equal(storeSubs.size, 0);
@@ -771,7 +770,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { nativeContextRing: 'hide' }, { receivePrerelease: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -799,14 +798,12 @@ test('dormancy classification accounts for every default and config validator', 
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
     'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
-    'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand', 'quotaAutoRetry'];
+    'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'];
   for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {
     const val = key === 'nativeContextRing' ? 'hide' : typeof cdp.DEFAULT_CONFIG[key] === 'boolean' ? true : cdp.DEFAULT_CONFIG[key];
     assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
   }
-  for (const key of ['quotaAutoRetry', 'thoughtTranslate']) {
-    assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, [key]: true }), false, key);
-  }
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, thoughtTranslate: true }), false, 'thoughtTranslate');
 });
 
 test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {
