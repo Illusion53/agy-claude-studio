@@ -1,0 +1,125 @@
+name: PR Guard
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  pull-requests: write
+
+jobs:
+  pr-guard:
+    name: Validate Base Branch & PR Title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check base branch and PR title
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) return;
+
+            const MARKER = '<!-- claude-studio-pr-guard -->';
+            const repoFullName = `${context.repo.owner}/${context.repo.repo}`;
+            const baseRef = String(pr.base?.ref || '');
+            const headRef = String(pr.head?.ref || '');
+            const headRepo = String(pr.head?.repo?.full_name || '');
+            const title = String(pr.title || '').trim();
+
+            const isOfficialReleasePr =
+              baseRef === 'main' && headRepo === repoFullName && headRef === 'dev';
+            const wrongBase = baseRef === 'main' && !isOfficialReleasePr;
+
+            const TITLE_RE =
+              /^(feat|fix|perf|i18n|docs|refactor|style|test|chore|ci|build|revert|release)(\([a-zA-Z0-9._/-]+\))?!?: \S/;
+            const badTitle = !TITLE_RE.test(title);
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => typeof c.body === 'string' && c.body.includes(MARKER)
+            );
+
+            if (!wrongBase && !badTitle) {
+              if (existing) {
+                const resolvedBody = [
+                  MARKER,
+                  '感谢调整！当前 PR 的目标分支与标题格式均已符合规范。',
+                  '',
+                  '*Thanks for updating! Both the base branch and PR title now pass all checks.*',
+                ].join('\n');
+                if (existing.body !== resolvedBody) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body: resolvedBody,
+                  });
+                }
+              }
+              core.info(`PR #${pr.number} passed guard checks (base=${baseRef}).`);
+              return;
+            }
+
+            const issues = [];
+            if (wrongBase) {
+              issues.push(
+                [
+                  '### 1. 请将目标分支改为 `dev` / Please target the `dev` branch',
+                  '- `main` 分支仅用于正式发版，日常功能与修复请统一合入 **`dev`** 分支。',
+                  '- 请点击本页右上角 **Edit**，将 base 分支从 `main` 切换为 `dev`（如有冲突可基于 `dev` rebase）。',
+                  '- *`main` is reserved for official releases. Please click **Edit** at the top of this PR and change the base branch from `main` to `dev`.*',
+                ].join('\n')
+              );
+            }
+
+            if (badTitle) {
+              issues.push(
+                [
+                  `### ${wrongBase ? '2' : '1'}. 请规范 PR 标题前缀 / Please use a Conventional Commit PR title`,
+                  '- 格式 / Format: `<type>(可选作用域): <简洁说明>`',
+                  '- 允许的前缀 / Allowed types: `feat`, `fix`, `perf`, `i18n`, `docs`, `refactor`, `style`, `test`, `chore`, `ci`, `build`, `revert`, `release`',
+                  '- 示例 / Example: `fix(lightbox): keep floating bar above zoomed image`',
+                ].join('\n')
+              );
+            }
+
+            const body = [
+              MARKER,
+              '感谢提交 PR！合入前请先顺手调整以下事项（改完后本检查会自动重新通过）：',
+              '',
+              issues.join('\n\n'),
+              '',
+              '完整贡献指南请参考 [CONTRIBUTING.md](https://github.com/eosglyph/agy-claude-studio/blob/dev/CONTRIBUTING.md)。',
+            ].join('\n');
+
+            if (existing) {
+              if (existing.body !== body) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              }
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body,
+              });
+            }
+
+            const reasons = [];
+            if (wrongBase) reasons.push('PR targets main instead of dev');
+            if (badTitle) reasons.push('PR title does not follow Conventional Commits');
+            core.setFailed(reasons.join('; '));

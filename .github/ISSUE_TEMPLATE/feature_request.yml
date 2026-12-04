@@ -1,0 +1,50 @@
+name: 功能建议 / Feature Request
+description: 提出新功能想法、交互优化、性能改进或 RFC 讨论 / Propose a feature, UX enhancement, perf improvement, or RFC
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出改进想法！如果属于性能优化提案，可将标题前缀改为 `perf:`；重大架构或路线图讨论可改为 `RFC:`。
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前确认 / Pre-submission Checklist
+      options:
+        - label: 我已搜索过现有 Issue（含已关闭），确认没有重复提案 / I have searched existing issues to avoid duplicates
+          required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 建议类型 / Category
+      options:
+        - 新功能（feat） / New Feature
+        - 性能与体验优化（perf / UX） / Performance or UX Improvement
+        - 重大方案讨论（RFC） / Architecture or Roadmap RFC
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 背景与痛点 / Problem & Motivation
+      placeholder: 描述你在什么使用场景下遇到了不便，为什么需要这个能力。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案 / Proposed Solution
+      placeholder: 描述你期望的交互方式、配置项或最终呈现效果。
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 参考截图或补充说明 / Mockups or Additional Context
+      placeholder: （可选）可拖入草图、参考截图或替代思路...
