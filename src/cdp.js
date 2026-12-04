@@ -142,6 +142,8 @@ const DEFAULT_CONFIG = {
   language: 'zh-CN',
   palette: 'claude',
   glassEffect: true,
+  sidebarGlass: false,
+  sidebarGlassOpacity: 72,
   homeLayout: 'studio',
   homeRipple: true,
   composerRestyle: true,
@@ -192,6 +194,7 @@ const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
   palette: ['obsidian', 'obsidian-dark', 'claude', 'claude-dark', 'host'],
   glassEffect: 'boolean',
+  sidebarGlass: 'boolean',
   homeLayout: ['studio', 'classic', 'off'],
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
@@ -280,6 +283,9 @@ function sanitizePinnedToolbarPlugins(raw) {
 function validateConfigSetting(key, value) {
   if (key === 'pollIntervalMs') {
     return Number.isInteger(value) && value >= 250 && value <= 60000;
+  }
+  if (key === 'sidebarGlassOpacity') {
+    return Number.isInteger(value) && value >= 0 && value <= 100;
   }
   if (key === 'i18nIgnoreSelectors') {
     if (!Array.isArray(value) || value.length > 50) return false;
@@ -371,6 +377,9 @@ function sanitizeConfig(raw) {
   }
   if (!Number.isInteger(out.pollIntervalMs) || out.pollIntervalMs < 250 || out.pollIntervalMs > 60000) {
     out.pollIntervalMs = DEFAULT_CONFIG.pollIntervalMs;
+  }
+  if (!Number.isInteger(out.sidebarGlassOpacity) || out.sidebarGlassOpacity < 0 || out.sidebarGlassOpacity > 100) {
+    out.sidebarGlassOpacity = DEFAULT_CONFIG.sidebarGlassOpacity;
   }
   out.compactCustomText =
     typeof out.compactCustomText === 'string' ? out.compactCustomText.replace(/\0/g, '').slice(0, 600) : '';

@@ -5593,6 +5593,56 @@ html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
   pointer-events: none !important;
 }
 
+/* Sidebar transparent passthrough & frosted glass support for persistent Studio Dock */
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] .ag-cs-pinned-dock,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] .ag-cs-pinned-dock.is-collapsed,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] .ag-cs-dock-head,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] .ag-cs-dock-body,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] > .ag-cs-pinned-dock,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-head,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-body,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"],
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="host"] [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"] > iframe {
+  background: transparent !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #ffffff;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"][data-ag-cs-palette="host"][data-ag-cs-host-theme="dark"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #141518;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"][data-ag-cs-palette="claude"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #fafafa;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"][data-ag-cs-palette="obsidian"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #f7f9ff;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"][data-ag-cs-palette="claude-dark"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #1f1f1f;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"][data-ag-cs-palette="obsidian-dark"] .ag-cs-pinned-dock {
+  --ag-cs-dock-glass-base: #13161d;
+}
+
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] .ag-cs-pinned-dock:not(.is-collapsed),
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] .ag-cs-dock-body,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] > .ag-cs-pinned-dock:not(.is-collapsed),
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-body,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"],
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="sidecar-iframe-slot"][data-ag-cs-docked-slot="1"] > iframe {
+  background: transparent !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] .ag-cs-dock-head,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] .ag-cs-pinned-dock.is-collapsed,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] .ag-cs-dock-head,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="aux-pane-split"][data-ag-cs-dock-open="1"][data-ag-cs-dock-inset="1"] > .ag-cs-pinned-dock.is-collapsed {
+  background: color-mix(in srgb, var(--ag-cs-dock-glass-base, var(--sidebar, var(--background, #faf9f5))) calc(var(--ag-cs-sidebar-glass-alpha, 0.72) * 100%), transparent) !important;
+  -webkit-backdrop-filter: var(--ag-cs-sidebar-glass-filter, none);
+  backdrop-filter: var(--ag-cs-sidebar-glass-filter, none);
+}
+
 /* ── Thought Summary On-Demand Translation (Claude-Native Quiet Typography) ─ */
 @keyframes ag-cs-thought-spin {
   to {

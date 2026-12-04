@@ -20,6 +20,8 @@ const ALL_OFF_CONFIG = {
   language: 'en',
   palette: 'host',
   glassEffect: false,
+  sidebarGlass: false,
+  sidebarGlassOpacity: 72,
   homeLayout: 'off',
   homeRipple: false,
   composerRestyle: false,
@@ -517,6 +519,8 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, Array.from(g.keys)]));
   assert.deepEqual(byId.appearance, [
     'glassEffect',
+    'sidebarGlass',
+    'sidebarGlassOpacity',
     'composerRestyle',
     'stepTimelineStyle',
     'sidebarRestyle',
@@ -544,6 +548,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
 
   for (const [key, parent, off, on] of [
+    ['sidebarGlassOpacity', 'sidebarGlass', false, true],
     ['placeholderStyle', 'composerRestyle', false, true], ['homeRipple', 'homeLayout', 'off', 'studio'],
     ['pluginPageTranslate', 'language', 'en', 'ja'],
   ]) {
@@ -554,7 +559,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   const labs = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
   assert.equal(api.getGroupBadgeInfo('labs', labs, t, false).text, '0/2 on');
   assert.equal(api.getGroupBadgeInfo('labs', { ...labs, receivePrerelease: true }, t, false).text, '2/2 on');
-  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
+  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/10 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
   assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/7 on');
   assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0/2 on');
@@ -799,7 +804,7 @@ test('dormancy classification accounts for every default and config validator', 
   const b = RUNTIME.indexOf('\n  }', a) + 4;
   const disabled = vm.runInNewContext(`(${RUNTIME.slice(a, b)})`);
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
-    'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'compactPreset', 'compactCustomText',
+    'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
     'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'];
   for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {

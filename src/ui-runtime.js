@@ -56,7 +56,7 @@
       cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
       cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
       cfg.effortSliderStyle === 'off' &&
-      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
+      ['glassEffect', 'sidebarGlass', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
         'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
         'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
         'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
@@ -84,7 +84,7 @@
       data-ag-cs-quota-mode data-ag-cs-quota-no-icon data-ag-cs-quota-plans-hidden data-ag-cs-quota-retry
       data-ag-cs-quota-retry-mode data-ag-cs-quota-slim-active data-ag-cs-quota-slot data-ag-cs-quota-summary
       data-ag-cs-quota-title data-ag-cs-quota-trim-turn data-ag-cs-quota-typea-hidden data-ag-cs-quota-unwrap
-      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidecar-id
+      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidebar-glass data-ag-cs-sidecar-id
       data-ag-cs-smooth-caret data-ag-cs-stats-key data-ag-cs-step-body data-ag-cs-step-icon
       data-ag-cs-step-timeline data-ag-cs-style data-ag-cs-takeover data-ag-cs-thought-scroll
       data-ag-cs-top-key data-ag-cs-turn-key data-ag-cs-wf-row-summary data-ag-cs-wf-summary data-ag-cs-wf-text
@@ -104,7 +104,8 @@
       strip(el);
       for (const prop of ['--ag-cs-rim-color', '--ag-cs-crab-lift', '--ag-cs-effort-cut',
         '--ag-cs-dock-w', '--ag-cs-dock-solo-pr', '--ag-cs-dock-inset-top', '--ag-cs-split-w',
-        '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height']) {
+        '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height',
+        '--ag-cs-sidebar-glass-alpha', '--ag-cs-sidebar-glass-filter']) {
         el.style?.removeProperty?.(prop);
       }
     };
@@ -1000,6 +1001,21 @@
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar-compact', cfg.sidebarCompact === true ? 'on' : 'off');
+    const sidebarGlassMode = cfg.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
+    const sidebarGlassOpacity = Number.isInteger(cfg.sidebarGlassOpacity)
+      ? Math.max(0, Math.min(100, cfg.sidebarGlassOpacity))
+      : 72;
+    setHtmlAttr('data-ag-cs-sidebar-glass', sidebarGlassMode);
+    if (sidebarGlassMode === 'frosted') {
+      html.style?.setProperty?.('--ag-cs-sidebar-glass-alpha', (sidebarGlassOpacity / 100).toFixed(2));
+      html.style?.setProperty?.(
+        '--ag-cs-sidebar-glass-filter',
+        sidebarGlassOpacity > 0 && sidebarGlassOpacity < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+      );
+    } else {
+      html.style?.removeProperty?.('--ag-cs-sidebar-glass-alpha');
+      html.style?.removeProperty?.('--ag-cs-sidebar-glass-filter');
+    }
     removeHtmlAttr('data-ag-cs-hud-compact');
     setHtmlAttr('data-ag-cs-effort-slider', nextEffortEnabled ? 'on' : 'off');
     setHtmlAttr('data-ag-cs-effort-accent', cfg.effortAccent === false ? 'off' : 'on');
