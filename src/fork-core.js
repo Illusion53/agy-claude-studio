@@ -207,12 +207,6 @@
       if (prefixMatches.length === 1) {
         return prefixMatches[0].stepIndex;
       }
-      if (prefixMatches.length > 1 && domIdx >= 0 && allResp.length === responseSteps.length) {
-        const expected = responseSteps[domIdx];
-        if (expected && prefixMatches.includes(expected)) {
-          return expected.stepIndex;
-        }
-      }
     }
 
     return -1;

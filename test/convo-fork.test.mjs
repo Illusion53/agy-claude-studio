@@ -1232,6 +1232,18 @@ test('regression: Battle store state and remoteConversationCapabilities hide but
     -1,
     'ambiguous shared prefix across multiple steps must return -1'
   );
+
+  // Even when mounted DOM count equals trajectory reply count, ambiguous shared prefix must still return -1
+  const ambiguousResp2 = domPrefix.makeEl('div', {
+    attrs: { 'data-testid': 'agent-response' },
+    text: sharedPrefix.trim(),
+  });
+  partialWrap.appendChild(ambiguousResp2);
+  assert.equal(
+    forkCore.extractStepIndexFromTrajectory(trajShared, ambiguousResp2, domPrefix.document),
+    -1,
+    'ambiguous shared prefix must return -1 even when mounted count equals trajectory count'
+  );
 });
 
 test('regression: unknown Fiber isLatest on partially mounted turn aborts instead of omitting forkAtStepIndex', async () => {
