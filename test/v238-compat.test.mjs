@@ -703,21 +703,31 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
     const saveErr = makeEl('span', { text: 'Failed to save credential.' });
     const delErr = makeEl('span', { text: 'Failed to delete credential.' });
 
-    // 2. Credential row: user label & description MUST stay untranslated; row buttons MUST translate
+    // 2. Credential row: user label & description MUST stay untranslated (even relative time tokens like "now"/"5m");
+    //    host fixed badge ("Global") & action buttons ("Configure"/"Replace"/"Delete") MUST translate
     const credRow1 = makeEl('div', { attrs: { 'data-testid': 'credential-row-cred-1' } });
     const credLabel1 = makeEl('span', { text: 'App' }); // dangerous short word as user label
     const credAuthPill = makeEl('span', { className: 'font-mono', attrs: { 'data-testid': 'credential-auth-pill' }, text: 'Bearer' });
     const credPluginPill = makeEl('span', { className: 'font-mono', attrs: { 'data-testid': 'credential-plugin-pill' }, text: 'Plugin: github' });
+    const credGlobalBadge1 = makeEl('span', { attrs: { 'data-testid': 'settings-row-badge' }, text: 'Global' });
     const credDesc1 = makeEl('div', { text: '•••••••• · api.example.com · $API_KEY' });
     const replaceBtn = makeEl('button', { text: 'Replace' });
     const deleteBtn1 = makeEl('button', { text: 'Delete' });
-    credRow1.append(credLabel1, credAuthPill, credPluginPill, credDesc1, replaceBtn, deleteBtn1);
+    credRow1.append(credLabel1, credAuthPill, credPluginPill, credGlobalBadge1, credDesc1, replaceBtn, deleteBtn1);
 
     const credRow2 = makeEl('div', { attrs: { 'data-testid': 'credential-row-cred-2' } });
     const credLabel2 = makeEl('span', { text: 'Default' }); // another common UI word as user label
     const credDesc2 = makeEl('div', { text: '•••••••• · $OPENAI_API_KEY' });
     const configureBtn = makeEl('button', { text: 'Configure' });
     credRow2.append(credLabel2, credDesc2, configureBtn);
+
+    const credRow3 = makeEl('div', { attrs: { 'data-testid': 'credential-row-cred-3' } });
+    const credLabel3Now = makeEl('span', { text: 'now' });
+    const credLabel3Time = makeEl('span', { text: '5m' });
+    const credDesc3 = makeEl('div', { text: '•••••••• · now · 5m · $TIME_KEY' });
+    const credGlobalBadge3 = makeEl('span', { attrs: { 'data-testid': 'settings-row-badge' }, text: 'Global' });
+    const credBtn3 = makeEl('button', { text: 'Replace' });
+    credRow3.append(credLabel3Now, credLabel3Time, credDesc3, credGlobalBadge3, credBtn3);
 
     // 3. Add / Replace / Delete modal ([role="dialog"])
     const dialog = makeEl('div', { attrs: { role: 'dialog' } });
@@ -738,8 +748,25 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
     const dlgGlobalScope = makeEl('div', { text: 'Global (all projects)' });
     const dlgSavedHint = makeEl('p', { text: 'Saved securely. Secret values are hidden after saving.' });
     const dlgDeleteTitle = makeEl('h2', { text: 'Delete Network Secret' });
+    const dlgDeleteBody = makeEl('div', { attrs: { 'data-testid': 'delete-credential-modal' } });
+    const dlgDeleteMsg = makeEl('div');
     const dlgDeletePrompt = makeEl('span', { text: 'Are you sure you want to delete' });
+    const dlgDeleteStrongApp = makeEl('strong', { text: 'App' });
+    const dlgDeleteStrongDefault = makeEl('strong', { text: 'Default' });
+    const dlgDeleteStrongNow = makeEl('strong', { text: 'now' });
+    const dlgDeleteStrong5m = makeEl('strong', { text: '5m' });
     const dlgDeleteWarn = makeEl('span', { text: 'Deleted secrets cannot be recovered.' });
+    const dlgDeleteCancel = makeEl('button', { text: 'Cancel' });
+    const dlgDeleteConfirm = makeEl('button', { text: 'Delete' });
+    dlgDeleteMsg.append(
+      dlgDeletePrompt,
+      dlgDeleteStrongApp,
+      dlgDeleteStrongDefault,
+      dlgDeleteStrongNow,
+      dlgDeleteStrong5m,
+      dlgDeleteWarn,
+    );
+    dlgDeleteBody.append(dlgDeleteMsg, dlgDeleteCancel, dlgDeleteConfirm);
     dialog.append(
       dlgAddTitle,
       dlgAddSecretTitle,
@@ -758,8 +785,7 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
       dlgGlobalScope,
       dlgSavedHint,
       dlgDeleteTitle,
-      dlgDeletePrompt,
-      dlgDeleteWarn,
+      dlgDeleteBody,
     );
 
     // 4. Unscoped short words outside dialog/menu/credential-row MUST stay untranslated
@@ -790,6 +816,7 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
       delErr,
       credRow1,
       credRow2,
+      credRow3,
       dialog,
       outsideGuard,
     );
@@ -824,6 +851,9 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
       [replaceBtn, 'Replace'],
       [deleteBtn1, 'Delete'],
       [configureBtn, 'Configure'],
+      [credGlobalBadge1, 'Global'],
+      [credGlobalBadge3, 'Global'],
+      [credBtn3, 'Replace'],
       [dlgAddTitle, 'Add Environment Variable'],
       [dlgAddSecretTitle, 'Add Network Secret'],
       [dlgReplaceVarTitle, 'Replace environment variable: API_TOKEN'],
@@ -841,25 +871,36 @@ test('v2.38.0 Environment / Credentials UI translates across all 4 locales and p
       [dlgDeleteTitle, 'Delete Network Secret'],
       [dlgDeletePrompt, 'Are you sure you want to delete'],
       [dlgDeleteWarn, 'Deleted secrets cannot be recovered.'],
+      [dlgDeleteCancel, 'Cancel'],
+      [dlgDeleteConfirm, 'Delete'],
     ];
 
     for (const lang of ['zh-CN', 'zh-TW', 'yue', 'ja']) {
       tr.setLanguage(lang, doc);
 
-      // Every Environment UI string & row button translates in all 4 locales
+      // Every Environment UI string, Global badge & row button translates in all 4 locales
       for (const [el, orig] of translatedEls) {
         assert.notEqual(el.textContent, orig, `[${lang}] expected translation for "${orig}"`);
       }
       assert.notEqual(dlgNameInput.getAttribute('placeholder'), 'e.g. App Environment', `[${lang}] placeholder should translate`);
       assert.notEqual(dlgValArea.getAttribute('placeholder'), 'Enter value (hidden after saving; multiline supported)', `[${lang}] textarea placeholder should translate`);
 
-      // User credential names & descriptions inside [data-testid^="credential-row-"] stay protected
+      // User credential names & descriptions inside [data-testid^="credential-row-"] stay protected (including "now" / "5m")
       assert.equal(credLabel1.textContent, 'App', `[${lang}] credential-row label "App" must NOT be translated`);
       assert.equal(credLabel2.textContent, 'Default', `[${lang}] credential-row label "Default" must NOT be translated`);
+      assert.equal(credLabel3Now.textContent, 'now', `[${lang}] credential-row label "now" must NOT be translated`);
+      assert.equal(credLabel3Time.textContent, '5m', `[${lang}] credential-row label "5m" must NOT be translated`);
       assert.equal(credAuthPill.textContent, 'Bearer', `[${lang}] credential auth pill must stay untranslated`);
       assert.equal(credPluginPill.textContent, 'Plugin: github', `[${lang}] credential plugin pill must stay untranslated`);
       assert.equal(credDesc1.textContent, '•••••••• · api.example.com · $API_KEY', `[${lang}] credential description must stay untranslated`);
       assert.equal(credDesc2.textContent, '•••••••• · $OPENAI_API_KEY', `[${lang}] credential env var description must stay untranslated`);
+      assert.equal(credDesc3.textContent, '•••••••• · now · 5m · $TIME_KEY', `[${lang}] credential description with "now"/"5m" must stay untranslated`);
+
+      // User credential names inside [data-testid="delete-credential-modal"] strong stay protected
+      assert.equal(dlgDeleteStrongApp.textContent, 'App', `[${lang}] delete modal <strong>App</strong> must NOT be translated`);
+      assert.equal(dlgDeleteStrongDefault.textContent, 'Default', `[${lang}] delete modal <strong>Default</strong> must NOT be translated`);
+      assert.equal(dlgDeleteStrongNow.textContent, 'now', `[${lang}] delete modal <strong>now</strong> must NOT be translated`);
+      assert.equal(dlgDeleteStrong5m.textContent, '5m', `[${lang}] delete modal <strong>5m</strong> must NOT be translated`);
 
       // Dangerous short words outside dialog/menu/credential-row stay untouched
       for (const [word, el] of outsideNodes) {
@@ -919,6 +960,13 @@ test('v2.38.0 Settings, Sidebar menus, Apps, and Official Fork strings translate
           text: 'Controls whether terminal commands require your approval before running.\n\nNote: A change to this setting will only apply to new messages sent to the agent. In-progress responses will use the previous setting value.',
         }),
       ],
+      [
+        'Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay. Each fork is then a real repository, so commits it makes are kept when you choose it as the winner. Forks take longer to create, and the wait grows with the size of your repository. See https://antigravity.dev/docs/best-of-n.',
+        makeEl('span', {
+          text: 'Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay. Each fork is then a real repository, so commits it makes are kept when you choose it as the winner. Forks take longer to create, and the wait grows with the size of your repository. See https://antigravity.dev/docs/best-of-n.',
+        }),
+      ],
+      ['Current parameter: ', makeEl('div', { text: 'Current parameter: ' })],
     ];
     for (const [, el] of settingsEls) dialog.append(el);
 
@@ -938,6 +986,7 @@ test('v2.38.0 Settings, Sidebar menus, Apps, and Official Fork strings translate
       ['Last User Prompt', makeEl('span', { text: 'Last User Prompt' })],
       ['Manual Order', makeEl('span', { text: 'Manual Order' })],
       ['Show in Sidebar', makeEl('span', { text: 'Show in Sidebar' })],
+      ['1 day', makeEl('span', { text: '1 day' })],
       ['7 days', makeEl('span', { text: '7 days' })],
     ];
     for (const [, el] of menuEls) menu.append(el);
@@ -951,6 +1000,7 @@ test('v2.38.0 Settings, Sidebar menus, Apps, and Official Fork strings translate
       ['Reconnect', makeEl('button', { text: 'Reconnect' })],
       ['No apps connected yet. Connect one from Marketplace.', makeEl('div', { text: 'No apps connected yet. Connect one from Marketplace.' })],
       ['No apps found for "Linear".', makeEl('div', { text: 'No apps found for "Linear".' })],
+      ['Clear category', makeEl('button', { attrs: { 'aria-label': 'Clear category' }, text: 'Clear category' })],
       ['Fork Conversation', makeEl('button', { text: 'Fork Conversation' })],
       ['Creating Fork...', makeEl('span', { text: 'Creating Fork...' })],
       ['Fork in Current Workspace', makeEl('span', { text: 'Fork in Current Workspace' })],

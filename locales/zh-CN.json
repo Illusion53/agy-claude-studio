@@ -2341,6 +2341,7 @@
     "Type a voice variant name, such as rev27.": "输入语音变体名称，例如 rev27。",
     "Workspace URI Switcher": "工作区 URI 切换器",
     "Workspace URI query parameter": "工作区 URI 查询参数",
+    "Current parameter:": "当前参数：",
     "Select or enter a workspace URI": "选择或输入工作区 URI",
     "Workspace URI to switch to": "要切换到的工作区 URI",
     "No matching project folders. Apply to use the custom URI.": "没有匹配的项目文件夹。点击“应用”即可使用此自定义 URI。",
@@ -2374,6 +2375,7 @@
     "Manual Order": "手动顺序",
     "Apps": "应用",
     "Category": "分类",
+    "Clear category": "清除分类",
     "Connected": "已连接",
     "Reconnect": "重新连接",
     "Loading apps...": "正在加载应用…",
@@ -3301,7 +3303,7 @@
       "未找到与“$1”匹配的应用。"
     ],
     [
-      "^(\\d+) days$",
+      "^(\\d+) days?$",
       "",
       "$1 天"
     ],

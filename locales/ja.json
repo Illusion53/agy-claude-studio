@@ -2341,6 +2341,7 @@
     "Type a voice variant name, such as rev27.": "音声バリアント名（例: rev27）を入力してください。",
     "Workspace URI Switcher": "ワークスペース URI スイッチャー",
     "Workspace URI query parameter": "ワークスペース URI クエリパラメーター",
+    "Current parameter:": "現在のパラメーター：",
     "Select or enter a workspace URI": "ワークスペース URI を選択または入力",
     "Workspace URI to switch to": "切り替え先のワークスペース URI",
     "No matching project folders. Apply to use the custom URI.": "一致するプロジェクトフォルダがありません。「適用」をクリックするとカスタム URI を使用します。",
@@ -2374,6 +2375,7 @@
     "Manual Order": "手動順",
     "Apps": "アプリ",
     "Category": "カテゴリ",
+    "Clear category": "カテゴリをクリア",
     "Connected": "接続済み",
     "Reconnect": "再接続",
     "Loading apps...": "アプリを読み込み中…",
@@ -3301,7 +3303,7 @@
       "「$1」に一致するアプリが見つかりません。"
     ],
     [
-      "^(\\d+) days$",
+      "^(\\d+) days?$",
       "",
       "$1 日"
     ],

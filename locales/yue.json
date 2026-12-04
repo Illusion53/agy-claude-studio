@@ -2341,6 +2341,7 @@
     "Type a voice variant name, such as rev27.": "輸入語音變體名，例如 rev27。",
     "Workspace URI Switcher": "工作區 URI 切換器",
     "Workspace URI query parameter": "工作區 URI 查詢參數",
+    "Current parameter:": "目前參數：",
     "Select or enter a workspace URI": "揀選或者輸入工作區 URI",
     "Workspace URI to switch to": "要切換去嘅工作區 URI",
     "No matching project folders. Apply to use the custom URI.": "冇符合嘅專案資料夾。撳「套用」就可以用自訂 URI。",
@@ -2374,6 +2375,7 @@
     "Manual Order": "手動次序",
     "Apps": "應用程式",
     "Category": "分類",
+    "Clear category": "清除分類",
     "Connected": "已連接",
     "Reconnect": "重新連接",
     "Loading apps...": "載入緊應用程式…",
@@ -3301,7 +3303,7 @@
       "搵唔到符合「$1」嘅應用程式。"
     ],
     [
-      "^(\\d+) days$",
+      "^(\\d+) days?$",
       "",
       "$1 日"
     ],
