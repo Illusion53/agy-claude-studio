@@ -105,7 +105,7 @@
       for (const prop of ['--ag-cs-rim-color', '--ag-cs-crab-lift', '--ag-cs-effort-cut',
         '--ag-cs-dock-w', '--ag-cs-dock-solo-pr', '--ag-cs-dock-inset-top', '--ag-cs-split-w',
         '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height',
-        '--ag-cs-sidebar-glass-alpha', '--ag-cs-sidebar-glass-blur']) {
+        '--ag-cs-sidebar-glass-alpha', '--ag-cs-sidebar-glass-filter']) {
         el.style?.removeProperty?.(prop);
       }
     };
@@ -1007,10 +1007,13 @@
     setHtmlAttr('data-ag-cs-sidebar-glass', sidebarGlassMode);
     if (sidebarGlassMode === 'frosted') {
       html.style?.setProperty?.('--ag-cs-sidebar-glass-alpha', (sidebarGlassOpacity / 100).toFixed(2));
-      html.style?.setProperty?.('--ag-cs-sidebar-glass-blur', sidebarGlassOpacity > 0 && sidebarGlassOpacity < 100 ? '16px' : '0px');
+      html.style?.setProperty?.(
+        '--ag-cs-sidebar-glass-filter',
+        sidebarGlassOpacity > 0 && sidebarGlassOpacity < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+      );
     } else {
       html.style?.removeProperty?.('--ag-cs-sidebar-glass-alpha');
-      html.style?.removeProperty?.('--ag-cs-sidebar-glass-blur');
+      html.style?.removeProperty?.('--ag-cs-sidebar-glass-filter');
     }
     removeHtmlAttr('data-ag-cs-hud-compact');
     setHtmlAttr('data-ag-cs-effort-slider', nextEffortEnabled ? 'on' : 'off');

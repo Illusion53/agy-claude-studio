@@ -296,15 +296,26 @@
     :root[data-sidebar-glass="host"] body {
       background: transparent !important;
       background-color: transparent !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
     /* Mode 2: Explicit frosted glass for any theme (including Claude/Obsidian/Host) */
-    :root[data-sidebar-glass="frosted"] {
-      background: transparent !important;
-    }
+    :root[data-sidebar-glass="frosted"],
     :root[data-sidebar-glass="frosted"] body {
-      background: rgba(var(--bg-rgb, 20, 21, 24), var(--sidebar-glass-alpha, 0.72)) !important;
-      -webkit-backdrop-filter: blur(var(--sidebar-glass-blur, 16px)) saturate(1.12);
-      backdrop-filter: blur(var(--sidebar-glass-blur, 16px)) saturate(1.12);
+      background: transparent !important;
+      background-color: transparent !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    :root[data-sidebar-glass="frosted"] body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: rgba(var(--bg-rgb, 20, 21, 24), var(--sidebar-glass-alpha, 0.72));
+      -webkit-backdrop-filter: var(--sidebar-glass-filter, none);
+      backdrop-filter: var(--sidebar-glass-filter, none);
     }
     :root[data-sidebar-glass="host"][data-theme="light"],
     :root[data-sidebar-glass="frosted"][data-theme="light"] {
@@ -5677,57 +5688,67 @@
         lastHostThemeBg = overrideBg.trim();
       }
       const palette = currentConfig?.palette || '';
-      const glassMode = currentConfig?.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
-      const rawOpacity = Number(currentConfig?.sidebarGlassOpacity);
-      const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 72;
-      document.documentElement.setAttribute('data-sidebar-glass', glassMode);
-      const rootStyle = document.documentElement.style;
-      if (rootStyle && typeof rootStyle.setProperty === 'function') {
-        if (glassMode === 'frosted') {
-          rootStyle.setProperty('--sidebar-glass-alpha', (glassOpacity / 100).toFixed(2));
-          rootStyle.setProperty('--sidebar-glass-blur', glassOpacity > 0 && glassOpacity < 100 ? '16px' : '0px');
-        } else {
-          rootStyle.removeProperty?.('--sidebar-glass-alpha');
-          rootStyle.removeProperty?.('--sidebar-glass-blur');
-        }
-      }
-      if (isExplicitDarkPalette(palette)) {
-        document.documentElement.setAttribute('data-palette', palette);
-        document.documentElement.setAttribute('data-theme', 'dark');
-        return;
-      }
-      if (isExplicitLightPalette(palette)) {
-        document.documentElement.setAttribute('data-palette', palette);
-        document.documentElement.setAttribute('data-theme', 'light');
-        return;
-      }
-      document.documentElement.removeAttribute('data-palette');
-      const candidates = [
-        overrideBg,
-        lastHostThemeBg,
-        getComputedStyle(document.documentElement).getPropertyValue('--background'),
-        document.body ? getComputedStyle(document.body).backgroundColor : '',
-      ];
-      for (const cand of candidates) {
-        const lum = parseColorLuminance(cand);
-        if (lum !== null) {
-          document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+      try {
+        if (isExplicitDarkPalette(palette)) {
+          document.documentElement.setAttribute('data-palette', palette);
+          document.documentElement.setAttribute('data-theme', 'dark');
           return;
         }
-      }
-      const bCls = document.body?.className || '';
-      const hCls = document.documentElement?.className || '';
-      if (/\btheme-light\b|\blight-theme\b/i.test(bCls + ' ' + hCls)) {
-        document.documentElement.setAttribute('data-theme', 'light');
-        return;
-      }
-      if (/\btheme-dark\b|\bdark-theme\b/i.test(bCls + ' ' + hCls)) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        return;
-      }
-      if (typeof window.matchMedia === 'function') {
-        const isLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-        document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+        if (isExplicitLightPalette(palette)) {
+          document.documentElement.setAttribute('data-palette', palette);
+          document.documentElement.setAttribute('data-theme', 'light');
+          return;
+        }
+        document.documentElement.removeAttribute('data-palette');
+        const candidates = [
+          overrideBg,
+          lastHostThemeBg,
+          getComputedStyle(document.documentElement).getPropertyValue('--background'),
+          document.body ? getComputedStyle(document.body).backgroundColor : '',
+        ];
+        for (const cand of candidates) {
+          const lum = parseColorLuminance(cand);
+          if (lum !== null) {
+            document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+            return;
+          }
+        }
+        const bCls = document.body?.className || '';
+        const hCls = document.documentElement?.className || '';
+        if (/\btheme-light\b|\blight-theme\b/i.test(bCls + ' ' + hCls)) {
+          document.documentElement.setAttribute('data-theme', 'light');
+          return;
+        }
+        if (/\btheme-dark\b|\bdark-theme\b/i.test(bCls + ' ' + hCls)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          return;
+        }
+        if (typeof window.matchMedia === 'function') {
+          const isLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+          document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+        }
+      } finally {
+        const glassMode = currentConfig?.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
+        const previewOpacity =
+          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity)
+            ? sidebarGlassDraftOpacity
+            : currentConfig?.sidebarGlassOpacity;
+        const rawOpacity = Number(previewOpacity);
+        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 72;
+        document.documentElement.setAttribute('data-sidebar-glass', glassMode);
+        const rootStyle = document.documentElement.style;
+        if (rootStyle && typeof rootStyle.setProperty === 'function') {
+          if (glassMode === 'frosted') {
+            rootStyle.setProperty('--sidebar-glass-alpha', (glassOpacity / 100).toFixed(2));
+            rootStyle.setProperty(
+              '--sidebar-glass-filter',
+              glassOpacity > 0 && glassOpacity < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+            );
+          } else {
+            rootStyle.removeProperty?.('--sidebar-glass-alpha');
+            rootStyle.removeProperty?.('--sidebar-glass-filter');
+          }
+        }
       }
     }
 
@@ -6638,6 +6659,8 @@
 
     let lastFormRenderKey = '';
     let compactDraftDirty = false;
+    let sidebarGlassDragging = false;
+    let sidebarGlassDraftOpacity = null;
     let i18nPacksExpanded = false;
 
     const AI_TR_DEFAULT_MODELS = [
@@ -7388,7 +7411,7 @@
         if (document.activeElement?.closest?.('.ai-tr-card') || aiTrState.dirty) {
           return;
         }
-        if (document.activeElement?.classList?.contains?.('claude-range')) {
+        if (sidebarGlassDragging || sidebarGlassDraftOpacity !== null || document.activeElement?.classList?.contains?.('claude-range')) {
           return;
         }
       }
@@ -7647,22 +7670,47 @@
             slider.className = 'claude-range';
             slider.min = '0';
             slider.max = '100';
-            slider.step = '5';
+            slider.step = '1';
             slider.value = String(curOpacity);
             slider.disabled = dimmed;
             slider.setAttribute('aria-label', labelText);
             slider.style.setProperty('--range-pct', `${curOpacity}%`);
+            slider.addEventListener('pointerdown', () => {
+              sidebarGlassDragging = true;
+              sidebarGlassDraftOpacity = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+            });
+            slider.addEventListener('pointerup', () => {
+              sidebarGlassDragging = false;
+              const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              if (v === curOpacity) sidebarGlassDraftOpacity = null;
+            });
+            slider.addEventListener('pointercancel', () => {
+              sidebarGlassDragging = false;
+              sidebarGlassDraftOpacity = null;
+              syncHostThemeAttr();
+            });
+            slider.addEventListener('blur', () => {
+              if (!sidebarGlassDragging && Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0))) === curOpacity) {
+                sidebarGlassDraftOpacity = null;
+              }
+            });
             slider.addEventListener('input', () => {
               const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              sidebarGlassDraftOpacity = v;
               valBadge.textContent = `${v}%`;
               slider.style.setProperty('--range-pct', `${v}%`);
               if (currentConfig?.sidebarGlass) {
                 document.documentElement.style?.setProperty?.('--sidebar-glass-alpha', (v / 100).toFixed(2));
-                document.documentElement.style?.setProperty?.('--sidebar-glass-blur', v > 0 && v < 100 ? '16px' : '0px');
+                document.documentElement.style?.setProperty?.(
+                  '--sidebar-glass-filter',
+                  v > 0 && v < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+                );
               }
             });
             slider.addEventListener('change', () => {
+              sidebarGlassDragging = false;
               const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              sidebarGlassDraftOpacity = v;
               void saveOne('sidebarGlassOpacity', v);
             });
             rangeCtrl.appendChild(slider);
@@ -7992,6 +8040,10 @@
         });
         const data = await res.json();
         if (data.config) currentConfig = data.config;
+        if (key === 'sidebarGlassOpacity') {
+          sidebarGlassDragging = false;
+          sidebarGlassDraftOpacity = null;
+        }
         syncHostThemeAttr();
         renderStaticChrome();
         renderForm(currentConfig, { force: true });
@@ -7999,6 +8051,11 @@
         const label = getSettingDisplayName(key, t);
         showToast(data.ok ? t.savedToast(label) : t.invalidToast(label), data.ok ? 'ok' : 'err');
       } catch (err) {
+        if (key === 'sidebarGlassOpacity') {
+          sidebarGlassDragging = false;
+          sidebarGlassDraftOpacity = null;
+          syncHostThemeAttr();
+        }
         showToast(getT().saveErrToast(err.message), 'err');
       }
     }

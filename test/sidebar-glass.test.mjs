@@ -213,7 +213,7 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     assert.equal(res.status, 'ok');
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'host');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
     // 2. palette: 'claude' + sidebarGlass: false -> 'off'
     dom.win.__agClaudeStudio.refreshConfig({
@@ -226,9 +226,9 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     });
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'off');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
-    // 3. palette: 'claude-dark' + sidebarGlass: true, opacity: 60 -> 'frosted', alpha 0.60, blur 16px
+    // 3. palette: 'claude-dark' + sidebarGlass: true, opacity: 60 -> 'frosted', alpha 0.60, filter blur+saturate
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
@@ -240,9 +240,9 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     });
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'frosted');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '0.60');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '16px');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
 
-    // 4. opacity: 0 -> pure passthrough blur 0px, alpha 0.00
+    // 4. opacity: 0 -> pure passthrough filter 'none', alpha 0.00
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
@@ -253,9 +253,9 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       mascot: 'off',
     });
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '0.00');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '0px');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
 
-    // 5. opacity: 100 -> solid blur 0px, alpha 1.00
+    // 5. opacity: 100 -> solid filter 'none', alpha 1.00
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'obsidian',
@@ -266,19 +266,19 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       mascot: 'off',
     });
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '1.00');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '0px');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
 
     // 6. REMOVE_EXPRESSION strips data-ag-cs-sidebar-glass & CSS variables completely
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, dom.win);
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), null);
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-blur'), '');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
   } finally {
     dom.cleanup();
   }
 });
 
-test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, and keeps overlays high-opacity', () => {
+test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts frosted layer on body::before, and keeps overlays high-opacity', () => {
   // 1. Check 5-locale entries for sidebarGlass & sidebarGlassOpacity
   const i18nStart = STUDIO_HTML.indexOf('const PALETTE_OPTS = {');
   const groupEnd = STUDIO_HTML.indexOf('const ALL_SETTINGS_GROUP_IDS =');
@@ -293,7 +293,7 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, and ke
     assert.ok(items?.sidebarGlassOpacity?.[0] && items?.sidebarGlassOpacity?.[1], `${lang} defines sidebarGlassOpacity`);
   }
 
-  // 2. Test syncHostThemeAttr() for host / frosted / off modes + CSS variables
+  // 2. Test syncHostThemeAttr() for host / frosted / off modes + CSS variables + ordering before transparent body
   const fnMatch = STUDIO_HTML.match(
     /function parseColorLuminance\(raw\)[\s\S]*?function syncHostThemeAttr\(overrideBg\) \{[\s\S]*?\n    \}/,
   );
@@ -312,15 +312,31 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, and ke
     getAttribute(k) { return attrs.get(k) ?? null; },
     removeAttribute(k) { attrs.delete(k); },
   };
+  const bodyEl = { className: '' };
+  let hostThemeBgMode = 'transparent-light';
   const sandbox = {
     currentConfig: { palette: 'host', sidebarGlass: false, sidebarGlassOpacity: 72 },
-    document: { documentElement: rootEl, body: { className: '' } },
-    getComputedStyle: () => ({ getPropertyValue: () => '#141518', backgroundColor: 'rgb(20, 21, 24)' }),
+    document: { documentElement: rootEl, body: bodyEl },
+    getComputedStyle(el) {
+      if (el === rootEl) return { getPropertyValue: () => (hostThemeBgMode === 'transparent-light' ? 'transparent' : '#141518') };
+      // Simulate CSS: once data-sidebar-glass="host" is set on html, body becomes transparent!
+      if (attrs.get('data-sidebar-glass') === 'host') return { backgroundColor: 'rgba(0, 0, 0, 0)' };
+      return { backgroundColor: hostThemeBgMode === 'transparent-light' ? 'rgb(255, 255, 255)' : 'rgb(20, 21, 24)' };
+    },
     window: { matchMedia: () => ({ matches: false }) },
   };
   vm.runInNewContext(fnMatch[0], sandbox);
 
+  // P1-1 regression: when host --background is transparent and OS prefers dark (matchMedia=false),
+  // syncHostThemeAttr must read body's light computed background BEFORE setting data-sidebar-glass="host"
+  sandbox.syncHostThemeAttr();
+  assert.equal(rootEl.getAttribute('data-theme'), 'light', 'data-theme resolved from body before body becomes transparent');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'host');
+  assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
+
+  hostThemeBgMode = 'dark';
   sandbox.syncHostThemeAttr('#141518');
+  assert.equal(rootEl.getAttribute('data-theme'), 'dark');
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'host');
   assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
 
@@ -332,20 +348,41 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, and ke
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.55');
-  assert.equal(styleProps.get('--sidebar-glass-blur'), '16px');
+  assert.equal(styleProps.get('--sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
 
   sandbox.currentConfig = { palette: 'host', sidebarGlass: true, sidebarGlassOpacity: 0 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.00');
-  assert.equal(styleProps.get('--sidebar-glass-blur'), '0px');
+  assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
 
-  // 3. Verify Studio CSS rules for host passthrough, frosted glass (after palette body overrides), and high-opacity overlays
+  sandbox.currentConfig = { palette: 'claude', sidebarGlass: true, sidebarGlassOpacity: 100 };
+  sandbox.syncHostThemeAttr();
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(styleProps.get('--sidebar-glass-alpha'), '1.00');
+  assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
+
+  // 3. Verify P0-1: body never carries non-none backdrop-filter; frosted tint & filter live on fixed body::before
   const paletteBodyIdx = STUDIO_HTML.indexOf(':root[data-palette="claude"] body,');
   const glassCssIdx = STUDIO_HTML.indexOf(':root[data-sidebar-glass="host"],');
   assert.ok(paletteBodyIdx > 0 && glassCssIdx > paletteBodyIdx, 'glass rules appear after palette body overrides');
-  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass="frosted"\] body\s*\{[^}]*rgba\(var\(--bg-rgb[^}]*var\(--sidebar-glass-alpha/);
+  assert.match(
+    STUDIO_HTML,
+    /:root\[data-sidebar-glass="frosted"\],\s*:root\[data-sidebar-glass="frosted"\] body\s*\{[^}]*background:\s*transparent\s*!important;[^}]*backdrop-filter:\s*none\s*!important;/,
+    'frosted body must stay transparent with backdrop-filter: none so fixed overlays never shift on scroll',
+  );
+  assert.match(
+    STUDIO_HTML,
+    /:root\[data-sidebar-glass="frosted"\] body::before\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*z-index:\s*-1;[^}]*pointer-events:\s*none;[^}]*background:\s*rgba\(var\(--bg-rgb[^}]*var\(--sidebar-glass-alpha[^}]*backdrop-filter:\s*var\(--sidebar-glass-filter,\s*none\);/,
+    'frosted background & backdrop-filter must mount on body::before fixed layer',
+  );
 
+  // 4. Verify slider uses step="1" and drag/draft state protects against 8s refreshStatus poll overwrite
+  assert.match(STUDIO_HTML, /slider\.className\s*=\s*'claude-range';[\s\S]*?slider\.step\s*=\s*'1';/);
+  assert.match(STUDIO_HTML, /sidebarGlassDraftOpacity/);
+  assert.match(STUDIO_HTML, /if\s*\(\s*sidebarGlassDragging\s*\|\|\s*sidebarGlassDraftOpacity\s*!==\s*null/);
+
+  // 5. High-opacity floating overlays
   assert.match(STUDIO_HTML, /\.cd-env-popover\s*\{[^}]*background:\s*var\(--surface-popover-bg[^}]*\)\s*!important;/);
   assert.match(STUDIO_HTML, /\.ai-tr-picker-menu\s*\{[^}]*background:\s*var\(--surface-popover-bg\)\s*!important;/);
   assert.match(STUDIO_HTML, /\.cd-env-tooltip\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\)/);
@@ -358,11 +395,14 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, and ke
   }
 });
 
-test('style.css adds Dock transparent passthrough & frosted glass rules without forbidden :has()', () => {
+test('style.css adds Dock transparent passthrough, inset collapsed opacity, base fallback, and zero forbidden :has()', () => {
   const noComments = STYLE_CSS.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
   assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="host"\] \.ag-cs-pinned-dock[\s\S]*?background:\s*transparent\s*!important;/);
   assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="host"\] \[data-testid="sidecar-iframe-slot"\]\[data-ag-cs-docked-slot="1"\] > iframe[\s\S]*?background:\s*transparent\s*!important;/);
-  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \.ag-cs-dock-head[\s\S]*?color-mix\(in srgb, var\(--sidebar[\s\S]*?--ag-cs-sidebar-glass-alpha/);
+  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \.ag-cs-pinned-dock:not\(\.is-collapsed\)/);
+  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \[data-testid="aux-pane-split"\]\[data-ag-cs-dock-open="1"\]\[data-ag-cs-dock-inset="1"\] > \.ag-cs-pinned-dock:not\(\.is-collapsed\)/);
+  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \[data-testid="aux-pane-split"\]\[data-ag-cs-dock-open="1"\]\[data-ag-cs-dock-inset="1"\] > \.ag-cs-pinned-dock\.is-collapsed\s*\{[\s\S]*?color-mix\(in srgb, var\(--ag-cs-dock-glass-base[\s\S]*?--ag-cs-sidebar-glass-alpha[\s\S]*?backdrop-filter:\s*var\(--ag-cs-sidebar-glass-filter,\s*none\);/);
+  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\]\[data-ag-cs-palette="host"\]\[data-ag-cs-host-theme="dark"\] \.ag-cs-pinned-dock\s*\{\s*--ag-cs-dock-glass-base:\s*#141518;\s*\}/);
 
   assert.equal(/(?:^|[\s,}])(?:\*|div):has\(/m.test(noComments), false, 'no document-wide *:has() or div:has()');
   assert.equal(/:has\([^)]*\*/.test(noComments), false, 'no wildcard :has(... *)');
