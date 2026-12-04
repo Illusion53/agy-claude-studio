@@ -988,7 +988,7 @@
     setHtmlAttr('data-ag-cs-composer', cfg.composerRestyle === false ? 'off' : 'on');
     setHtmlAttr(
       'data-ag-cs-step-timeline',
-      cfg.stepTimelineStyle === 'card' ? 'card' : cfg.stepTimelineStyle === 'off' ? 'off' : 'guide'
+      cfg.stepTimelineStyle === 'guide' ? 'guide' : cfg.stepTimelineStyle === 'off' ? 'off' : 'card'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
     const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
@@ -16570,7 +16570,7 @@
   function syncStreamStepVisuals() {
     if (destroyed || !streamStepsCore) return;
     const htmlHasStyle = Boolean(document.documentElement?.hasAttribute?.('data-ag-cs-style'));
-    const mode = cfg.stepTimelineStyle === 'card' ? 'card' : cfg.stepTimelineStyle === 'off' ? 'off' : 'guide';
+    const mode = cfg.stepTimelineStyle === 'guide' ? 'guide' : cfg.stepTimelineStyle === 'off' ? 'off' : 'card';
     if (mode === 'off' || !htmlHasStyle || typeof document.querySelectorAll !== 'function') {
       clearStreamStepVisuals();
       return;

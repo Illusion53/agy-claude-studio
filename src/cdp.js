@@ -145,7 +145,7 @@ const DEFAULT_CONFIG = {
   homeLayout: 'studio',
   homeRipple: true,
   composerRestyle: true,
-  stepTimelineStyle: 'guide',
+  stepTimelineStyle: 'card',
   workedForSummary: true,
   mascot: 'crab',
   logoInk: 'accent',
@@ -173,14 +173,14 @@ const DEFAULT_CONFIG = {
   pluginPageTranslate: true,
   fileLinkContextMenu: true,
   thoughtTranslate: true,
-  thoughtAutoTranslate: false,
-  thoughtAutoExpand: false,
+  thoughtAutoTranslate: true,
+  thoughtAutoExpand: true,
   toolbarPluginPin: true,
   quotaAutoRetry: true,
   geminiLoader: true,
   receivePrerelease: false,
   i18nIgnoreSelectors: [],
-  pinnedToolbarPlugins: [],
+  pinnedToolbarPlugins: ['agy-claude-studio/studio', 'swarm/swarm_board'],
   autoRelaunchWithCdp: true,
   exitOnHostClose: false,
   pollIntervalMs: 2500,
@@ -313,7 +313,11 @@ function writeFileAtomic(filePath, content) {
 }
 
 function sanitizeConfig(raw) {
-  const out = { ...DEFAULT_CONFIG };
+  const out = {
+    ...DEFAULT_CONFIG,
+    i18nIgnoreSelectors: [...DEFAULT_CONFIG.i18nIgnoreSelectors],
+    pinnedToolbarPlugins: [...DEFAULT_CONFIG.pinnedToolbarPlugins],
+  };
   if (!raw || typeof raw !== 'object') return out;
   for (const key of Object.keys(DEFAULT_CONFIG)) {
     if (Object.prototype.hasOwnProperty.call(raw, key) && raw[key] !== undefined) {

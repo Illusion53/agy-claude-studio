@@ -168,7 +168,7 @@ test('stream-steps-core summarizes Worked-for segments accurately and excludes h
 });
 
 test('cdp config schema validates stepTimelineStyle and workedForSummary', () => {
-  assert.equal(cdp.DEFAULT_CONFIG.stepTimelineStyle, 'guide');
+  assert.equal(cdp.DEFAULT_CONFIG.stepTimelineStyle, 'card');
   assert.equal(cdp.DEFAULT_CONFIG.workedForSummary, true);
   assert.equal(cdp.validateConfigSetting('stepTimelineStyle', 'guide'), true);
   assert.equal(cdp.validateConfigSetting('stepTimelineStyle', 'card'), true);
@@ -179,7 +179,7 @@ test('cdp config schema validates stepTimelineStyle and workedForSummary', () =>
   assert.equal(cdp.validateConfigSetting('workedForSummary', 'yes'), false);
 
   const sanitized = cdp.sanitizeConfig({ stepTimelineStyle: 'bogus', workedForSummary: false });
-  assert.equal(sanitized.stepTimelineStyle, 'guide');
+  assert.equal(sanitized.stepTimelineStyle, 'card');
   assert.equal(sanitized.workedForSummary, false);
 });
 

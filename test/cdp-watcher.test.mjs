@@ -834,7 +834,7 @@ test('package.json entry scripts point to src/ and legacy flat launch scripts ar
 test('buildRefreshExpression produces lightweight config refresh payload matching codeHash', () => {
   const full = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const hash = cdp.computeHash(cdp.readRuntimeBundle());
-  const refresh = cdp.buildRefreshExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' }, hash);
+  const refresh = cdp.buildRefreshExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude', pinnedToolbarPlugins: [] }, hash);
   assert.ok(refresh.length < 3072, `Expected compact refresh expression, got ${refresh.length} chars`);
   assert.ok(refresh.includes('"palette":"claude"'));
   assert.ok(refresh.includes(hash));
@@ -1114,8 +1114,8 @@ test('fail-closed PID ownership blocks kill/overwrite on unknown or foreign PIDs
 test('applyPageScripts separates immutable bootstrap from short config script and retains latest config across reload', async () => {
   const fullExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' });
   const hash = cdp.computeHash(cdp.readRuntimeBundle());
-  const cfg1 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude' }, hash);
-  const cfg2 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian' }, hash);
+  const cfg1 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'claude', pinnedToolbarPlugins: [] }, hash);
+  const cfg2 = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, palette: 'obsidian', pinnedToolbarPlugins: [] }, hash);
   assert.ok(cfg2.length < 3072, `Config script must stay short, got ${cfg2.length}`);
 
   let nextId = 1;

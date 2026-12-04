@@ -547,7 +547,15 @@ test('C3: buildConfigScriptExpression explicitly emits empty arrays/null/object 
     vm.runInNewContext(cdp.buildInjectExpression(initialCfg), dom.sandbox);
 
     const refreshExpr = cdp.buildConfigScriptExpression(
-      { ...cdp.DEFAULT_CONFIG, homeLayout: 'off', mascot: 'off', usageStatsEnabled: false, quotaAutoRetry: false, receivePrerelease: false },
+      {
+        ...cdp.DEFAULT_CONFIG,
+        homeLayout: 'off',
+        mascot: 'off',
+        usageStatsEnabled: false,
+        quotaAutoRetry: false,
+        receivePrerelease: false,
+        pinnedToolbarPlugins: [],
+      },
       '',
     );
     vm.runInNewContext(refreshExpr, dom.sandbox);

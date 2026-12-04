@@ -369,12 +369,12 @@ test('sidecar AI translate APIs read, save, clear, and test with unsaved overrid
 test('cdp.js schema & REMOVE_EXPRESSION and build-installer.mjs whitelist include thoughtTranslate', () => {
   assert.equal(cdp.DEFAULT_CONFIG.thoughtTranslate, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtTranslate, 'boolean');
-  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, false);
+  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoTranslate, 'boolean');
-  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoExpand, false);
+  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoExpand, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoExpand, 'boolean');
-  assert.equal(cdp.sanitizeConfig({}).thoughtAutoExpand, false);
-  assert.equal(cdp.sanitizeConfig({ thoughtAutoExpand: true }).thoughtAutoExpand, true);
+  assert.equal(cdp.sanitizeConfig({}).thoughtAutoExpand, true);
+  assert.equal(cdp.sanitizeConfig({ thoughtAutoExpand: false }).thoughtAutoExpand, false);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-btn'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-box'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-orig-hidden'), true);
