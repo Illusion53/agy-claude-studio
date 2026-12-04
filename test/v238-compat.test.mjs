@@ -288,7 +288,7 @@ test('cdp config schema validates 3-option ringMode, legacy migration, and dual-
   assert.equal(fallback.nativeContextRing, 'auto');
 });
 
-test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10 < ring order 11) and aligns holiday-frost-overlay', () => {
+test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10 < ring order 11) and hides seasonal overlays under composerRestyle', () => {
   assert.match(
     STYLE_CSS,
     /html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.agy-composer-footer\s+\[data-testid="context-usage-indicator"\]\s*\{[\s\S]*?order:\s*10\s*!important;/,
@@ -300,7 +300,7 @@ test('style.css positions v2.38 context-usage-indicator right of Turbo (order 10
   );
   assert.match(
     STYLE_CSS,
-    /\.surface-composer-card\s*>\s*\[data-testid="holiday-frost-overlay"\]/,
+    /html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.surface-composer\s*>\s*\[data-testid="holiday-snow-overlay"\],\s*html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.surface-composer-card\s*>\s*\[data-testid="holiday-frost-overlay"\]\s*\{\s*display:\s*none\s*!important;\s*\}/,
   );
 });
 

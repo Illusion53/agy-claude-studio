@@ -1375,10 +1375,10 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-
   bottom: calc(var(--ag-cs-composer-footer-h, 28px) + var(--ag-cs-composer-gap, 6px)) !important;
 }
 
-/* Align v2.38.0 seasonal frost canvas with Tier-1 rounded input box */
+/* Hide v2.38.0 seasonal snow/frost overlays under multi-tier composerRestyle (auto-restores when composerRestyle is off) */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer > [data-testid="holiday-snow-overlay"],
 html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-testid="holiday-frost-overlay"] {
-  border-radius: 14px !important;
-  bottom: calc(var(--ag-cs-composer-footer-h, 28px) + var(--ag-cs-composer-gap, 6px)) !important;
+  display: none !important;
 }
 
 /* Tier 1: Rounded input box (+ on left, voice/mic + send/cancel on right inside pill) */
