@@ -122,6 +122,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       artifact_retention_days: 14
+      build_windows: ${{ needs.prepare.outputs.prerelease != 'true' }}
 
   release:
     name: Publish GitHub Release
@@ -135,6 +136,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download compiled release artifacts
+        if: ${{ needs.prepare.outputs.prerelease != 'true' }}
         uses: actions/download-artifact@v4
         with:
           pattern: 'windows-x64'
@@ -150,25 +152,33 @@ jobs:
 
       - name: Verify artifacts and generate SHA256 checksums
         env:
+          IS_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           WIN_FILE: ${{ needs.build-and-test.outputs.windows_file }}
           PLUGIN_ZIP: ${{ needs.build-and-test.outputs.plugin_zip_file }}
         run: |
           set -euo pipefail
           cd release-assets
-          test -f "$WIN_FILE" || { echo "::error::Missing Windows artifact: $WIN_FILE"; exit 1; }
           test -f "$PLUGIN_ZIP" || { echo "::error::Missing Plugin ZIP artifact: $PLUGIN_ZIP"; exit 1; }
-          ls -lh "$WIN_FILE" "$PLUGIN_ZIP"
-          sha256sum "$WIN_FILE" "$PLUGIN_ZIP" > SHA256SUMS.txt
+          if [ "${IS_PRERELEASE:-false}" = "true" ]; then
+            ls -lh "$PLUGIN_ZIP"
+            sha256sum "$PLUGIN_ZIP" > SHA256SUMS.txt
+          else
+            test -f "$WIN_FILE" || { echo "::error::Missing Windows artifact: $WIN_FILE"; exit 1; }
+            ls -lh "$WIN_FILE" "$PLUGIN_ZIP"
+            sha256sum "$WIN_FILE" "$PLUGIN_ZIP" > SHA256SUMS.txt
+          fi
           cat SHA256SUMS.txt
 
       - name: Prepare Release notes
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           WIN_FILE: ${{ needs.build-and-test.outputs.windows_file }}
           PLUGIN_ZIP: ${{ needs.build-and-test.outputs.plugin_zip_file }}
         run: |
           set -euo pipefail
           : > release-notes.md
+          : > full-changelog.txt
           HAS_CHANGELOG=0
           if [ -f CHANGELOG.md ] && command -v python3 >/dev/null 2>&1; then
             if python3 - "$TAG" <<'PY' > changelog-section.md; then
@@ -189,6 +199,11 @@ jobs:
           nxt = re.search(r'^##\s+', text[start:], re.MULTILINE)
           body = text[start:start + nxt.start()] if nxt else text[start:]
           body = re.sub(r'\n+---\s*$', '', body.strip())
+          fc_match = re.search(r'^\*\*Full Changelog\*\*:.*$', body, re.MULTILINE)
+          if fc_match:
+              with open('full-changelog.txt', 'w', encoding='utf-8') as f_fc:
+                  f_fc.write(fc_match.group(0).strip() + '\n')
+              body = (body[:fc_match.start()] + body[fc_match.end():]).strip()
           if not body:
               sys.exit(1)
 
@@ -204,21 +219,70 @@ jobs:
             fi
           fi
 
+          if [ "${IS_PRERELEASE:-false}" = "true" ]; then
+            INSTALL_SH_CMD="curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash -s -- --version ${TAG}"
+            GEMINI_RELEASE_URL="https://github.com/eosglyph/agy-claude-studio/releases/tag/${TAG}"
+          else
+            INSTALL_SH_CMD="curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash"
+            GEMINI_RELEASE_URL="https://github.com/eosglyph/agy-claude-studio/releases/latest"
+          fi
+
           cat >> release-notes.md <<EOF
           ## 下载与安装 / Downloads & Install
 
           本版本采用 **Antigravity 原生插件架构**，安装后即可在右侧栏使用完整的三栏控制室（对话、工具、设置）、手机推送提醒、本地脚本工具箱、内置技能与顶栏一键更新。
 
-          - **Windows 一键安装器（推荐）**：下载 \`${WIN_FILE}\` 双击运行，自动清理旧版 \`v2.1.0 / v2.2.0 / v2.2.1\` 遗留守护进程与旧版插件（完整保留个人配置、推送凭据与自定义脚本），自动部署并启用原生插件，同时创建带定制图标的桌面与开始菜单启动入口。
-          - **macOS / Linux 一键安装脚本（推荐）**：在终端执行 \`curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/install.sh | bash\`（自动下载最新 \`${PLUGIN_ZIP}\`、部署至 \`~/.gemini/config/plugins/agy-claude-studio\`、保留个人数据与自定义脚本并自动启用原生插件；支持 \`--status\` / \`--uninstall\`）。
-          - **离线 / 手动通用插件包**：下载 \`${PLUGIN_ZIP}\` 解压至 \`~/.gemini/config/plugins/\`（形成 \`~/.gemini/config/plugins/agy-claude-studio\`），重启开启本地调试端口的 Antigravity 并在插件列表中启用即可；也可以直接把仓库链接发给 Antigravity 里的 Gemini 自动完成安装。
-          - **已安装原生插件的用户**：直接在 Antigravity 右侧 **Claude Studio** 面板顶栏点击「升级」即可原地无损更新。
+          EOF
+          if [ "${IS_PRERELEASE:-false}" = "true" ]; then
+            cat >> release-notes.md <<EOF
+          - **已安装原生插件的用户（推荐）**：在右侧 **Claude Studio** 面板「设置 → 关于 / 更新」中开启「接受测试版本推送」，点击顶栏「升级」即可原地无损更新（完整保留个人配置、推送凭据与自定义脚本）。*注：测试版不单独提供 Windows \`.exe\` 安装器，全新安装请先安装最新正式版再切入测试通道，或使用下方通用插件包。*
+          EOF
+          else
+            cat >> release-notes.md <<EOF
+          - **已安装原生插件的用户**：直接在 Antigravity 右侧 **Claude Studio** 面板顶栏点击「升级」即可原地无损更新（完整保留个人配置、推送凭据与自定义脚本）。
+          - **Windows 一键安装器（推荐）**：下载 \`${WIN_FILE}\` 双击运行，自动部署并启用原生插件、清理旧版遗留守护进程（保留全部个人数据），并创建带定制图标的桌面与开始菜单启动入口。
+          EOF
+          fi
+          cat >> release-notes.md <<EOF
+          - **macOS / Linux 一键安装脚本（推荐）**：在终端执行以下命令自动下载校验并启用原生插件（保留个人数据与自定义脚本，支持 \`--status\` / \`--uninstall\` / \`--zip\`）：
+            \`\`\`bash
+            ${INSTALL_SH_CMD}
+            \`\`\`
+          - **告诉 Gemini 帮你装**：
+            \`\`\`text
+            帮我装一下这个插件 ${GEMINI_RELEASE_URL}
+            \`\`\`
+          - **离线 / 手动通用插件包**：下载 \`${PLUGIN_ZIP}\` 解压至 \`~/.gemini/config/plugins/\`（形成 \`~/.gemini/config/plugins/agy-claude-studio\`），重启开启本地调试端口的 Antigravity 并在插件列表中启用即可。
+
+          ### English Quick Install
+          EOF
+          if [ "${IS_PRERELEASE:-false}" = "true" ]; then
+            cat >> release-notes.md <<EOF
+          - **Existing Native Plugin Users (Recommended)**: Enable **Receive beta updates** in Claude Studio Settings and click **Upgrade** in the header to update in place while preserving all personal settings, credentials, and custom scripts. *(Pre-releases ship as universal plugin ZIP only — no standalone Windows \`.exe\` installer.)*
+          EOF
+          else
+            cat >> release-notes.md <<EOF
+          - **Existing Native Plugin Users**: Click **Upgrade** in the Claude Studio sidecar header to update cleanly in place while preserving all personal settings, credentials, and custom scripts.
+          - **Windows 1-Click Installer (Recommended)**: Download and run \`${WIN_FILE}\` (standalone, no Node.js required).
+          EOF
+          fi
+          cat >> release-notes.md <<EOF
+          - **macOS / Linux One-Line Installer (Recommended)**: Run \`${INSTALL_SH_CMD}\` (verifies \`SHA256SUMS.txt\`, preserves personal data, supports \`--status\` / \`--uninstall\`).
+          - **Just ask Gemini**:
+            \`\`\`text
+            Install this plugin for me: ${GEMINI_RELEASE_URL}
+            \`\`\`
+          - **Offline / Manual Universal Plugin ZIP**: Extract \`${PLUGIN_ZIP}\` into \`~/.gemini/config/plugins/\` and enable in Plugins Manager.
 
           ### SHA256 Checksums
           \`\`\`text
           EOF
           cat release-assets/SHA256SUMS.txt >> release-notes.md
           echo '```' >> release-notes.md
+          if [ -s full-changelog.txt ]; then
+            echo "" >> release-notes.md
+            cat full-changelog.txt >> release-notes.md
+          fi
           echo "HAS_CHANGELOG=$HAS_CHANGELOG" >> "$GITHUB_ENV"
 
       - name: Create or update GitHub Release
