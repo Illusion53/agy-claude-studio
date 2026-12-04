@@ -16,10 +16,10 @@ const i18nLocales = require(path.join(ROOT, 'src', 'i18n-locales.js'));
 test('config schema accepts 4 ringMode values and hudTopBarMode remaining/used with safe defaults', () => {
   assert.equal(cdp.DEFAULT_CONFIG.ringMode, 'context');
   assert.equal(cdp.DEFAULT_CONFIG.hudTopBarMode, 'remaining');
-  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['context', 'context-used', 'quota', 'quota-used']);
+  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['context', 'context-used', 'quota', 'quota-used', 'off']);
   assert.deepEqual(cdp.CONFIG_VALIDATORS.hudTopBarMode, ['remaining', 'used']);
 
-  for (const mode of ['context', 'context-used', 'quota', 'quota-used']) {
+  for (const mode of ['context', 'context-used', 'quota', 'quota-used', 'off']) {
     assert.equal(cdp.validateConfigSetting('ringMode', mode), true);
     assert.equal(cdp.sanitizeConfig({ ringMode: mode }).ringMode, mode);
   }
@@ -592,8 +592,8 @@ test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option 
     assert.ok(items, `Missing TEXTS.${lang}.items`);
     assert.deepEqual(
       Array.from(items.ringMode[2], ([v]) => v),
-      ['context', 'context-used', 'quota', 'quota-used'],
-      `${lang} ringMode must offer all 4 options`,
+      ['context', 'context-used', 'quota', 'quota-used', 'off'],
+      `${lang} ringMode must offer all 5 options`,
     );
     assert.deepEqual(
       Array.from(items.hudTopBarMode[2], ([v]) => v),

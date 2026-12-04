@@ -3,8 +3,8 @@
   "lang": "zh-TW",
   "label": "繁體中文",
   "bundled": false,
-  "agyVersion": "2.37.0",
-  "updatedAt": "2026-12-03",
+  "agyVersion": "2.38.0",
+  "updatedAt": "2026-12-04",
   "cjkLatinSpacing": true,
   "units": {
     "singleMin": "分鐘",
@@ -1056,6 +1056,14 @@
     "Context": "上下文",
     "Context usage": "上下文用量",
     "Context window": "上下文視窗",
+    "Context Window": "上下文視窗",
+    "Context and quota indicator": "上下文與配額指示器",
+    "Show how full the context window is next to the send button. Click it for a breakdown and to see your model quota.": "在傳送按鈕旁顯示上下文視窗佔用情況，點擊可檢視明細與模型配額。",
+    "Instructions and tools": "指令與工具",
+    "Compacted since the last response; counts update after the next one.": "自上次回覆後已壓縮上下文，計數將於下次回覆後更新。",
+    "Hide snow": "隱藏積雪",
+    "Hide Seasonal Touches": "隱藏季節特效",
+    "Seasonal Touches": "季節特效",
     "Number of responses": "回覆數量",
     "Trigger multiple response variants from the same prompt.": "針對同一個提示詞產生多個回覆版本。",
     "Tip: Complex tasks get better results with multiple responses.": "提示：複雜任務同時產生多個回覆效果更好。",
@@ -2348,6 +2356,31 @@
       "^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$",
       "",
       "選取模型，目前：$1（將套用於本輪之後傳送的訊息）"
+    ],
+    [
+      "^Context window about (\\d+)% full, compacted since the last response$",
+      "",
+      "上下文視窗已使用約 $1%（上次回覆後已壓縮）"
+    ],
+    [
+      "^Context window (\\d+)% full$",
+      "",
+      "上下文視窗已使用 $1%"
+    ],
+    [
+      "^(\\d+)% of the context window used$",
+      "",
+      "已使用上下文視窗的 $1%"
+    ],
+    [
+      "^(\\d+)% used$",
+      "",
+      "已用 $1%"
+    ],
+    [
+      "^([0-9.,]+[KMBkmb]?) of ([0-9.,]+[KMBkmb]?) tokens$",
+      "",
+      "$1 / $2 tokens"
     ],
     [
       "^Select model, current: (.+)$",

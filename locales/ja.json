@@ -3,8 +3,8 @@
   "lang": "ja",
   "label": "日本語",
   "bundled": false,
-  "agyVersion": "2.37.0",
-  "updatedAt": "2026-12-03",
+  "agyVersion": "2.38.0",
+  "updatedAt": "2026-12-04",
   "cjkLatinSpacing": false,
   "units": {
     "singleMin": "分",
@@ -1056,6 +1056,14 @@
     "Context": "コンテキスト",
     "Context usage": "コンテキスト使用量",
     "Context window": "コンテキストウィンドウ",
+    "Context Window": "コンテキストウィンドウ",
+    "Context and quota indicator": "コンテキストとクォータ表示",
+    "Show how full the context window is next to the send button. Click it for a breakdown and to see your model quota.": "送信ボタンの横にコンテキスト使用率を表示します。クリックで内訳とモデルクォータを確認できます。",
+    "Instructions and tools": "指示とツール",
+    "Compacted since the last response; counts update after the next one.": "前回の応答後に圧縮されました。次の応答後にカウントが更新されます。",
+    "Hide snow": "雪を隠す",
+    "Hide Seasonal Touches": "季節の演出を非表示",
+    "Seasonal Touches": "季節の演出",
     "Number of responses": "応答数",
     "Trigger multiple response variants from the same prompt.": "同じプロンプトから複数の応答案を生成します。",
     "Tip: Complex tasks get better results with multiple responses.": "ヒント：複雑なタスクは複数応答で精度が向上します。",
@@ -2348,6 +2356,31 @@
       "^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$",
       "",
       "モデルを選択（現在: $1 · このターン以降のメッセージに適用）"
+    ],
+    [
+      "^Context window about (\\d+)% full, compacted since the last response$",
+      "",
+      "コンテキスト使用率 約 $1%（前回の応答後に圧縮済み）"
+    ],
+    [
+      "^Context window (\\d+)% full$",
+      "",
+      "コンテキスト使用率 $1%"
+    ],
+    [
+      "^(\\d+)% of the context window used$",
+      "",
+      "コンテキストウィンドウの $1% を使用中"
+    ],
+    [
+      "^(\\d+)% used$",
+      "",
+      "$1% 使用中"
+    ],
+    [
+      "^([0-9.,]+[KMBkmb]?) of ([0-9.,]+[KMBkmb]?) tokens$",
+      "",
+      "$1 / $2 トークン"
     ],
     [
       "^Select model, current: (.+)$",

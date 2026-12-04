@@ -1375,6 +1375,12 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-
   bottom: calc(var(--ag-cs-composer-footer-h, 28px) + var(--ag-cs-composer-gap, 6px)) !important;
 }
 
+/* Align v2.38.0 seasonal frost canvas with Tier-1 rounded input box */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > [data-testid="holiday-frost-overlay"] {
+  border-radius: 14px !important;
+  bottom: calc(var(--ag-cs-composer-footer-h, 28px) + var(--ag-cs-composer-gap, 6px)) !important;
+}
+
 /* Tier 1: Rounded input box (+ on left, voice/mic + send/cancel on right inside pill) */
 html[data-ag-cs-style][data-ag-cs-composer="on"] .surface-composer-card > div.relative.w-full {
   position: relative !important;
@@ -1522,6 +1528,27 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer [data-test
   color: var(--foreground) !important;
 }
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer [data-testid="permissions-selector-trigger"] svg:last-child {
+  display: none !important;
+}
+
+/* Antigravity v2.38+ native Context and quota indicator: keep anchored on right (between Turbo & Studio ring) */
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer [data-testid="context-usage-indicator"] {
+  order: 10 !important;
+  width: 26px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  color: var(--secondary-foreground) !important;
+  background: transparent !important;
+  flex-shrink: 0 !important;
+}
+html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer [data-testid="context-usage-indicator"]:hover {
+  background: var(--ag-cs-hover-wash) !important;
+  color: var(--foreground) !important;
+}
+
+/* Plan A deduplication: hide duplicate native context ring when Studio ring owns it */
+html[data-ag-cs-style][data-ag-cs-native-ctx-ring="hide"] .agy-composer-footer [data-testid="context-usage-indicator"] {
   display: none !important;
 }
 
@@ -1915,7 +1942,7 @@ html[data-ag-cs-style][data-ag-cs-effort-slider="on"] [data-ag-cs-effort="extra"
 
 /* Context meter mini ring on far right (conversation mode) */
 .ag-cs-context-ring {
-  order: 10;
+  order: 11;
   display: inline-flex;
   align-items: center;
   gap: 5px;

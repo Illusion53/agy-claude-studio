@@ -1660,6 +1660,14 @@
     ['Context', '上下文', '上下文', '上下文', 'コンテキスト'],
     ['Context usage', '上下文用量', '上下文用量', '上下文用量', 'コンテキスト使用量'],
     ['Context window', '上下文窗口', '上下文視窗', '上下文窗口', 'コンテキストウィンドウ'],
+    ['Context Window', '上下文窗口', '上下文視窗', '上下文窗口', 'コンテキストウィンドウ'],
+    ['Context and quota indicator', '上下文与配额指示器', '上下文與配額指示器', '上下文同配額指示器', 'コンテキストとクォータ表示'],
+    ['Show how full the context window is next to the send button. Click it for a breakdown and to see your model quota.', '在发送按钮旁显示上下文窗口占用情况，点击可查看组成明细与模型配额。', '在傳送按鈕旁顯示上下文視窗佔用情況，點擊可檢視明細與模型配額。', '喺傳送掣隔離顯示上下文窗口佔用情況，撳落去睇明細同模型配額。', '送信ボタンの横にコンテキスト使用率を表示します。クリックで内訳とモデルクォータを確認できます。'],
+    ['Instructions and tools', '指令与工具', '指令與工具', '指令同工具', '指示とツール'],
+    ['Compacted since the last response; counts update after the next one.', '自上次回复后已压缩上下文，计数将在下次回复后更新。', '自上次回覆後已壓縮上下文，計數將於下次回覆後更新。', '上次回覆之後壓縮咗上下文，計數會喺下次回覆後更新。', '前回の応答後に圧縮されました。次の応答後にカウントが更新されます。'],
+    ['Hide snow', '隐藏积雪', '隱藏積雪', '隱藏積雪', '雪を隠す'],
+    ['Hide Seasonal Touches', '隐藏季节特效', '隱藏季節特效', '隱藏季節特效', '季節の演出を非表示'],
+    ['Seasonal Touches', '季节特效', '季節特效', '季節特效', '季節の演出'],
     ['Number of responses', '回复数量', '回覆數量', '回覆數量', '応答数'],
     ['Trigger multiple response variants from the same prompt.', '用同一个提示词生成多个回复版本。', '針對同一個提示詞產生多個回覆版本。', '用同一個提示詞出幾個唔同回覆版本。', '同じプロンプトから複数の応答案を生成します。'],
     ['Tip: Complex tasks get better results with multiple responses.', '提示：复杂任务生成多个回复效果更好。', '提示：複雜任務同時產生多個回覆效果更好。', '貼士：複雜任務整幾個版本效果會更好。', 'ヒント：複雑なタスクは複数応答で精度が向上します。'],
@@ -3098,6 +3106,11 @@
     ['^No more older messages, showing (\\d+) of (\\d+)$', '', '没有更早的消息了（当前 $1 / $2）', '沒有更早的訊息了（目前 $1 / $2）', '冇再舊啲嘅訊息喇（顯示 $1 / $2）', 'これ以上古いメッセージはありません（$1 / $2 件）'],
     ['^Select model, current: (.+?)\\. Applies to /btw and messages sent after this turn\\.?$', '', '选择模型，当前：$1（将应用于 /btw 及本轮之后发送的消息）', '選取模型，目前：$1（將套用於 /btw 及本輪之後傳送的訊息）', '揀模型，而家：$1（會套用到 /btw 同呢輪之後嘅訊息）', 'モデルを選択（現在: $1 · /btw およびこのターン以降のメッセージに適用）'],
     ['^Select model, current: (.+?)\\. Applies to messages sent after this turn\\.?$', '', '选择模型，当前：$1（将应用于本轮之后发送的消息）', '選取模型，目前：$1（將套用於本輪之後傳送的訊息）', '揀模型，而家：$1（會套用到呢輪之後嘅訊息）', 'モデルを選択（現在: $1 · このターン以降のメッセージに適用）'],
+    ['^Context window about (\\d+)% full, compacted since the last response$', '', '上下文窗口已使用约 $1%（上次回复后已压缩）', '上下文視窗已使用約 $1%（上次回覆後已壓縮）', '上下文窗口用咗約 $1%（上次回覆後已壓縮）', 'コンテキスト使用率 約 $1%（前回の応答後に圧縮済み）'],
+    ['^Context window (\\d+)% full$', '', '上下文窗口已使用 $1%', '上下文視窗已使用 $1%', '上下文窗口用咗 $1%', 'コンテキスト使用率 $1%'],
+    ['^(\\d+)% of the context window used$', '', '已使用上下文窗口的 $1%', '已使用上下文視窗的 $1%', '用咗上下文窗口 $1%', 'コンテキストウィンドウの $1% を使用中'],
+    ['^(\\d+)% used$', '', '已用 $1%', '已用 $1%', '已用 $1%', '$1% 使用中'],
+    ['^([0-9.,]+[KMBkmb]?) of ([0-9.,]+[KMBkmb]?) tokens$', '', '$1 / $2 tokens', '$1 / $2 tokens', '$1 / $2 tokens', '$1 / $2 トークン'],
     ['^Select model, current: (.+)$', '', '选择模型，当前：$1', '選取模型，目前：$1', '揀模型，而家：$1', 'モデルを選択（現在: $1）'],
     ['^Model: (.+), Model cannot be changed while the agent is running$', '', '模型：$1，智能体运行中无法更改模型', '模型：$1，代理執行中無法變更模型', '模型：$1，代理行緊嗰陣唔可以改模型', 'モデル: $1（エージェント実行中はモデルを変更できません）'],
     ['^Agent permissions preset selector, current: (.+)$', '', '智能体权限预设，当前：$1', '代理權限預設集，目前：$1', '代理權限預設，而家：$1', 'エージェント権限プリセット（現在: $1）'],
@@ -3257,8 +3270,8 @@
     ['^just now$', 'i', '刚刚', '剛剛', '啱啱', 'たった今'],
   ];
 
-  const LOCALE_PACK_VERSION = '2.37.0';
-  const LOCALE_PACK_UPDATED_AT = '2026-12-03';
+  const LOCALE_PACK_VERSION = '2.38.0';
+  const LOCALE_PACK_UPDATED_AT = '2026-12-04';
   const BUNDLE_CACHE = {};
   const BUNDLE_COLS = {
     'zh-CN': { dict: 1, rule: 2, sent: 0 },

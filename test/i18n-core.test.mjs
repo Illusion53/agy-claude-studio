@@ -801,8 +801,8 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     const cloudPack = {
       schemaVersion: 1,
       lang: 'zh-CN',
-      agyVersion: '2.37.0',
-      updatedAt: '2026-12-03',
+      agyVersion: '2.38.0',
+      updatedAt: '2026-12-04',
       cjkLatinSpacing: true,
       units: { s: '秒', m: '分钟', h: '小时', d: '天', day: '天', hour: '小时', joiner: '' },
       dict: {
@@ -817,8 +817,8 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     const packSha = crypto.createHash('sha256').update(packText, 'utf8').digest('hex');
     const mockManifest = {
       schemaVersion: 1,
-      agyVersion: '2.37.0',
-      updatedAt: '2026-12-03',
+      agyVersion: '2.38.0',
+      updatedAt: '2026-12-04',
       locales: { 'zh-CN': { file: 'zh-CN.json', sha256: packSha } },
     };
     const mockFetch = async (url) => {
@@ -838,7 +838,7 @@ test('i18n-sync validates, syncs, checksums, falls back to bundled offline packs
     });
     assert.equal(syncRes.ok, true);
     assert.equal(syncRes.source, 'cloud');
-    assert.equal(syncRes.agyVersion, '2.37.0');
+    assert.equal(syncRes.agyVersion, '2.38.0');
     assert.equal(syncRes.dictCount, 2);
 
     const statusCloud = i18nSync.getLocalePackStatus('zh-CN', dataDir);
@@ -922,8 +922,8 @@ test('i18n-sync distinguishes active cloud override from remote manifest updates
       lang: 'zh-CN',
       label: '简体中文',
       bundled: true,
-      agyVersion: '2.37.0',
-      updatedAt: '2026-12-03',
+      agyVersion: '2.38.0',
+      updatedAt: '2026-12-04',
       cjkLatinSpacing: true,
       units: { sec: '秒' },
       dict: { Settings: '设置', Preview: '预览' },
@@ -935,8 +935,8 @@ test('i18n-sync distinguishes active cloud override from remote manifest updates
     const newPackSha = crypto.createHash('sha256').update(newPackText, 'utf8').digest('hex');
     const newerManifest = {
       schemaVersion: 1,
-      agyVersion: '2.37.0',
-      updatedAt: '2026-12-03',
+      agyVersion: '2.38.0',
+      updatedAt: '2026-12-04',
       locales: {
         ...bundledManifest.locales,
         'zh-CN': {
