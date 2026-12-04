@@ -1136,7 +1136,9 @@ test('regression: Battle store state and remoteConversationCapabilities hide but
       summaries: {
         'cid-battle-arm': { trajectoryMetadata: { isBattleModeFork: true }, cloud: false },
         'cid-cloud-blocked': { cloud: true },
+        'cid-backend-remote': { backendType: 2 },
         'cid-local-ok': { cloud: false },
+        'cid-desktop-undef': {},
       },
     },
   };
@@ -1174,11 +1176,101 @@ test('regression: Battle store state and remoteConversationCapabilities hide but
 
     cv.setAttribute('data-cascade-id', 'cid-cloud-blocked');
     dom.window.__agClaudeStudio.refreshConfig({});
-    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0, 'Remote conversation with remoteConversationCapabilities.fork=false must hide fork button');
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0, 'Cloud conversation with remoteConversationCapabilities.fork=false must hide fork button');
+
+    cv.setAttribute('data-cascade-id', 'cid-backend-remote');
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 0, 'Remote backendType=2 conversation must hide fork button');
 
     cv.setAttribute('data-cascade-id', 'cid-local-ok');
     dom.window.__agClaudeStudio.refreshConfig({});
     assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1, 'Confirmed local conversation must still show fork button');
+
+    cv.setAttribute('data-cascade-id', 'cid-desktop-undef');
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1, 'Desktop local conversation with summary.cloud===undefined must keep fork button even when remoteConversationCapabilities.fork===false');
+
+    cv.setAttribute('data-cascade-id', 'cid-new-unsaved');
+    dom.window.__agClaudeStudio.refreshConfig({});
+    assert.equal(dom.document.querySelectorAll('.ag-cs-fork-btn').length, 1, 'Desktop conversation without summary entry must default to local and keep fork button');
+  } finally {
+    dom.cleanup();
+  }
+
+  // 4. Shared prefix on partially mounted DOM: exact full text wins (step 2, not 8); ambiguous prefix returns -1
+  const domPrefix = createDomSandbox();
+  const sharedPrefix = 'Shared response prefix 1234567890 — ';
+  const trajShared = {
+    trajectory: {
+      steps: [
+        { step: { case: 'plannerResponse', value: { response: sharedPrefix + 'historical alpha ending.' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 2 } } },
+        { step: { case: 'plannerResponse', value: { response: sharedPrefix + 'latest beta ending.' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 8 } } },
+      ],
+    },
+  };
+  const partialWrap = domPrefix.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
+  const partialResp = domPrefix.makeEl('div', {
+    attrs: { 'data-testid': 'agent-response' },
+    text: sharedPrefix + 'historical alpha ending.',
+  });
+  partialWrap.appendChild(partialResp);
+  domPrefix.body.appendChild(partialWrap);
+  assert.equal(
+    forkCore.extractStepIndexFromTrajectory(trajShared, partialResp, domPrefix.document),
+    2,
+    'full normalized text must match step 2 instead of latest step 8 sharing a 20-char prefix'
+  );
+
+  const ambiguousResp = domPrefix.makeEl('div', {
+    attrs: { 'data-testid': 'agent-response' },
+    text: sharedPrefix.trim(),
+  });
+  partialResp.remove();
+  partialWrap.appendChild(ambiguousResp);
+  assert.equal(
+    forkCore.extractStepIndexFromTrajectory(trajShared, ambiguousResp, domPrefix.document),
+    -1,
+    'ambiguous shared prefix across multiple steps must return -1'
+  );
+});
+
+test('regression: unknown Fiber isLatest on partially mounted turn aborts instead of omitting forkAtStepIndex', async () => {
+  const dom = createDomSandbox();
+  const forkCalls = [];
+  const svc = {
+    async getCascadeTrajectory() {
+      return {
+        trajectory: {
+          steps: [
+            { step: { case: 'plannerResponse', value: { response: 'Shared prefix text alpha' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 2 } } },
+            { step: { case: 'plannerResponse', value: { response: 'Shared prefix text beta' } }, metadata: { sourceTrajectoryStepInfo: { stepIndex: 8 } } },
+          ],
+        },
+      };
+    },
+    async forkConversation(payload) {
+      forkCalls.push(payload);
+      return { newCascadeId: 'should-not-happen' };
+    },
+  };
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'cid-partial-unknown-latest' },
+  });
+  cv.__reactFiber$test = { memoizedProps: { value: svc }, return: null };
+  // Only one mounted turn, NO Fiber steps, NO Fiber isLatest, ambiguous text
+  const turn = buildConversationTurn(dom, { responseText: 'Shared prefix text' });
+  cv.appendChild(turn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), dom.sandbox);
+    const btn = turn.btnRow.querySelector('.ag-cs-fork-btn');
+    assert.ok(btn);
+    btn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(forkCalls.length, 0, 'must not call forkConversation without confirmed stepIndex or explicit Fiber isLatest');
+    const toast = dom.document.querySelector('.ag-cs-fork-toast');
+    assert.ok(toast && toast.classList.contains('is-error'), 'must show error toast when stepIndex cannot be confirmed');
   } finally {
     dom.cleanup();
   }

@@ -146,13 +146,15 @@
             st?.step?.value?.text ||
             ''
         ).trim();
+        const fullText = rawText.replace(/\s+/g, ' ').trim();
         allPlanner.push({
           stepIndex,
-          cleanText: rawText.replace(/\s+/g, ' ').slice(0, 80),
+          fullText,
+          cleanText: fullText.slice(0, 80),
         });
       }
     }
-    const responseSteps = allPlanner.filter((item) => item.cleanText.length > 0);
+    const responseSteps = allPlanner.filter((item) => item.fullText.length > 0);
     if (responseSteps.length === 0) return -1;
 
     const d = doc || (typeof document !== 'undefined' ? document : null);
@@ -167,34 +169,48 @@
           )
         : [];
     const domIdx = targetResp ? allResp.indexOf(targetResp) : -1;
-    const domClean = extractDomResponseText(targetResp).slice(0, 60);
+    const domFull = extractDomResponseText(targetResp);
 
-    if (!domClean) return -1;
+    if (!domFull) return -1;
 
-    if (domIdx >= 0) {
-      const fromEnd = allResp.length - 1 - domIdx;
-      const expected = responseSteps[responseSteps.length - 1 - fromEnd];
-      if (expected && expected.cleanText) {
-        const prefixLen = Math.min(20, domClean.length, expected.cleanText.length);
-        if (
-          prefixLen > 0 &&
-          (expected.cleanText.includes(domClean.slice(0, prefixLen)) ||
-            domClean.includes(expected.cleanText.slice(0, prefixLen)))
-        ) {
-          return expected.stepIndex;
-        }
+    // 1. Prefer full normalized text match before any prefix/position heuristic.
+    const exactMatches = responseSteps.filter((item) => item.fullText === domFull);
+    if (exactMatches.length === 1) {
+      return exactMatches[0].stepIndex;
+    }
+    if (exactMatches.length > 1) {
+      if (
+        domIdx >= 0 &&
+        allResp.length === responseSteps.length &&
+        responseSteps[domIdx]?.fullText === domFull
+      ) {
+        return responseSteps[domIdx].stepIndex;
       }
+      return -1;
     }
 
-    if (domClean.length >= 6) {
-      const needleLen = Math.min(24, domClean.length);
-      const needle = domClean.slice(0, needleLen);
-      for (let i = responseSteps.length - 1; i >= 0; i -= 1) {
-        const cand = responseSteps[i];
-        if (!cand.cleanText) continue;
-        const candNeedle = cand.cleanText.slice(0, Math.min(24, cand.cleanText.length));
-        if (cand.cleanText.includes(needle) || domClean.includes(candNeedle)) {
-          return cand.stepIndex;
+    // 2. Fallback to longer prefix/containment matching only when a single unique candidate matches.
+    if (domFull.length >= 6) {
+      const prefixMatches = responseSteps.filter((cand) => {
+        if (!cand.fullText) return false;
+        const cmpLen = Math.min(80, domFull.length, cand.fullText.length);
+        if (cmpLen < 6) return false;
+        const domHead = domFull.slice(0, cmpLen);
+        const candHead = cand.fullText.slice(0, cmpLen);
+        return (
+          cand.fullText.startsWith(domHead) ||
+          domFull.startsWith(candHead) ||
+          (domFull.length >= 16 && cand.fullText.includes(domFull.slice(0, Math.min(80, domFull.length)))) ||
+          (cand.fullText.length >= 16 && domFull.includes(cand.fullText.slice(0, Math.min(80, cand.fullText.length))))
+        );
+      });
+      if (prefixMatches.length === 1) {
+        return prefixMatches[0].stepIndex;
+      }
+      if (prefixMatches.length > 1 && domIdx >= 0 && allResp.length === responseSteps.length) {
+        const expected = responseSteps[domIdx];
+        if (expected && prefixMatches.includes(expected)) {
+          return expected.stepIndex;
         }
       }
     }
@@ -348,6 +364,7 @@
     const isRunning = isTurnRunningFromFiber(anchorEl, null);
     let forkExplicitlyDisabled = false;
     let remoteFlagSeen = false;
+    let remoteCapsDisabledSeen = false;
 
     if (needRouter && w && w.__TSR_ROUTER__ && typeof w.__TSR_ROUTER__.navigate === 'function') {
       router = w.__TSR_ROUTER__;
@@ -428,13 +445,15 @@
       ) {
         isBattleConversation = true;
       }
-      if (v.isCloud === true || v.isRemote === true) {
+      if (v.isCloud === true || v.isRemote === true || v.backendType === 2) {
         remoteFlagSeen = true;
+      }
+      if (v.remoteConversationCapabilities?.fork === false) {
+        remoteCapsDisabledSeen = true;
       }
       if (
         v.capabilities?.fork === false ||
         v.remoteCapabilities?.fork === false ||
-        v.remoteConversationCapabilities?.fork === false ||
         v.cascadeCapabilities?.fork === false ||
         v.forkCapable === false
       ) {
@@ -523,16 +542,18 @@
       isBattleConversation = true;
     }
 
-    if (!forkExplicitlyDisabled && featureFlags) {
+    if (!forkExplicitlyDisabled) {
       try {
-        const remoteCaps = featureFlags.get('remoteConversationCapabilities');
-        if (remoteCaps && typeof remoteCaps === 'object') {
-          const summary = storeState && cascadeId ? getSummaryFromStoreState(storeState, cascadeId) : null;
-          const isCloud = Boolean(summary?.cloud === true || remoteFlagSeen);
-          const isConfirmedLocal = Boolean(summary && summary.cloud === false && !remoteFlagSeen);
-          if (isCloud && remoteCaps.fork !== true) {
-            forkExplicitlyDisabled = true;
-          } else if (!isConfirmedLocal && remoteCaps.fork === false) {
+        const summary = storeState && cascadeId ? getSummaryFromStoreState(storeState, cascadeId) : null;
+        const isRemote = Boolean(
+          summary?.cloud === true ||
+            summary?.backendType === 2 ||
+            summary?.trajectoryMetadata?.backendType === 2 ||
+            remoteFlagSeen
+        );
+        if (isRemote) {
+          const remoteCaps = featureFlags ? featureFlags.get('remoteConversationCapabilities') : null;
+          if ((remoteCaps && typeof remoteCaps === 'object' && remoteCaps.fork !== true) || remoteCapsDisabledSeen) {
             forkExplicitlyDisabled = true;
           }
         }

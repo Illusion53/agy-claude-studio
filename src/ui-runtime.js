@@ -17571,22 +17571,7 @@
     }
     const statusFromToolbar = readFiberLatestStatus(toolbarEl);
     const status = statusFromToolbar !== 'unknown' ? statusFromToolbar : readFiberLatestStatus(respEl);
-    if (status === 'historical') return false;
-    if (status === 'latest') return true;
-
-    if (respEl) {
-      const mainResps = Array.from(document.querySelectorAll('[data-testid="agent-response"]')).filter(
-        (el) => !el.closest?.('[data-testid="subagent-tab-conversation"]')
-      );
-      return mainResps.length > 0 && mainResps[mainResps.length - 1] === respEl;
-    }
-    if (toolbarEl?.matches?.('[data-testid="cascade-system-message-toolbar"]')) {
-      const mainBars = Array.from(
-        document.querySelectorAll('[data-testid="cascade-system-message-toolbar"]')
-      ).filter((el) => !el.closest?.('[data-testid="subagent-tab-conversation"]'));
-      return mainBars.length > 0 && mainBars[mainBars.length - 1] === toolbarEl;
-    }
-    return false;
+    return status === 'latest';
   }
 
   function evaluateForkTarget(toolbarEl, respEl, btn, needRouter = true) {
