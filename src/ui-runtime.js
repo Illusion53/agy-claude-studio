@@ -12238,6 +12238,29 @@
   let thoughtStabilityTimer = null;
   let thoughtStabilityDueAt = 0;
   let thoughtTrSeq = 0;
+  let thoughtTranslateGen = 0;
+  const THOUGHT_TR_CANCELLED_CODE = 'AG_CS_THOUGHT_CANCELLED';
+  const activeThoughtAbortControllers = new Set();
+
+  function createThoughtCancelledError(reason = 'teardown') {
+    const err = new Error(reason);
+    err.code = THOUGHT_TR_CANCELLED_CODE;
+    err.cancelled = true;
+    return err;
+  }
+
+  function isThoughtCancelledError(err) {
+    return Boolean(
+      err &&
+        (err.cancelled === true ||
+          err.code === THOUGHT_TR_CANCELLED_CODE ||
+          err.name === 'AbortError')
+    );
+  }
+
+  function isThoughtTranslateGenValid(gen) {
+    return !destroyed && isThoughtTranslateEnabled() && gen === thoughtTranslateGen;
+  }
 
   function clickThoughtTriggerProgrammatically(triggerBtn) {
     if (!triggerBtn || !triggerBtn.isConnected) return false;
@@ -12609,7 +12632,10 @@
       thoughtTranslateCache.delete(cacheKey);
     } else if (thoughtTranslateCache.size >= THOUGHT_TR_CACHE_LIMIT) {
       const oldestKey = thoughtTranslateCache.keys().next().value;
-      if (oldestKey !== undefined) thoughtTranslateCache.delete(oldestKey);
+      if (oldestKey !== undefined) {
+        thoughtTranslateCache.delete(oldestKey);
+        thoughtTranslateUiState.delete(oldestKey);
+      }
     }
     thoughtTranslateCache.set(cacheKey, entry);
     schedulePersistThoughtTranslateCache();
@@ -12777,7 +12803,10 @@
     }
   }
 
-  async function fetchThoughtFallbackGoogle(text, targetLang) {
+  async function fetchThoughtFallbackGoogle(text, targetLang, { gen = thoughtTranslateGen, signal = null } = {}) {
+    if (!isThoughtTranslateGenValid(gen) || signal?.aborted) {
+      throw createThoughtCancelledError('cancelled');
+    }
     const gtxLang = targetLang === 'yue' ? 'zh-TW' : targetLang || 'zh-CN';
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const paragraphs = String(text || '').split(/\n{2,}/);
@@ -12794,7 +12823,13 @@
     if (cur) chunks.push(cur);
     const translatedChunks = [];
     for (const chunk of chunks) {
-      const out = await fetchGoogleTranslateText(chunk, gtxLang);
+      if (!isThoughtTranslateGenValid(gen) || signal?.aborted) {
+        throw createThoughtCancelledError('cancelled');
+      }
+      const out = await fetchGoogleTranslateText(chunk, gtxLang, signal || undefined);
+      if (!isThoughtTranslateGenValid(gen) || signal?.aborted) {
+        throw createThoughtCancelledError('cancelled');
+      }
       translatedChunks.push(out);
     }
     const elapsed = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
@@ -12808,7 +12843,10 @@
     };
   }
 
-  async function requestThoughtTranslation(text, targetLang, { force = false } = {}) {
+  async function requestThoughtTranslation(text, targetLang, { force = false, gen = thoughtTranslateGen } = {}) {
+    if (!isThoughtTranslateGenValid(gen)) {
+      throw createThoughtCancelledError('disabled');
+    }
     const bindingName = cfg.binding || '__agClaudeStudioSetting';
     const bindingFn = window[bindingName];
     let fallbackReason = '';
@@ -12851,19 +12889,43 @@
             reject(err);
           }
         });
+        if (!isThoughtTranslateGenValid(gen)) {
+          throw createThoughtCancelledError('stale_gen');
+        }
+        if (res?.cancelled === true || res?.error === 'thought_translate_disabled') {
+          throw createThoughtCancelledError(res?.error || 'cancelled');
+        }
         if (res && res.ok && typeof res.translatedText === 'string' && res.translatedText.trim()) {
           return res;
         }
         fallbackReason = String(res?.error || res?.fallbackReason || 'backend_failed');
       } catch (err) {
+        if (isThoughtCancelledError(err) || !isThoughtTranslateGenValid(gen)) {
+          throw isThoughtCancelledError(err) ? err : createThoughtCancelledError('cancelled');
+        }
         fallbackReason = String(err?.message || 'binding_timeout');
       }
     } else {
       fallbackReason = 'binding_unavailable';
     }
-    const gtxRes = await fetchThoughtFallbackGoogle(text, targetLang);
-    gtxRes.fallbackReason = fallbackReason;
-    return gtxRes;
+    if (!isThoughtTranslateGenValid(gen)) {
+      throw createThoughtCancelledError('disabled');
+    }
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctrl) activeThoughtAbortControllers.add(ctrl);
+    try {
+      const gtxRes = await fetchThoughtFallbackGoogle(text, targetLang, {
+        gen,
+        signal: ctrl ? ctrl.signal : null,
+      });
+      if (!isThoughtTranslateGenValid(gen)) {
+        throw createThoughtCancelledError('stale_gen');
+      }
+      gtxRes.fallbackReason = fallbackReason;
+      return gtxRes;
+    } finally {
+      if (ctrl) activeThoughtAbortControllers.delete(ctrl);
+    }
   }
 
   function setThoughtBtnVisual(btn, state, tipText) {
@@ -12981,6 +13043,7 @@
     modeBtn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      if (destroyed || !isThoughtTranslateEnabled()) return;
       uiState.bilingual = !uiState.bilingual;
       thoughtTranslateUiState.set(cacheKey, uiState);
       schedulePersistThoughtTranslateCache();
@@ -13007,7 +13070,7 @@
   }
 
   function mountOrUpdateThoughtBox(parentEl, mdRoot, btn, cacheKey, entry, uiState) {
-    if (!mdRoot || !mdRoot.parentElement) return null;
+    if (!mdRoot || !mdRoot.parentElement || destroyed || !isThoughtTranslateEnabled()) return null;
     let box = mdRoot.parentElement.querySelector(':scope > .' + THOUGHT_TR_BOX_CLS);
     if (!box) {
       box = document.createElement('div');
@@ -13073,7 +13136,8 @@
   }
 
   async function executeThoughtTranslate(parentEl, btn, { force = false, _retryDepth = 0 } = {}) {
-    if (!parentEl || !btn || destroyed) return;
+    if (!parentEl || !btn || destroyed || !isThoughtTranslateEnabled()) return;
+    const myGen = thoughtTranslateGen;
     hydrateThoughtTranslateCache();
     const triggerBtn = parentEl.querySelector(':scope > ' + THOUGHT_TR_TRIGGER_SEL);
     if (!triggerBtn) return;
@@ -13115,7 +13179,8 @@
     if (!expanded || !mdRoot) {
       clickThoughtTriggerProgrammatically(triggerBtn);
       mdRoot = await waitForThoughtMarkdownRoot(parentEl, 500);
-      if (!mdRoot || destroyed || !parentEl.isConnected) {
+      if (!isThoughtTranslateGenValid(myGen)) return;
+      if (!mdRoot || !parentEl.isConnected) {
         flashThoughtBtnTip(btn, s.emptyTip, 'idle');
         return;
       }
@@ -13149,7 +13214,7 @@
     let reqPromise = !force ? inFlightThoughtRequests.get(cacheKey) : null;
     const isOwner = !reqPromise;
     if (!reqPromise) {
-      reqPromise = requestThoughtTranslation(sourceText, lang, { force });
+      reqPromise = requestThoughtTranslation(sourceText, lang, { force, gen: myGen });
       inFlightThoughtRequests.set(cacheKey, reqPromise);
       reqPromise.finally(() => {
         if (inFlightThoughtRequests.get(cacheKey) === reqPromise) {
@@ -13160,6 +13225,7 @@
 
     try {
       const res = await reqPromise;
+      if (!isThoughtTranslateGenValid(myGen)) return;
       const translatedText = String(res?.translatedText || '').trim();
       if (!translatedText) {
         throw new Error('empty_translation');
@@ -13172,7 +13238,8 @@
         latencyMs: Number(res.latencyMs || 0),
         fallbackReason: res.fallbackReason || '',
       };
-      // Always persist translation into cache & UI state BEFORE checking DOM connectedness,
+      if (!isThoughtTranslateGenValid(myGen)) return;
+      // Persist translation into cache & UI state BEFORE checking DOM connectedness (but only while current gen is still active),
       // so collapsing an outer "Worked for Xs" or inner "Thought for Xs" block never loses the translation.
       setThoughtTranslateCache(cacheKey, entry);
       const latestUi = thoughtTranslateUiState.get(cacheKey);
@@ -13182,7 +13249,7 @@
       thoughtTranslateUiState.set(cacheKey, effectiveUi);
       flushPersistThoughtTranslateCache();
 
-      if (destroyed) return;
+      if (!isThoughtTranslateGenValid(myGen)) return;
       if (!parentEl.isConnected) {
         // Original container unmounted (e.g. outer "Worked for Xs" auto-collapsed); sync any re-mounted DOM.
         scheduleSync();
@@ -13196,14 +13263,17 @@
       const { text: liveSourceText, hash: liveSourceHash } = getThoughtSourceSnapshot(liveMdRoot);
       const liveCacheKey = liveSourceText ? `${lang}::${liveSourceHash}` : cacheKey;
       if (liveSourceText && liveCacheKey !== cacheKey && !force && isOwner && _retryDepth < 1) {
+        if (!isThoughtTranslateGenValid(myGen)) return;
         // Streaming appended more paragraphs while translation was in flight; translate full text once more.
         setThoughtBtnVisual(btn, 'idle');
         await executeThoughtTranslate(parentEl, btn, { force: true, _retryDepth: _retryDepth + 1 });
         return;
       }
+      if (!isThoughtTranslateGenValid(myGen)) return;
       mountOrUpdateThoughtBox(parentEl, liveMdRoot, btn, liveCacheKey, entry, effectiveUi);
-    } catch {
-      if (!destroyed && btn.isConnected) {
+    } catch (err) {
+      if (isThoughtCancelledError(err) || !isThoughtTranslateGenValid(myGen)) return;
+      if (btn.isConnected) {
         flashThoughtBtnTip(btn, s.errorTip, 'idle');
       }
     }
@@ -13291,16 +13361,23 @@
       if (st && st.userHidden) continue;
       if (!canAutoAttemptThoughtKey(liveKey)) continue;
       recordAutoAttemptThoughtKey(liveKey);
+      const myGen = thoughtTranslateGen;
       thoughtAutoActive = true;
       void executeThoughtTranslate(item.parentEl, item.btn, { force: Boolean(existingBox) }).finally(() => {
+        if (myGen !== thoughtTranslateGen) return;
         thoughtAutoActive = false;
-        if (destroyed) return;
+        if (destroyed || !isThoughtTranslateEnabled() || cfg.thoughtAutoTranslate !== true) return;
         if (thoughtAutoQueue.length > 0) {
+          if (thoughtAutoTimer) {
+            clearTimeout(thoughtAutoTimer);
+            thoughtAutoTimer = null;
+          }
           thoughtAutoTimer = setTimeout(() => {
             thoughtAutoTimer = null;
+            if (myGen !== thoughtTranslateGen) return;
             drainThoughtAutoQueue();
           }, 260);
-        } else if (isThoughtTranslateEnabled() && cfg.thoughtAutoTranslate === true) {
+        } else {
           scheduleThoughtStabilityTimer(320);
         }
       }).catch(() => {});
@@ -13314,8 +13391,10 @@
     thoughtAutoQueued.add(cacheKey);
     thoughtAutoQueue.push({ parentEl, btn, cacheKey });
     if (thoughtAutoTimer || thoughtAutoActive) return;
+    const myGen = thoughtTranslateGen;
     thoughtAutoTimer = setTimeout(() => {
       thoughtAutoTimer = null;
+      if (myGen !== thoughtTranslateGen) return;
       drainThoughtAutoQueue();
     }, 280);
   }
@@ -13449,6 +13528,7 @@
   }
 
   function teardownThoughtTranslate() {
+    thoughtTranslateGen += 1;
     if (thoughtPersistTimer) {
       flushPersistThoughtTranslateCache();
     }
@@ -13466,11 +13546,17 @@
     thoughtAutoQueued.clear();
     thoughtAutoAttempts.clear();
     inFlightThoughtRequests.clear();
+    for (const ctrl of activeThoughtAbortControllers) {
+      try {
+        ctrl.abort();
+      } catch {}
+    }
+    activeThoughtAbortControllers.clear();
     for (const pending of pendingThoughtTranslates.values()) {
       if (pending.ackTimer) clearTimeout(pending.ackTimer);
       if (pending.timer) clearTimeout(pending.timer);
       try {
-        pending.reject(new Error('teardown'));
+        pending.reject(createThoughtCancelledError('teardown'));
       } catch {}
     }
     pendingThoughtTranslates.clear();
@@ -13561,6 +13647,16 @@
         entry.mode === 'continue' &&
         entry.backoff?.status === 'armed' &&
         !entry.banner?.isConnected &&
+        Number(entry.awaitingCardUntil || 0) > nowMs
+    );
+  }
+
+  function isRetryEntryAwaitingCard(entry, nowMs = Date.now()) {
+    return Boolean(
+      entry &&
+        entry.mode === 'retry' &&
+        entry.backoff?.status === 'armed' &&
+        (!entry.retryBtn?.isConnected || !entry.banner?.isConnected) &&
         Number(entry.awaitingCardUntil || 0) > nowMs
     );
   }
@@ -14194,13 +14290,15 @@
     if (entry.input) {
       entry.input.checked = false;
     }
+    entry.fireSnapshot = null;
+    entry.awaitingCardUntil = 0;
+    if (entry.backoff) {
+      entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
+    }
     if (entry.mode === 'continue') {
       entry.fireGen = (entry.fireGen || 0) + 1;
       entry.sending = false;
       entry.manualSending = false;
-      entry.fireSnapshot = null;
-      entry.awaitingCardUntil = 0;
-      entry.backoff = quotaRetryCore ? quotaRetryCore.disarmBackoff(entry.backoff) : { status: 'idle', targetAt: 0 };
       unbindQuotaContinueCloseBtn(entry);
     }
     quotaRetryEntries.delete(key);
@@ -14322,6 +14420,103 @@
       } catch {}
     }
     return String(ed.textContent || '').replace(/[\u200b\u00a0\s]/g, '').length > 0;
+  }
+
+  function normalizeComposerPromptText(text) {
+    return String(text || '')
+      .replace(/[\u200b\ufeff]/g, '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n+/g, '\n')
+      .trim();
+  }
+
+  function doesComposerMatchInsertedPrompt(ed, expectedPrompt) {
+    const expectedNorm = normalizeComposerPromptText(expectedPrompt);
+    if (!expectedNorm || !ed || !ed.isConnected) return false;
+    if (typeof ed.querySelector === 'function' && ed.querySelector('[data-lexical-decorator="true"]')) {
+      return false;
+    }
+    const domNorm = normalizeComposerPromptText(ed.textContent || '');
+    const lex = ed.__lexicalEditor;
+    if (lex && typeof lex.getEditorState === 'function') {
+      try {
+        const root = lex.getEditorState()?.toJSON?.()?.root;
+        if (root && Array.isArray(root.children)) {
+          const lines = [];
+          for (let i = 0; i < root.children.length; i += 1) {
+            const para = root.children[i];
+            if (!para) continue;
+            if (para.type && para.type !== 'paragraph' && para.type !== 'root') {
+              return false;
+            }
+            const children = Array.isArray(para.children) ? para.children : [];
+            let line = '';
+            for (let j = 0; j < children.length; j += 1) {
+              const node = children[j];
+              if (!node) continue;
+              if (node.type === 'text') {
+                line += String(node.text || '');
+              } else if (node.type === 'linebreak') {
+                line += '\n';
+              } else {
+                return false;
+              }
+            }
+            lines.push(line);
+          }
+          const lexNorm = normalizeComposerPromptText(lines.join('\n'));
+          if (lexNorm !== expectedNorm) return false;
+          if (domNorm && domNorm !== expectedNorm) return false;
+          return true;
+        }
+      } catch {}
+    }
+    return domNorm === expectedNorm;
+  }
+
+  function rollbackInsertedPromptIfUnchanged(ed, expectedPrompt) {
+    if (!ed || !ed.isConnected || quotaRetryComposing || ed._agCsComposing) return false;
+    if (!doesComposerMatchInsertedPrompt(ed, expectedPrompt)) return false;
+    try {
+      focusAndCollapseSelectionToEnd(ed);
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.getSelection === 'function' &&
+        typeof document.createRange === 'function'
+      ) {
+        try {
+          const sel = window.getSelection();
+          if (sel) {
+            const range = document.createRange();
+            range.selectNodeContents(ed);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        } catch {}
+      }
+      if (typeof document.execCommand === 'function') {
+        try {
+          document.execCommand('selectAll', false);
+        } catch {}
+        if (document.execCommand('delete', false)) {
+          return true;
+        }
+      }
+      if (typeof InputEvent === 'function' && typeof ed.dispatchEvent === 'function') {
+        const delEv = new InputEvent('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          inputType: 'deleteContentBackward',
+        });
+        const res = ed.dispatchEvent(delEv);
+        if (res === false || delEv.defaultPrevented) {
+          return true;
+        }
+      }
+    } catch {}
+    return false;
   }
 
   function focusAndCollapseSelectionToEnd(ed) {
@@ -14706,9 +14901,11 @@
 
   function submitQuotaResumePrompt(entry, inputBox, ed, myGen, { keepVerifying = false } = {}) {
     const prompt = quotaRetryCore.getQuotaResumePrompt(getLang());
+    const expectedPrompt = prompt;
     const insertMeta = { method: '', beforeInputTried: false };
     const inserted = insertPromptIntoLexicalEditor(ed, prompt, insertMeta);
     if (!inserted) {
+      rollbackInsertedPromptIfUnchanged(ed, expectedPrompt);
       if (keepVerifying) {
         disarmQuotaRetryEntry(entry);
       } else {
@@ -14721,11 +14918,25 @@
 
     const retryDelays = [50, 120, 240];
     let retryIdx = 0;
+    let observedInsertedPrompt = doesComposerMatchInsertedPrompt(ed, expectedPrompt);
 
     const finishManual = () => {
       entry.sending = false;
       entry.manualSending = false;
       updateQuotaRetryEntryLabel(entry, Date.now());
+    };
+
+    const abortAttempt = ({ rollbackIfUnchanged = false } = {}) => {
+      if (rollbackIfUnchanged) {
+        rollbackInsertedPromptIfUnchanged(ed, expectedPrompt);
+      }
+      if (entry.fireGen === myGen) {
+        if (keepVerifying) {
+          disarmQuotaRetryEntry(entry);
+        } else {
+          finishManual();
+        }
+      }
     };
 
     const scheduleAsyncSubmit = () => {
@@ -14742,23 +14953,57 @@
     };
 
     const attemptSubmit = () => {
-      if (
-        destroyed ||
-        entry.fireGen !== myGen ||
-        (keepVerifying && entry.backoff?.status !== 'verifying') ||
-        !isQuotaRetryConversationActive(entry, { allowDetachedBanner: true }) ||
-        quotaRetryComposing ||
-        ed._agCsComposing
-      ) {
+      if (destroyed || entry.fireGen !== myGen || (keepVerifying && entry.backoff?.status !== 'verifying')) {
         if (entry.fireGen === myGen) {
-          entry.sending = false;
-          entry.manualSending = false;
-          updateQuotaRetryEntryLabel(entry, Date.now());
+          finishManual();
         }
         return;
       }
+      if (
+        quotaRetryComposing ||
+        ed._agCsComposing ||
+        !isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })
+      ) {
+        abortAttempt({ rollbackIfUnchanged: false });
+        return;
+      }
+
+      const matchesPrompt = doesComposerMatchInsertedPrompt(ed, expectedPrompt);
+      if (matchesPrompt) {
+        observedInsertedPrompt = true;
+      } else {
+        const isEmpty = isComposerEmptyAndIdle(ed);
+        if (!isEmpty || observedInsertedPrompt) {
+          // User typed, edited, added a mention/slash command, or explicitly cleared the prompt:
+          // abort immediately without submitting and without modifying the editor.
+          abortAttempt({ rollbackIfUnchanged: false });
+          return;
+        }
+        // If execCommand returned true synchronously yet failed to populate the editor after microtask + rAF,
+        // fall back once to InputEvent('beforeinput') without ever double-inserting when text is already present.
+        if (!insertMeta.beforeInputTried) {
+          insertMeta.beforeInputTried = true;
+          focusAndCollapseSelectionToEnd(ed);
+          if (dispatchBeforeInputInsert(ed, prompt)) {
+            scheduleAsyncSubmit();
+            return;
+          }
+        }
+        if (retryIdx < retryDelays.length) {
+          const delay = retryDelays[retryIdx++];
+          scheduleQuotaRetryTimer(attemptSubmit, delay);
+          return;
+        }
+        abortAttempt({ rollbackIfUnchanged: false });
+        return;
+      }
+
       const sendBtn = findComposerSendButton(inputBox);
       if (sendBtn) {
+        if (quotaRetryComposing || ed._agCsComposing || !doesComposerMatchInsertedPrompt(ed, expectedPrompt)) {
+          abortAttempt({ rollbackIfUnchanged: false });
+          return;
+        }
         entry.sending = false;
         entry.manualSending = false;
         quotaRetryInternalClick = true;
@@ -14770,24 +15015,18 @@
         updateQuotaRetryEntryLabel(entry, Date.now());
         return;
       }
-      // If execCommand returned true synchronously yet failed to populate the editor after microtask + rAF,
-      // fall back once to InputEvent('beforeinput') without ever double-inserting when text is already present.
-      if (!insertMeta.beforeInputTried && !hasComposerCommittedText(ed)) {
-        insertMeta.beforeInputTried = true;
-        focusAndCollapseSelectionToEnd(ed);
-        if (dispatchBeforeInputInsert(ed, prompt)) {
-          scheduleAsyncSubmit();
-          return;
-        }
-      }
       if (retryIdx < retryDelays.length) {
         const delay = retryDelays[retryIdx++];
         scheduleQuotaRetryTimer(attemptSubmit, delay);
         return;
       }
-      // Fallback: if Lexical has committed text but Send button has no standard selector, trigger Enter.
-      const hasCommittedText = hasComposerCommittedText(ed);
-      if (hasCommittedText && typeof ed.dispatchEvent === 'function') {
+      // Fallback: if Lexical still holds our exact inserted prompt but Send button has no standard selector, trigger Enter.
+      if (
+        !quotaRetryComposing &&
+        !ed._agCsComposing &&
+        doesComposerMatchInsertedPrompt(ed, expectedPrompt) &&
+        typeof ed.dispatchEvent === 'function'
+      ) {
         entry.sending = false;
         entry.manualSending = false;
         quotaRetryInternalClick = true;
@@ -14801,10 +15040,8 @@
           quotaRetryInternalClick = false;
         }
         updateQuotaRetryEntryLabel(entry, Date.now());
-      } else if (keepVerifying) {
-        disarmQuotaRetryEntry(entry);
       } else {
-        finishManual();
+        abortAttempt({ rollbackIfUnchanged: true });
       }
     };
 
@@ -14900,6 +15137,9 @@
     const prevErrCount = entry.fireSnapshot ? entry.fireSnapshot.errorRowCount : 0;
     const errStats = countQuotaErrorSteps(entry.view, prevErrCount);
     const hasNewErrorStep = Boolean(entry.fireSnapshot && errStats.count > prevErrCount);
+    const bannerReplaced = Boolean(
+      liveHit && entry.fireSnapshot && entry.fireSnapshot.cardRef && liveHit.banner !== entry.fireSnapshot.cardRef
+    );
     const liveResetAt = Math.max(
       liveHit?.resetKind === 'absolute' ? liveHit.resetAt || 0 : 0,
       hasNewErrorStep ? errStats.latestResetAt || 0 : 0
@@ -14920,7 +15160,7 @@
       }
     }
 
-    if (hasNewErrorStep) {
+    if (hasNewErrorStep || bannerReplaced) {
       applyQuotaRetryFailure(entry, liveResetAt, nowMs);
       return;
     }
@@ -15164,10 +15404,33 @@
           removeQuotaRetryEntry(key);
           continue;
         }
+        if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected) {
+          const liveHit = findAdoptableRetryButtonHit(entry.view, now);
+          if (liveHit) {
+            adoptVerifyingRetryEntryForButton(entry.view, liveHit.banner, liveHit.retryBtn, now, liveHit);
+            continue;
+          }
+        }
         evaluateQuotaRetryVerification(entry, now);
         continue;
       }
-      if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected || !entry.view?.isConnected) {
+      if (!entry.view?.isConnected) {
+        removeQuotaRetryEntry(key);
+        continue;
+      }
+      if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected) {
+        if (isRetryEntryAwaitingCard(entry, now)) {
+          if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })) {
+            disarmQuotaRetryEntry(entry);
+            removeQuotaRetryEntry(key);
+            continue;
+          }
+          const liveHit = findAdoptableRetryButtonHit(entry.view, now);
+          if (liveHit) {
+            adoptVerifyingRetryEntryForButton(entry.view, liveHit.banner, liveHit.retryBtn, now, liveHit);
+          }
+          continue;
+        }
         removeQuotaRetryEntry(key);
         continue;
       }
@@ -15191,8 +15454,10 @@
     const now = Date.now();
     for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
       const allowDetached =
-        entry.mode === 'continue' &&
-        (entry.backoff?.status === 'verifying' || entry.sending || isContinueEntryAwaitingCard(entry, now));
+        (entry.mode === 'continue' &&
+          (entry.backoff?.status === 'verifying' || entry.sending || isContinueEntryAwaitingCard(entry, now))) ||
+        (entry.mode === 'retry' &&
+          (entry.backoff?.status === 'verifying' || isRetryEntryAwaitingCard(entry, now)));
       if (!isQuotaRetryConversationActive(entry, { allowDetachedBanner: allowDetached })) {
         if (entry.mode === 'continue') {
           const keepSlim = Boolean(
@@ -15205,6 +15470,9 @@
           removeQuotaRetryEntry(key, { preserveSlim: keepSlim });
         } else if (isQuotaEntryActive(entry)) {
           disarmQuotaRetryEntry(entry);
+          if (!entry.retryBtn?.isConnected || !entry.banner?.isConnected) {
+            removeQuotaRetryEntry(key);
+          }
         }
       }
     }
@@ -15224,7 +15492,10 @@
         (sourceCid && entry.cascadeId && sameCascadeId(sourceCid, entry.cascadeId))
       ) {
         disarmQuotaRetryEntry(entry);
-        if (entry.mode === 'continue' && !entry.banner?.isConnected) {
+        if (
+          (entry.mode === 'continue' && !entry.banner?.isConnected) ||
+          (entry.mode === 'retry' && (!entry.retryBtn?.isConnected || !entry.banner?.isConnected))
+        ) {
           removeQuotaRetryEntry(key);
         }
       }
@@ -15820,6 +16091,102 @@
     return null;
   }
 
+  function hasPendingRetryAdoptionCandidate(view, nowMs = Date.now()) {
+    const viewCid = resolveQuotaRetryCascadeId(view);
+    for (const entry of quotaRetryEntries.values()) {
+      if (entry.mode !== 'retry') continue;
+      const isVerifying = entry.backoff?.status === 'verifying';
+      const isAwaitingCard = isRetryEntryAwaitingCard(entry, nowMs);
+      if (!isVerifying && !isAwaitingCard) continue;
+      const sameView = entry.view === view || (viewCid && entry.cascadeId && sameCascadeId(viewCid, entry.cascadeId));
+      if (sameView) return true;
+    }
+    return false;
+  }
+
+  function findAdoptableRetryButtonHit(view, nowMs = Date.now()) {
+    if (!view || !quotaRetryCore || typeof view.querySelectorAll !== 'function') return null;
+    const buttons = view.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+      const btn = buttons[i];
+      if (!btn || !btn.isConnected || !quotaRetryCore.isRetryButton(btn)) continue;
+      if (isOwnPluginNode(btn)) continue;
+      if (quotaRetryCore.isExcludedQuotaCardContext(btn)) continue;
+      if (quotaRetryEntries.has(btn)) continue;
+      const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, { allowZeroDuration: true, nowMs });
+      if (!hit || !hit.banner || dismissedQuotaCards.has(hit.banner) || isQuotaRetryNodeHidden(hit.banner)) continue;
+      return { ...hit, retryBtn: btn };
+    }
+    return null;
+  }
+
+  function adoptVerifyingRetryEntryForButton(view, banner, retryBtn, nowMs = Date.now(), hit = null) {
+    if (!view || !banner || !retryBtn) return null;
+    const viewCid = resolveQuotaRetryCascadeId(view);
+    for (const [oldKey, entry] of Array.from(quotaRetryEntries.entries())) {
+      if (entry.mode !== 'retry') continue;
+      const isVerifying = entry.backoff?.status === 'verifying';
+      const isAwaitingCard = isRetryEntryAwaitingCard(entry, nowMs);
+      if (!isVerifying && !isAwaitingCard) continue;
+      const sameView = entry.view === view || (viewCid && entry.cascadeId && sameCascadeId(viewCid, entry.cascadeId));
+      if (!sameView || oldKey === retryBtn) continue;
+      const prevBanner = entry.banner;
+      quotaRetryEntries.delete(oldKey);
+      if (prevBanner && prevBanner !== banner && typeof prevBanner.removeAttribute === 'function') {
+        try {
+          prevBanner.removeAttribute('data-ag-cs-quota-typea-hidden');
+        } catch {}
+      }
+      entry.key = retryBtn;
+      entry.view = view;
+      entry.banner = banner;
+      entry.retryBtn = retryBtn;
+      entry.awaitingCardUntil = 0;
+      entry.upgradeBtn = quotaRetryCore.findTypeAUpgradeButton(banner, retryBtn);
+      entry.nativeCloseBtn = quotaRetryCore.findTypeACloseButton(banner, retryBtn);
+      const nextTitle = quotaRetryCore.extractTypeBCardTitle(banner, retryBtn?.parentElement || null, entry.nativeCloseBtn);
+      if (nextTitle) entry.extractedTitle = nextTitle;
+      if (entry.chatCard) {
+        attachQuotaChatCardAfterBanner(view, banner, entry.chatCard);
+      }
+      if (typeof banner.setAttribute === 'function') {
+        if (isClaudeQuotaSlimStyleEnabled()) {
+          if (banner.getAttribute('data-ag-cs-quota-typea-hidden') !== '1') {
+            banner.setAttribute('data-ag-cs-quota-typea-hidden', '1');
+          }
+        } else {
+          banner.removeAttribute('data-ag-cs-quota-typea-hidden');
+        }
+      }
+      quotaRetryEntries.set(retryBtn, entry);
+      const liveHit =
+        hit ||
+        quotaRetryCore.findQuotaBannerForRetryButton(retryBtn, view, { allowZeroDuration: true, nowMs });
+      if (liveHit && liveHit.durationMs !== null) {
+        entry.lastParsedMs = liveHit.durationMs;
+        entry.resetKind = liveHit.resetKind;
+      }
+      if (isVerifying) {
+        evaluateQuotaRetryVerification(entry, nowMs);
+      } else {
+        if (liveHit && liveHit.resetKind === 'absolute' && liveHit.resetAt > 0) {
+          const reanchor = quotaRetryCore.reanchorBackoffIfLater(entry.backoff, liveHit.resetAt, nowMs);
+          if (reanchor.reanchored) {
+            entry.backoff = reanchor.state;
+            entry.resetAt = reanchor.state.resetAt;
+            entry.targetAt = reanchor.state.targetAt;
+            entry.armed = true;
+            entry.fireSnapshot = null;
+          }
+        }
+        updateQuotaRetryEntryLabel(entry, nowMs);
+        ensureQuotaRetryTicker();
+      }
+      return entry;
+    }
+    return null;
+  }
+
   const taggedStepIconEls = new Set();
   const taggedStepBodyEls = new Set();
   const taggedWfSummaryEls = new Set();
@@ -16219,15 +16586,22 @@
         if (!btn || !quotaRetryCore.isRetryButton(btn)) continue;
         if (isOwnPluginNode(btn)) continue;
         if (quotaRetryCore.isExcludedQuotaCardContext(btn)) continue;
-        const existing = quotaRetryEntries.get(btn);
+        let existing = quotaRetryEntries.get(btn);
+        const hasPendingRetry = !existing && hasPendingRetryAdoptionCandidate(view, now);
         const hit = quotaRetryCore.findQuotaBannerForRetryButton(btn, view, {
-          allowZeroDuration: Boolean(existing && isQuotaEntryActive(existing)),
+          allowZeroDuration: Boolean((existing && isQuotaEntryActive(existing)) || hasPendingRetry),
           nowMs: now,
         });
         if (!hit) continue;
         if (dismissedQuotaCards.has(hit.banner)) continue;
+        let adoptedNow = false;
+        if (!existing && hasPendingRetry) {
+          existing = adoptVerifyingRetryEntryForButton(view, hit.banner, btn, now, hit);
+          adoptedNow = Boolean(existing);
+        }
         seenKeys.add(btn);
         if (existing) {
+          if (adoptedNow) continue;
           existing.view = view;
           existing.banner = hit.banner;
           if (existing.chatCard && !existing.chatCard.isConnected) {
@@ -16371,13 +16745,18 @@
 
     for (const [key, entry] of Array.from(quotaRetryEntries.entries())) {
       if (seenKeys.has(key)) continue;
-      if (
+      const keepDetachedContinue =
         entry.mode === 'continue' &&
-        (entry.backoff?.status === 'verifying' || entry.sending || isContinueEntryAwaitingCard(entry, now)) &&
+        (entry.backoff?.status === 'verifying' || entry.sending || isContinueEntryAwaitingCard(entry, now));
+      const keepDetachedRetry =
+        entry.mode === 'retry' &&
+        (entry.backoff?.status === 'verifying' || isRetryEntryAwaitingCard(entry, now));
+      if (
+        (keepDetachedContinue || keepDetachedRetry) &&
         entry.view?.isConnected &&
         isQuotaRetryConversationActive(entry, { allowDetachedBanner: true })
       ) {
-        if (entry.banner && !entry.banner.isConnected && untagQuotaSlimBanner(entry.banner)) {
+        if (entry.mode === 'continue' && entry.banner && !entry.banner.isConnected && untagQuotaSlimBanner(entry.banner)) {
           slimChangedViews.add(entry.view);
         }
         continue;
@@ -18303,6 +18682,13 @@
       const requestId = String(res?.requestId || '');
       const pending = pendingThoughtTranslates.get(requestId);
       if (!pending) return;
+      if (!isThoughtTranslateEnabled()) {
+        if (pending.ackTimer) clearTimeout(pending.ackTimer);
+        if (pending.timer) clearTimeout(pending.timer);
+        pendingThoughtTranslates.delete(requestId);
+        pending.reject(createThoughtCancelledError('disabled'));
+        return;
+      }
       if (res && res.ack === true) {
         if (pending.ackTimer) {
           clearTimeout(pending.ackTimer);
