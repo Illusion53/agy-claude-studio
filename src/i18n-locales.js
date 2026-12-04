@@ -428,6 +428,57 @@
       'Automatically clicks Retry 1m after quota resets (up to 3 attempts at +1m / +5m / +30m)',
       'チェックすると回復1分後に自動で再試行します（+1分 / +5分 / +30分で最大3回）',
     ],
+
+    // ── Message-level Conversation Fork ──────────────────────────────────────
+    forkBtnTitle: [
+      '从此回复创建分支会话',
+      '從此回覆建立分支對話',
+      '由呢個回覆開分支對話',
+      'Fork conversation from here',
+      'この応答から会話を分岐',
+    ],
+    forkBtnLabel: [
+      '分支会话',
+      '分支對話',
+      '分支對話',
+      'Fork conversation',
+      '会話を分岐',
+    ],
+    forkCreating: [
+      '正在创建分支会话…',
+      '正在建立分支對話…',
+      '開緊分支對話…',
+      'Creating forked conversation…',
+      '分岐会話を作成中…',
+    ],
+    forkCreated: [
+      '已创建分支会话',
+      '已建立分支對話',
+      '已開分支對話',
+      'Forked conversation created',
+      '分岐会話を作成しました',
+    ],
+    forkUnavailable: [
+      '当前会话暂不支持创建分支',
+      '目前對話暫不支援建立分支',
+      '呢個對話暫時唔支援開分支',
+      'Conversation forking is unavailable here',
+      'この会話では分岐を作成できません',
+    ],
+    forkSubagentUnsupported: [
+      '该会话调用过子代理，暂不支持创建分支',
+      '此對話呼叫過子代理，暫不支援建立分支',
+      '呢個對話用過子代理，暫時唔支援開分支',
+      'Conversations that invoked subagents cannot be forked yet',
+      'サブエージェントを呼び出した会話は現在分岐できません',
+    ],
+    forkFailed: [
+      '创建分支失败',
+      '建立分支失敗',
+      '開分支失敗',
+      'Failed to fork conversation',
+      '会話の分岐に失敗しました',
+    ],
   };
 
   function getUiStrings(lang) {

@@ -48,6 +48,7 @@ const ALL_OFF_CONFIG = {
   orchestratorSwitch: false,
   pluginPageTranslate: false,
   fileLinkContextMenu: false,
+  conversationFork: false,
   thoughtTranslate: false,
   thoughtAutoTranslate: false,
   thoughtAutoExpand: false,
@@ -490,6 +491,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     assert.ok(items?.quotaAutoRetry?.[0] && items?.quotaAutoRetry?.[1], `${lang} must define quotaAutoRetry`);
     assert.ok(items?.compactEnhance?.[0] && items?.compactEnhance?.[1], `${lang} must define compactEnhance`);
     assert.ok(items?.workedForSummary?.[0] && items?.workedForSummary?.[1], `${lang} must define workedForSummary`);
+    assert.ok(items?.conversationFork?.[0] && items?.conversationFork?.[1], `${lang} must define conversationFork`);
     assert.deepEqual(
       Array.from(items.stepTimelineStyle[2], ([v]) => v),
       ['guide', 'card', 'off'],
@@ -530,6 +532,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     'toolbarPluginPin',
     'fileLinkContextMenu',
     'workedForSummary',
+    'conversationFork',
     'quotaAutoRetry',
     'compactEnhance',
     'compactPreset',
@@ -553,7 +556,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.getGroupBadgeInfo('labs', { ...labs, receivePrerelease: true }, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
-  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/6 on');
+  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/7 on');
   assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0/2 on');
 });
 
@@ -770,7 +773,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);

@@ -172,6 +172,7 @@ const DEFAULT_CONFIG = {
   orchestratorSwitch: true,
   pluginPageTranslate: true,
   fileLinkContextMenu: true,
+  conversationFork: true,
   thoughtTranslate: true,
   thoughtAutoTranslate: true,
   thoughtAutoExpand: true,
@@ -220,6 +221,7 @@ const CONFIG_VALIDATORS = {
   orchestratorSwitch: 'boolean',
   pluginPageTranslate: 'boolean',
   fileLinkContextMenu: 'boolean',
+  conversationFork: 'boolean',
   thoughtTranslate: 'boolean',
   thoughtAutoTranslate: 'boolean',
   thoughtAutoExpand: 'boolean',
@@ -900,7 +902,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'quota-retry-core.js', 'stream-steps-core.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'periodic-core.js', 'quota-retry-core.js', 'stream-steps-core.js', 'fork-core.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
@@ -1217,6 +1219,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsPeriodicCore;
   delete globalThis.__agCsQuotaRetryCore;
   delete globalThis.__agCsStreamStepsCore;
+  delete globalThis.__agCsForkCore;
   delete globalThis.__agCsI18nCore;
   delete globalThis.__agCsSidecarCore;
   delete globalThis.__agCsLocales;
