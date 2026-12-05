@@ -4443,8 +4443,8 @@
           pinRightPane: ['常驻右侧边栏', '开启后常驻 Claude Studio 侧栏'],
           usageStatsEnabled: ['开启内置用量统计', '显示底栏统计、余量圆环及上下文进度条'],
           inlineStats: ['底栏统计与电量环', '在输入框底栏显示生成速度、缓存命中率与余量圆环'],
-          ringMode: ['右下角圆环指标', '选择 Studio 圆环显示模型配额的剩余 / 已用百分比，或关闭仅用原生', [['quota', '模型配额剩余'], ['quota-used', '模型配额已用'], ['off', '关闭（使用原生）']]],
-          nativeContextRing: ['互补双环', '保留原生上下文圆环，与配额圆环并排显示；关闭则仅显示单环'],
+          ringMode: ['右下角圆环指标', '选择 Studio 圆环显示模型配额或上下文的剩余 / 已用百分比，或关闭仅用原生', [['quota', '模型配额剩余'], ['quota-used', '模型配额已用'], ['context', '上下文剩余'], ['context-used', '上下文已用'], ['off', '关闭（使用原生）']]],
+          nativeContextRing: ['互补双环', '配额模式下保留原生上下文圆环并排显示；若未看到，可在 设置 → 外观 → 高级 → 对话布局 → 上下文与配额指示器 中开启'],
           turnBadges: ['每轮对话 #T 徽章', '在每轮 AI 回复底部显示模型名、Token 消耗与生成速度'],
           hudTopBar: ['顶部上下文条', '在输入框上方显示上下文占比进度条'],
           hudTopBarMode: ['上下文条显示模式', '切换顶部上下文进度条主数值显示剩余百分比或已用百分比', [['remaining', '剩余百分比'], ['used', '已用百分比']]],
@@ -4632,8 +4632,8 @@
           pinRightPane: ['常駐右側邊欄', '開啟後常駐 Claude Studio 側欄'],
           usageStatsEnabled: ['開啟內建用量統計', '顯示底列統計、餘量圓環與上下文進度條'],
           inlineStats: ['底列統計與電量環', '在輸入框底列顯示生成速度、快取命中率與餘量圓環'],
-          ringMode: ['右下角圓環指標', '選擇 Studio 圓環顯示模型配額的剩餘 / 已用百分比，或關閉僅用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['off', '關閉（使用原生）']]],
-          nativeContextRing: ['互補雙環', '保留原生上下文圓環，與配額圓環並排顯示；關閉則僅顯示單環'],
+          ringMode: ['右下角圓環指標', '選擇 Studio 圓環顯示模型配額或上下文的剩餘 / 已用百分比，或關閉僅用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['context', '上下文剩餘'], ['context-used', '上下文已用'], ['off', '關閉（使用原生）']]],
+          nativeContextRing: ['互補雙環', '配額模式下保留原生上下文圓環並排顯示；若未看到，可在 設定 → 外觀 → 進階 → 對話版面配置 → 上下文與配額指示器 中開啟'],
           turnBadges: ['每輪對話 #T 徽章', '於每輪 AI 回覆底部顯示模型名、Token 消耗與生成速度'],
           hudTopBar: ['頂部上下文條', '在輸入框上方顯示上下文佔比進度條'],
           hudTopBarMode: ['上下文條顯示模式', '切換頂部上下文進度條主數值顯示剩餘百分比或已用百分比', [['remaining', '剩餘百分比'], ['used', '已用百分比']]],
@@ -4821,8 +4821,8 @@
           pinRightPane: ['長駐右邊側欄', '開咗之後長駐 Claude Studio 側欄'],
           usageStatsEnabled: ['開啟內置用量統計', '顯示底欄統計、餘量圓環同上下文進度條'],
           inlineStats: ['底欄統計同電量環', '喺輸入框底欄顯示生成速度、快取命中率同餘量圓環'],
-          ringMode: ['右下角圓環指標', '揀 Studio 圓環顯示模型配額嘅剩餘 / 已用百分比，或者熄咗淨用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['off', '關閉（用原生）']]],
-          nativeContextRing: ['互補雙環', '保留原生上下文圓環，同配額圓環並排顯示；熄咗就淨係顯示單環'],
+          ringMode: ['右下角圓環指標', '揀 Studio 圓環顯示模型配額定上下文嘅剩餘 / 已用百分比，或者熄咗淨用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['context', '上下文剩餘'], ['context-used', '上下文已用'], ['off', '關閉（用原生）']]],
+          nativeContextRing: ['互補雙環', '配額模式保留原生上下文圓環並排顯示；如果睇唔到，可以去 設定 → 外觀 → 進階 → 對話布局 → 上下文同配額指示器 度開返'],
           turnBadges: ['每輪對話 #T 徽章', '喺每輪 AI 回覆底部顯示模型名、Token 消耗同生成速度'],
           hudTopBar: ['頂部上下文條', '喺輸入框上面顯示上下文佔比進度條'],
           hudTopBarMode: ['上下文條顯示模式', '切換頂部上下文進度條主數值顯示剩餘百分比定已用百分比', [['remaining', '剩餘百分比'], ['used', '已用百分比']]],
@@ -5010,8 +5010,8 @@
           pinRightPane: ['Pin Claude Studio Sidebar', 'Keep Claude Studio pinned on the right'],
           usageStatsEnabled: ['Built-in Usage Stats', 'Show footer stats, capacity ring, and context progress bar'],
           inlineStats: ['Footer Stats & Ring', 'Show generation speed, cache rate & capacity ring in the composer footer'],
-          ringMode: ['Ring Metric', 'Choose remaining or used % of model quota for the Studio ring, or turn off to use native only', [['quota', 'Quota Left'], ['quota-used', 'Quota Used'], ['off', 'Off (Use Native)']]],
-          nativeContextRing: ['Dual Rings', 'Keep native context ring beside the quota ring; turn off for single ring'],
+          ringMode: ['Ring Metric', 'Choose remaining or used % of model quota or context window for the Studio ring, or turn off to use native only', [['quota', 'Quota Left'], ['quota-used', 'Quota Used'], ['context', 'Context Left'], ['context-used', 'Context Used'], ['off', 'Off (Use Native)']]],
+          nativeContextRing: ['Dual Rings', 'Keep the native context ring beside the quota ring; if hidden, enable it in Settings → Appearance → Advanced → Chat Layout → Context and quota indicator'],
           turnBadges: ['Per-Turn #T Badges', 'Show model name, token usage, and speed under each AI reply'],
           hudTopBar: ['Top Context Bar', 'Show a context usage bar above the input box'],
           hudTopBarMode: ['Context Bar Metric', 'Show remaining or used percentage as the primary readout on the top context bar', [['remaining', 'Remaining %'], ['used', 'Used %']]],
@@ -5199,8 +5199,8 @@
           pinRightPane: ['Claude Studio をサイドバー常駐', 'オンにすると Claude Studio を常時表示'],
           usageStatsEnabled: ['内蔵使用量統計を有効化', 'フッター統計・残量リング・コンテキストバーを表示します'],
           inlineStats: ['フッター統計＆残量リング', '入力欄フッターに生成速度・キャッシュ率・残量リングを表示します'],
-          ringMode: ['右下リング指標', 'Studio リングでモデルクォータの残量 / 使用率を表示、またはオフにしてネイティブのみ使用', [['quota', 'クォータ残量'], ['quota-used', 'クォータ使用率'], ['off', 'オフ（ネイティブ）']]],
-          nativeContextRing: ['デュアルリング', 'ネイティブのコンテキストリングをクォータリングと並べて表示（オフでシングル表示）'],
+          ringMode: ['右下リング指標', 'Studio リングでモデルクォータまたはコンテキストの残量 / 使用率を表示、またはオフにしてネイティブのみ使用', [['quota', 'クォータ残量'], ['quota-used', 'クォータ使用率'], ['context', 'コンテキスト残量'], ['context-used', 'コンテキスト使用率'], ['off', 'オフ（ネイティブ）']]],
+          nativeContextRing: ['デュアルリング', 'クォータ表示時にネイティブのコンテキストリングを並べて表示；非表示の場合は 設定 → 外観 → 詳細設定 → チャットレイアウト → コンテキストとクォータ表示 から有効にできます'],
           turnBadges: ['ターン毎 #T バッジ', '各応答の下にモデル名・Token 消費・生成速度を表示'],
           hudTopBar: ['上部コンテキストバー', '入力欄の上にコンテキスト使用率バーを表示'],
           hudTopBarMode: ['コンテキストバー表示', '上部コンテキストバーの主表示を残量 % または使用率 % に切替', [['remaining', '残量 %'], ['used', '使用率 %']]],
@@ -6682,7 +6682,13 @@
       if (key === 'compactPreset' && cfg.compactEnhance === false) return true;
       if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
       if (key === 'ringMode' && cfg.inlineStats === false) return true;
-      if (key === 'nativeContextRing' && (cfg.inlineStats === false || cfg.ringMode === 'off')) return true;
+      if (
+        key === 'nativeContextRing' &&
+        (cfg.inlineStats === false ||
+          cfg.ringMode === 'off' ||
+          cfg.ringMode === 'context' ||
+          cfg.ringMode === 'context-used')
+      ) return true;
       if (key === 'hudTopBarMode' && cfg.hudTopBar !== true) return true;
       if (key === 'thoughtAutoExpand' && (cfg.thoughtTranslate === false || !cfg.thoughtAutoTranslate)) return true;
       return false;
@@ -7862,7 +7868,7 @@
                 : key === 'pinRightPane'
                 ? getEffectivePinRightPane(cfg) === 'studio'
                 : key === 'nativeContextRing'
-                ? cfg[key] !== 'hide'
+                ? cfg[key] !== 'hide' && cfg[key] !== false
                 : key === 'usageStatsEnabled'
                 ? statsOn
                 : Boolean(cfg[key]);
@@ -7895,7 +7901,7 @@
                 : key === 'hudTopBarMode'
                 ? cfg.hudTopBarMode || 'remaining'
                 : key === 'ringMode'
-                ? (cfg.ringMode === 'quota' || cfg.ringMode === 'quota-used' || cfg.ringMode === 'off' ? cfg.ringMode : 'quota')
+                ? (['quota', 'quota-used', 'context', 'context-used', 'off'].includes(cfg.ringMode) ? cfg.ringMode : 'quota')
                 : cfg[key];
             for (const [val, text] of options) {
               const opt = document.createElement('option');

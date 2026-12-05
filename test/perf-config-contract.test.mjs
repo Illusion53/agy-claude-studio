@@ -726,8 +726,8 @@ test('C4: sanitizeConfig validates every CONFIG_VALIDATORS entry and pollInterva
   // Legacy migrations still hold
   assert.equal(cdp.sanitizeConfig({ palette: 'gemini' }).palette, 'obsidian');
   assert.equal(cdp.sanitizeConfig({ paletteEnabled: false, palette: 'gemini' }).palette, 'host');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'quota');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'quota-used');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'context');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'context-used');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: true }).nativeContextRing, 'auto');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: false }).nativeContextRing, 'hide');
   assert.equal(cdp.sanitizeConfig({ pinRightPane: 'usage-monitor' }).pinRightPane, 'off');

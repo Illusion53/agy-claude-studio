@@ -506,13 +506,17 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     );
     assert.deepEqual(
       Array.from(items.ringMode[2], ([v]) => v),
-      ['quota', 'quota-used', 'off'],
-      `${lang} ringMode must offer quota, quota-used, and off options`,
+      ['quota', 'quota-used', 'context', 'context-used', 'off'],
+      `${lang} ringMode must offer quota, quota-used, context, context-used, and off options`,
     );
     assert.equal(
       items.nativeContextRing.length,
       2,
       `${lang} nativeContextRing must render as a toggle switch (2-tuple, no dropdown options)`,
+    );
+    assert.ok(
+      items.nativeContextRing[1].includes('→'),
+      `${lang} nativeContextRing description must include the localized Antigravity host setting path`,
     );
   }
 
@@ -545,7 +549,10 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context-used' }), true);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota-used' }), false);
 
   for (const [key, parent, off, on] of [
     ['sidebarGlassOpacity', 'sidebarGlass', false, true],

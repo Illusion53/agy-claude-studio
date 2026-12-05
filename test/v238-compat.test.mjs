@@ -262,14 +262,16 @@ function createMiniDom() {
   };
 }
 
-test('cdp config schema validates 3-option ringMode, legacy migration, and dual-ring nativeContextRing default', () => {
+test('cdp config schema validates 5-option ringMode, preserves context modes, and keeps dual-ring nativeContextRing default', () => {
   assert.equal(cdp.DEFAULT_CONFIG.ringMode, 'quota');
   assert.equal(cdp.DEFAULT_CONFIG.nativeContextRing, 'auto');
-  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['quota', 'quota-used', 'off']);
+  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['quota', 'quota-used', 'context', 'context-used', 'off']);
   assert.equal(cdp.validateConfigSetting('ringMode', 'off'), true);
   assert.equal(cdp.validateConfigSetting('ringMode', 'quota'), true);
   assert.equal(cdp.validateConfigSetting('ringMode', 'quota-used'), true);
-  assert.equal(cdp.validateConfigSetting('ringMode', 'context'), false);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'context'), true);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'context-used'), true);
+  assert.equal(cdp.validateConfigSetting('ringMode', 'invalid'), false);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'hide'), true);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'auto'), true);
   assert.equal(cdp.validateConfigSetting('nativeContextRing', 'always'), false);
@@ -278,9 +280,9 @@ test('cdp config schema validates 3-option ringMode, legacy migration, and dual-
   assert.equal(sanitized.ringMode, 'off');
   assert.equal(sanitized.nativeContextRing, 'hide');
 
-  // Legacy context/context-used and boolean nativeContextRing migrate cleanly
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'quota');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'quota-used');
+  // Restored context/context-used stay preserved; boolean nativeContextRing migrates cleanly
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'context');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'context-used');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: true }).nativeContextRing, 'auto');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: false }).nativeContextRing, 'hide');
 
@@ -352,6 +354,28 @@ test('runtime Plan A matrix toggles data-ag-cs-native-ctx-ring and Studio ring c
 
     // 4. quota-used + hide (Dual Rings OFF) -> native hidden
     dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'quota-used', nativeContextRing: 'hide' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+
+    // 4b. context + auto / context + true -> native ALWAYS hidden to avoid duplicate context rings
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'context', nativeContextRing: 'auto' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+    assert.equal(footer.querySelector('.ag-cs-context-ring')?.getAttribute('data-ring-mode'), 'context');
+    assert.equal(footer.querySelector('.ag-cs-context-ring')?.getAttribute('data-ring-display'), 'remaining');
+
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'context', nativeContextRing: true });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+
+    // 4c. context-used + auto / context-used + true -> native ALWAYS hidden to avoid duplicate context rings
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'context-used', nativeContextRing: 'auto' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+    assert.equal(footer.querySelector('.ag-cs-context-ring')?.getAttribute('data-ring-mode'), 'context');
+    assert.equal(footer.querySelector('.ag-cs-context-ring')?.getAttribute('data-ring-display'), 'used');
+
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ringMode: 'context-used', nativeContextRing: true });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(dom.docEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
 

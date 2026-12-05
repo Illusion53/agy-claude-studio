@@ -205,7 +205,7 @@ const CONFIG_VALIDATORS = {
   pinRightPane: ['off', 'studio'],
   usageStatsEnabled: 'boolean',
   inlineStats: 'boolean',
-  ringMode: ['quota', 'quota-used', 'off'],
+  ringMode: ['quota', 'quota-used', 'context', 'context-used', 'off'],
   nativeContextRing: ['hide', 'auto'],
   turnBadges: 'boolean',
   hudTopBar: 'boolean',
@@ -354,11 +354,6 @@ function sanitizeConfig(raw) {
   }
   out.i18nIgnoreSelectors = sanitizeSelectorList(out.i18nIgnoreSelectors);
   out.pinnedToolbarPlugins = sanitizePinnedToolbarPlugins(out.pinnedToolbarPlugins);
-  if (out.ringMode === 'context') {
-    out.ringMode = 'quota';
-  } else if (out.ringMode === 'context-used') {
-    out.ringMode = 'quota-used';
-  }
   if (out.nativeContextRing === true) {
     out.nativeContextRing = 'auto';
   } else if (out.nativeContextRing === false) {
