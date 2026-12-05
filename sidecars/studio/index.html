@@ -9,6 +9,7 @@
     :root {
       color-scheme: dark;
       --bg: var(--background, #141518);
+      --bg-rgb: 20, 21, 24;
       --fg: var(--foreground, #eceef2);
       --muted-fg: var(--muted-foreground, #969aa6);
       --card-bg: var(--card, rgba(255, 255, 255, 0.04));
@@ -30,10 +31,11 @@
       --warn: #d29922;
       --warn-bg: rgba(210, 153, 34, 0.12);
       --warn-border: rgba(210, 153, 34, 0.36);
-      --toast-bg: rgba(34, 35, 39, 0.92);
+      --toast-bg: rgba(34, 35, 39, 0.95);
       --toast-fg: #f3f4f6;
       --toast-border: rgba(255, 255, 255, 0.12);
       --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      --surface-popover-bg: rgba(32, 34, 40, 0.96);
       --shadow-sm: none;
       --radius: 8px;
     }
@@ -41,6 +43,7 @@
       :root:not([data-theme="dark"]) {
         color-scheme: light;
         --bg: var(--background, #ffffff);
+        --bg-rgb: 255, 255, 255;
         --fg: var(--foreground, #181a1f);
         --muted-fg: var(--muted-foreground, #646974);
         --card-bg: var(--card, #ffffff);
@@ -57,16 +60,18 @@
         --ok: #1f9d4c;
         --ok-soft: rgba(31, 157, 76, 0.1);
         --warn-bg: rgba(210, 153, 34, 0.09);
-        --toast-bg: rgba(255, 255, 255, 0.94);
+        --toast-bg: rgba(255, 255, 255, 0.96);
         --toast-fg: #181a1f;
         --toast-border: rgba(15, 23, 42, 0.10);
         --toast-shadow: 0 6px 20px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+        --surface-popover-bg: rgba(255, 255, 255, 0.96);
         --shadow-sm: none;
       }
     }
     :root[data-theme="light"] {
       color-scheme: light;
       --bg: var(--background, #ffffff);
+      --bg-rgb: 255, 255, 255;
       --fg: var(--foreground, #181a1f);
       --muted-fg: var(--muted-foreground, #646974);
       --card-bg: var(--card, #ffffff);
@@ -83,15 +88,17 @@
       --ok: #1f9d4c;
       --ok-soft: rgba(31, 157, 76, 0.1);
       --warn-bg: rgba(210, 153, 34, 0.09);
-      --toast-bg: rgba(255, 255, 255, 0.94);
+      --toast-bg: rgba(255, 255, 255, 0.96);
       --toast-fg: #181a1f;
       --toast-border: rgba(15, 23, 42, 0.10);
       --toast-shadow: 0 6px 20px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+      --surface-popover-bg: rgba(255, 255, 255, 0.96);
       --shadow-sm: none;
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
       --bg: var(--background, #141518);
+      --bg-rgb: 20, 21, 24;
       --fg: var(--foreground, #eceef2);
       --muted-fg: var(--muted-foreground, #969aa6);
       --card-bg: var(--card, rgba(255, 255, 255, 0.04));
@@ -108,10 +115,11 @@
       --ok: #3fb950;
       --ok-soft: rgba(63, 185, 80, 0.14);
       --warn-bg: rgba(210, 153, 34, 0.12);
-      --toast-bg: rgba(34, 35, 39, 0.92);
+      --toast-bg: rgba(34, 35, 39, 0.95);
       --toast-fg: #f3f4f6;
       --toast-border: rgba(255, 255, 255, 0.12);
       --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      --surface-popover-bg: rgba(32, 34, 40, 0.96);
       --shadow-sm: none;
     }
     :root[data-palette="claude"] {
@@ -122,6 +130,7 @@
       --card: #ffffff !important;
       --border: #e9e9e9 !important;
       --bg: #fafafa;
+      --bg-rgb: 250, 250, 250;
       --fg: #161616;
       --muted-fg: #70696b;
       --card-bg: #ffffff;
@@ -141,10 +150,11 @@
       --ok: #1f9d4c;
       --ok-soft: rgba(31, 157, 76, 0.1);
       --warn-bg: rgba(210, 153, 34, 0.09);
-      --toast-bg: rgba(255, 255, 255, 0.94);
+      --toast-bg: rgba(255, 255, 255, 0.96);
       --toast-fg: #1f1e1d;
       --toast-border: rgba(22, 22, 22, 0.10);
       --toast-shadow: 0 6px 20px rgba(22, 22, 22, 0.10), 0 1px 3px rgba(22, 22, 22, 0.05);
+      --surface-popover-bg: rgba(255, 255, 255, 0.97);
       --shadow-sm: none;
     }
     :root[data-palette="obsidian"] {
@@ -155,6 +165,7 @@
       --card: #ffffff !important;
       --border: #e3e6ef !important;
       --bg: #f7f9ff;
+      --bg-rgb: 247, 249, 255;
       --fg: #131416;
       --muted-fg: #646871;
       --card-bg: #ffffff;
@@ -174,10 +185,11 @@
       --ok: #1f9d4c;
       --ok-soft: rgba(31, 157, 76, 0.1);
       --warn-bg: rgba(210, 153, 34, 0.09);
-      --toast-bg: rgba(255, 255, 255, 0.94);
+      --toast-bg: rgba(255, 255, 255, 0.96);
       --toast-fg: #131416;
       --toast-border: rgba(19, 20, 22, 0.10);
       --toast-shadow: 0 6px 20px rgba(19, 20, 22, 0.09), 0 1px 3px rgba(19, 20, 22, 0.05);
+      --surface-popover-bg: rgba(255, 255, 255, 0.97);
       --shadow-sm: none;
     }
     :root[data-palette="claude-dark"] {
@@ -188,6 +200,7 @@
       --card: #262626 !important;
       --border: rgba(255, 255, 255, 0.1) !important;
       --bg: #1f1f1f;
+      --bg-rgb: 31, 31, 31;
       --fg: #fdfdfd;
       --muted-fg: #9c9395;
       --card-bg: #262626;
@@ -207,10 +220,11 @@
       --ok: #3fb950;
       --ok-soft: rgba(63, 185, 80, 0.14);
       --warn-bg: rgba(210, 153, 34, 0.12);
-      --toast-bg: rgba(34, 35, 39, 0.92);
+      --toast-bg: rgba(34, 35, 39, 0.95);
       --toast-fg: #f3f4f6;
       --toast-border: rgba(255, 255, 255, 0.12);
       --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      --surface-popover-bg: rgba(38, 38, 38, 0.96);
       --shadow-sm: none;
     }
     :root[data-palette="obsidian-dark"] {
@@ -221,6 +235,7 @@
       --card: #1b1e26 !important;
       --border: #2c3038 !important;
       --bg: #13161d;
+      --bg-rgb: 19, 22, 29;
       --fg: #f4f9ff;
       --muted-fg: #88929f;
       --card-bg: #1b1e26;
@@ -240,10 +255,11 @@
       --ok: #3fb950;
       --ok-soft: rgba(63, 185, 80, 0.14);
       --warn-bg: rgba(210, 153, 34, 0.12);
-      --toast-bg: rgba(27, 30, 38, 0.94);
+      --toast-bg: rgba(27, 30, 38, 0.95);
       --toast-fg: #f4f9ff;
       --toast-border: rgba(244, 249, 255, 0.12);
       --toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      --surface-popover-bg: rgba(27, 30, 38, 0.96);
       --shadow-sm: none;
     }
     /* Windows renders native dropdown lists with the OS palette; keep them opaque and theme-matched. */
@@ -274,6 +290,143 @@
       line-height: 1.5;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
+    }
+    /* Mode 1: Host Native auto passthrough (zero opaque layer blocking wallpaper) */
+    :root[data-sidebar-glass="host"],
+    :root[data-sidebar-glass="host"] body {
+      background: transparent !important;
+      background-color: transparent !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    /* Mode 2: Explicit frosted glass for any theme (including Claude/Obsidian/Host) */
+    :root[data-sidebar-glass="frosted"],
+    :root[data-sidebar-glass="frosted"] body {
+      background: transparent !important;
+      background-color: transparent !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    :root[data-sidebar-glass="frosted"] body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: rgba(var(--bg-rgb, 20, 21, 24), var(--sidebar-glass-alpha, 0.72));
+      -webkit-backdrop-filter: var(--sidebar-glass-filter, none);
+      backdrop-filter: var(--sidebar-glass-filter, none);
+    }
+    :root[data-sidebar-glass="host"][data-theme="light"],
+    :root[data-sidebar-glass="frosted"][data-theme="light"] {
+      --card-bg: rgba(255, 255, 255, 0.44);
+      --card-elev: rgba(255, 255, 255, 0.28);
+      --divider-col: rgba(15, 23, 42, 0.11);
+      --border-col: rgba(15, 23, 42, 0.16);
+      --control-bg: rgba(15, 23, 42, 0.06);
+      --control-hover: rgba(15, 23, 42, 0.10);
+      --input-bg: rgba(255, 255, 255, 0.78);
+    }
+    :root[data-sidebar-glass="host"][data-theme="dark"],
+    :root[data-sidebar-glass="frosted"][data-theme="dark"] {
+      --card-bg: rgba(255, 255, 255, 0.08);
+      --card-elev: rgba(255, 255, 255, 0.05);
+      --divider-col: rgba(255, 255, 255, 0.10);
+      --border-col: rgba(255, 255, 255, 0.15);
+      --control-bg: rgba(255, 255, 255, 0.08);
+      --control-hover: rgba(255, 255, 255, 0.13);
+      --input-bg: rgba(0, 0, 0, 0.34);
+    }
+    /* Adaptive text & control readability over translucent / transparent wallpapers */
+    :root[data-sidebar-glass-clarity="mid"][data-theme="light"] {
+      --muted-fg: rgba(18, 22, 30, 0.72);
+      --divider-col: rgba(15, 23, 42, 0.14);
+      --border-col: rgba(15, 23, 42, 0.21);
+      --switch-off: rgba(15, 23, 42, 0.24);
+    }
+    :root[data-sidebar-glass-clarity="mid"][data-theme="dark"] {
+      --muted-fg: rgba(242, 245, 252, 0.76);
+      --divider-col: rgba(255, 255, 255, 0.14);
+      --border-col: rgba(255, 255, 255, 0.21);
+      --switch-off: rgba(255, 255, 255, 0.27);
+    }
+    :root[data-sidebar-glass-clarity="high"][data-theme="light"] {
+      --fg: #111318;
+      --muted-fg: rgba(17, 19, 24, 0.78);
+      --card-bg: rgba(255, 255, 255, 0.54);
+      --card-elev: rgba(255, 255, 255, 0.36);
+      --divider-col: rgba(15, 23, 42, 0.18);
+      --border-col: rgba(15, 23, 42, 0.26);
+      --control-bg: rgba(255, 255, 255, 0.50);
+      --control-hover: rgba(255, 255, 255, 0.68);
+      --input-bg: rgba(255, 255, 255, 0.84);
+      --switch-off: rgba(15, 23, 42, 0.30);
+      --glass-text-shadow: none;
+      --glass-icon-shadow: none;
+      --glass-chip-bg: rgba(255, 255, 255, 0.74);
+    }
+    :root[data-sidebar-glass-clarity="high"][data-theme="dark"] {
+      --fg: #ffffff;
+      --muted-fg: rgba(245, 247, 252, 0.84);
+      --card-bg: rgba(18, 20, 26, 0.38);
+      --card-elev: rgba(18, 20, 26, 0.26);
+      --divider-col: rgba(255, 255, 255, 0.18);
+      --border-col: rgba(255, 255, 255, 0.26);
+      --control-bg: rgba(15, 17, 22, 0.36);
+      --control-hover: rgba(15, 17, 22, 0.52);
+      --input-bg: rgba(15, 17, 22, 0.56);
+      --switch-off: rgba(255, 255, 255, 0.34);
+      --glass-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+      --glass-icon-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.36));
+      --glass-chip-bg: rgba(18, 20, 26, 0.64);
+    }
+    :root[data-sidebar-glass-clarity="high"] .studio-shell {
+      text-shadow: var(--glass-text-shadow, none);
+    }
+    :root[data-sidebar-glass-clarity="high"] .settings-rail-ico svg,
+    :root[data-sidebar-glass-clarity="high"] .section-icon svg,
+    :root[data-sidebar-glass-clarity="high"] .tab-btn svg {
+      filter: var(--glass-icon-shadow, none);
+    }
+    :root[data-sidebar-glass-clarity="high"] select,
+    :root[data-sidebar-glass-clarity="high"] input,
+    :root[data-sidebar-glass-clarity="high"] textarea,
+    :root[data-sidebar-glass-clarity="high"] .toast,
+    :root[data-sidebar-glass-clarity="high"] .cd-env-popover,
+    :root[data-sidebar-glass-clarity="high"] .ai-tr-picker-menu,
+    :root[data-sidebar-glass-clarity="high"] .cd-env-tooltip,
+    :root[data-sidebar-glass-clarity="high"] .btn-primary {
+      text-shadow: none;
+    }
+    :root[data-sidebar-glass-clarity="high"] .range-val {
+      color: var(--fg);
+      background: var(--glass-chip-bg);
+      border: 1px solid color-mix(in srgb, var(--brand-accent) 55%, var(--border-col));
+      text-shadow: none;
+    }
+    :root[data-sidebar-glass-clarity="high"] button.settings-rail-btn.is-active {
+      color: var(--fg);
+      background: var(--glass-chip-bg);
+      border-color: color-mix(in srgb, var(--brand-accent) 60%, var(--border-col));
+      text-shadow: none;
+    }
+    :root[data-sidebar-glass-clarity="high"] button.settings-rail-btn.is-active .settings-rail-ico svg {
+      filter: none;
+    }
+    :root[data-sidebar-glass-clarity="high"] .status-pill,
+    :root[data-sidebar-glass-clarity="high"] .section-badge.is-compat,
+    :root[data-sidebar-glass-clarity="high"] .section-badge.is-ok,
+    :root[data-sidebar-glass-clarity="high"] .section-badge.is-warn,
+    :root[data-sidebar-glass-clarity="high"] button.upgrade-pill {
+      background: var(--glass-chip-bg);
+      border: 1px solid var(--border-col);
+      text-shadow: none;
+    }
+    :root[data-sidebar-glass-clarity="high"] .row.is-dimmed {
+      opacity: 0.66;
+    }
+    :root[data-sidebar-glass-clarity="high"] .section-chevron {
+      opacity: 0.92;
     }
     .studio-shell {
       width: 100%;
@@ -787,13 +940,96 @@
       border-top: 1px solid var(--divider-col);
     }
     .row:first-of-type { border-top: none; padding-top: 6px; }
+    .row.is-attached-sub {
+      border-top: none;
+      padding-top: 2px;
+      padding-bottom: 11px;
+      gap: 6px;
+    }
+    .row.is-attached-sub + .row.is-attached-sub {
+      padding-top: 5px;
+    }
+    .row.is-attached-sub .row-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: color-mix(in srgb, var(--fg) 80%, var(--muted-fg));
+    }
+    .row.is-attached-sub .row-desc {
+      font-size: 11px;
+    }
     .row.is-dimmed {
       opacity: 0.42;
       transition: opacity 150ms ease;
     }
     .row.is-dimmed select,
-    .row.is-dimmed .switch {
+    .row.is-dimmed .switch,
+    .row.is-dimmed .claude-range {
       cursor: not-allowed;
+    }
+    .range-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .range-val {
+      font-size: 11.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--brand-accent);
+      background: var(--brand-accent-soft);
+      padding: 1px 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .row.is-dimmed .range-val {
+      color: var(--muted-fg);
+      background: var(--control-bg);
+    }
+    .range-control {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding: 2px 0;
+    }
+    input[type="range"].claude-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        var(--brand-accent) 0%,
+        var(--brand-accent) var(--range-pct, 72%),
+        var(--divider-col) var(--range-pct, 72%),
+        var(--divider-col) 100%
+      );
+      outline: none;
+      cursor: pointer;
+      margin: 5px 0;
+    }
+    input[type="range"].claude-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--brand-accent);
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+      transition: transform 120ms ease, background 120ms ease;
+    }
+    input[type="range"].claude-range:not(:disabled):hover::-webkit-slider-thumb {
+      transform: scale(1.1);
+      background: var(--brand-accent-hover);
+    }
+    input[type="range"].claude-range:focus-visible::-webkit-slider-thumb {
+      box-shadow: 0 0 0 3px var(--brand-accent-soft), 0 1px 3px rgba(0, 0, 0, 0.24);
+    }
+    input[type="range"].claude-range:disabled::-webkit-slider-thumb {
+      background: var(--muted-fg);
     }
     .row-label {
       display: flex;
@@ -1391,11 +1627,17 @@
       top: 4px;
       width: 45px;
       flex: 0 0 45px;
+      max-height: calc(100vh - 108px);
+      overflow-y: auto;
+      scrollbar-width: none;
       display: flex;
       flex-direction: column;
       gap: 2px;
       padding: 6px 5px 10px 0;
       border-right: 1px solid var(--divider-col);
+    }
+    .settings-rail::-webkit-scrollbar {
+      display: none;
     }
     .settings-rail-sep {
       width: 20px;
@@ -1486,6 +1728,33 @@
       flex: 1 1 auto;
       min-width: 0;
       padding: 2px 0 8px 11px;
+    }
+    .settings-subhead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 18px 0 2px;
+      padding: 0;
+      border-top: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      line-height: 1.35;
+      color: color-mix(in srgb, var(--brand-accent) 88%, var(--fg));
+      white-space: nowrap;
+    }
+    .settings-subhead::after {
+      content: '';
+      flex: 1 1 auto;
+      height: 1px;
+      background: color-mix(in srgb, var(--brand-accent) 24%, var(--divider-col));
+    }
+    .settings-subhead:first-child {
+      margin-top: 2px;
+    }
+    .settings-subhead + .row {
+      border-top: none;
+      padding-top: 8px;
     }
     .labs-intro {
       margin: 2px 0 4px;
@@ -1580,10 +1849,10 @@
     }
     #panel-settings button.section-head {
       width: 100%;
-      margin: 0 0 6px;
-      padding: 5px 0 8px;
+      margin: 0 0 8px;
+      padding: 4px 0 9px;
       border-radius: 0;
-      border-bottom: 1px solid var(--divider-col);
+      border-bottom: 1px solid var(--border-col);
       cursor: default;
       pointer-events: none;
     }
@@ -1596,8 +1865,11 @@
       display: none;
     }
     #panel-settings .section-title {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+      color: var(--fg);
     }
     #panel-settings .section-body,
     #panel-settings .update-card-body {
@@ -1907,7 +2179,9 @@
       padding: 4px;
       border-radius: 10px;
       border: 1px solid var(--border-col);
-      background: var(--select-bg);
+      background: var(--surface-popover-bg) !important;
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
       box-shadow: var(--toast-shadow, 0 8px 24px rgba(15, 23, 42, 0.14));
     }
     .ai-tr-picker.is-open .ai-tr-picker-menu {
@@ -2554,9 +2828,11 @@
       overscroll-behavior: contain;
       padding: 6px;
       border-radius: 14px;
-      background: #ffffff;
-      border: 1px solid rgba(15, 23, 42, 0.09);
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+      background: var(--surface-popover-bg, rgba(255, 255, 255, 0.96)) !important;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
       display: flex;
       flex-direction: column;
       gap: 1px;
@@ -2565,14 +2841,14 @@
       display: none !important;
     }
     :root[data-theme="dark"] .cd-env-popover {
-      background: #202228;
-      border-color: rgba(255, 255, 255, 0.11);
+      background: var(--surface-popover-bg, rgba(32, 34, 40, 0.96)) !important;
+      border-color: rgba(255, 255, 255, 0.14);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
     }
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) .cd-env-popover {
-        background: #202228;
-        border-color: rgba(255, 255, 255, 0.11);
+        background: var(--surface-popover-bg, rgba(32, 34, 40, 0.96)) !important;
+        border-color: rgba(255, 255, 255, 0.14);
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25);
       }
     }
@@ -2667,14 +2943,30 @@
       max-width: min(290px, calc(100vw - 16px));
       padding: 8px 11px;
       border-radius: 10px;
-      background: #141517;
-      color: #f9fafb;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16);
+      background: rgba(255, 255, 255, 0.96);
+      color: #181a1f;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
       pointer-events: none;
       opacity: 0;
       transform: translateY(3px);
       transition: opacity 110ms ease, transform 110ms ease;
+    }
+    :root[data-theme="dark"] .cd-env-tooltip {
+      background: rgba(32, 34, 40, 0.96);
+      color: #f9fafb;
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .cd-env-tooltip {
+        background: rgba(32, 34, 40, 0.96);
+        color: #f9fafb;
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.2);
+      }
     }
     .cd-env-tooltip.is-visible {
       opacity: 1;
@@ -2687,23 +2979,43 @@
       font-size: 12.5px;
       font-weight: 600;
       line-height: 1.3;
-      color: #ffffff;
+      color: #181a1f;
     }
     .cd-env-tooltip-value {
       margin-top: 2px;
       font-size: 12px;
       font-weight: 450;
       line-height: 1.35;
-      color: #b7bdc7;
+      color: #4b5563;
       word-break: break-all;
     }
     .cd-env-tooltip-meta {
       margin-top: 3px;
       font-size: 11px;
       line-height: 1.3;
-      color: #8c93a0;
+      color: #6b7280;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       word-break: break-all;
+    }
+    :root[data-theme="dark"] .cd-env-tooltip-title {
+      color: #ffffff;
+    }
+    :root[data-theme="dark"] .cd-env-tooltip-value {
+      color: #b7bdc7;
+    }
+    :root[data-theme="dark"] .cd-env-tooltip-meta {
+      color: #8c93a0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .cd-env-tooltip-title {
+        color: #ffffff;
+      }
+      :root:not([data-theme="light"]) .cd-env-tooltip-value {
+        color: #b7bdc7;
+      }
+      :root:not([data-theme="light"]) .cd-env-tooltip-meta {
+        color: #8c93a0;
+      }
     }
     .cd-env-tooltip-meta[hidden] {
       display: none !important;
@@ -3357,6 +3669,9 @@
     }
     :root[data-sidebar-compact] .settings-rail-sep {
       margin: 3px auto;
+    }
+    :root[data-sidebar-compact] #panel-settings .section-title {
+      font-size: 14px;
     }
     :root[data-sidebar-compact] .header-card {
       padding: 0;
@@ -4070,8 +4385,13 @@
         grpTranslation: '语言与翻译',
         pageTranslateOnShort: '市场翻译',
         grpTelemetry: '用量统计',
+        grpThought: '思考摘要翻译',
         grpNotify: '手机推送',
         grpLabs: '实验室',
+        subSurfaceSkin: '页面质感与皮肤',
+        subModelWidgets: '模型控件样式',
+        subReadingClarity: '阅读与清晰度',
+        subWorkflowTools: '快捷与工作流',
         labsIntro: '实验功能持续打磨中，稳定后会迁入正式分组。',
         labsGateTitle: '请先开启测试版本推送',
         labsGateDesc: '实验室功能仅面向测试通道开放，\n开启「接受测试版本推送」后即可体验。',
@@ -4147,13 +4467,15 @@
           thoughtAutoExpand: ['默认展开思考过程', '保持思考过程展开，便于连续阅读译文'],
           homeLayout: ['首页布局', '新会话首页样式：用量看板 / 经典居中 / 原生', [['studio', '用量看板'], ['classic', '经典居中'], ['off', '原生首页']]],
           palette: ['主题配色', '直接选用浅色/深色主题（跨宿主明暗生效），或选跟随宿主保留原生配色', PALETTE_OPTS['zh-CN']],
-          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框、看图悬浮胶囊及聚焦柔光环'],
+          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框及柔光环，并可调节侧边栏背景不透明度适配壁纸'],
+          sidebarGlassOpacity: ['侧边栏不透明度', '100% 为实色，调低启用半透明毛玻璃（0% 纯透底）；「跟随宿主」配色自动透底'],
           logoInk: ['Logo 颜色', '左上角应用图标与首页标志显示为主色调、文字色或原生图标', [['accent', '主题强调色'], ['foreground', '跟随文字色'], ['host', '原生图标']]],
           sidebarRestyle: ['侧边栏美化', '套用 Claude 风格侧栏行高与悬停高亮'],
           sidebarCompact: ['侧边栏紧凑模式', '同时收紧左侧列表与 Studio 面板间距，同屏显示更多内容'],
           composerRestyle: ['Claude 风格输入框', '采用 Claude 风格圆角输入框与极简底栏'],
           stepTimelineStyle: ['步骤视觉与导引线', '为思考摘要与工具步骤添加语义图标，可选左导引线或卡片分隔样式', [['guide', '导引线'], ['card', '卡片'], ['off', '原生']]],
           workedForSummary: ['折叠头步骤统计', '在「已运行 X 分钟」折叠头右侧补充工具步数、思考次数与进度摘要'],
+          conversationFork: ['消息级会话分支', '在已完成 AI 回复下方添加分支按钮，从任意步骤原地分叉新对话；官方开放原生按钮时自动隐藏'],
           placeholderStyle: ['输入框引导语', '选择 Claude 风格引导语或保留原生提示', [['studio', 'Claude 风格'], ['host', '原生提示']]],
           periodicSelector: ['Gemini 4 元素周期表', '点击模型名直接打开元素周期表选模型'],
           orchestratorSwitch: ['编排模式快捷开关', '在底栏模型名旁添加独立开关，一键在标准模型与编排模式（Orchestrator）间切换'],
@@ -4181,11 +4503,12 @@
           pinRightPane: ['常驻右侧边栏', '开启后常驻 Claude Studio 侧栏'],
           usageStatsEnabled: ['开启内置用量统计', '显示底栏统计、余量圆环及上下文进度条'],
           inlineStats: ['底栏统计与电量环', '在输入框底栏显示生成速度、缓存命中率与余量圆环'],
-          ringMode: ['右下角圆环指标', '选择 Studio 圆环显示模型配额的剩余 / 已用百分比，或关闭仅用原生', [['quota', '模型配额剩余'], ['quota-used', '模型配额已用'], ['off', '关闭（使用原生）']]],
-          nativeContextRing: ['互补双环', '保留原生上下文圆环，与配额圆环并排显示；关闭则仅显示单环'],
+          ringMode: ['右下角圆环指标', '选择 Studio 圆环显示模型配额或上下文的剩余 / 已用百分比，或关闭仅用原生', [['quota', '模型配额剩余'], ['quota-used', '模型配额已用'], ['context', '上下文剩余'], ['context-used', '上下文已用'], ['off', '关闭（使用原生）']]],
+          nativeContextRing: ['互补双环', '配额模式下保留原生上下文圆环并排显示；若未看到，可在 设置 → 外观 → 高级 → 对话布局 → 上下文与配额指示器 中开启'],
           turnBadges: ['每轮对话 #T 徽章', '在每轮 AI 回复底部显示模型名、Token 消耗与生成速度'],
           hudTopBar: ['顶部上下文条', '在输入框上方显示上下文占比进度条'],
           hudTopBarMode: ['上下文条显示模式', '切换顶部上下文进度条主数值显示剩余百分比或已用百分比', [['remaining', '剩余百分比'], ['used', '已用百分比']]],
+          hudTopBarQuota: ['顶部配额指示器', '在顶部条显示当前模型的剩余配额，点击查看详情'],
           hudBottomBar: ['底部详情统计栏', '在输入框下方显示本会话详细 Token 与轮次统计'],
           hudRimProgress: ['输入框边缘进度线', '在输入框边框上显示上下文已用进度条'],
         },
@@ -4256,8 +4579,13 @@
         grpTranslation: '語言與翻譯',
         pageTranslateOnShort: '市場翻譯',
         grpTelemetry: '用量統計',
+        grpThought: '思考摘要翻譯',
         grpNotify: '手機推播',
         grpLabs: '實驗室',
+        subSurfaceSkin: '頁面質感與外觀',
+        subModelWidgets: '模型控制項樣式',
+        subReadingClarity: '閱讀與清晰度',
+        subWorkflowTools: '捷徑與工作流',
         labsIntro: '實驗功能持續打磨中，穩定後會遷入正式分組。',
         labsGateTitle: '請先開啟測試版本推送',
         labsGateDesc: '實驗室功能僅面向測試通道開放，\n開啟「接受測試版本推送」後即可體驗。',
@@ -4333,13 +4661,15 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，便於連續閱讀譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接選用淺色/深色主題（跨宿主明暗生效），或選跟隨宿主保留原生配色', PALETTE_OPTS['zh-TW']],
-          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框、看圖懸浮膠囊及聚焦柔光環'],
+          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框及柔光環，並可調整側邊欄背景不透明度適配桌布'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 為實色，調低啟用半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示與首頁標誌顯示為主色調、文字色或原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高與懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '同時收緊左側清單與 Studio 面板間距，同屏顯示更多內容'],
           composerRestyle: ['Claude 風格輸入框', '採用 Claude 風格圓角輸入框與極簡底列'],
           stepTimelineStyle: ['步驟視覺與導引線', '為思考摘要與工具步驟加上語意圖示，可選左導引線或卡片分隔樣式', [['guide', '導引線'], ['card', '卡片'], ['off', '原生']]],
           workedForSummary: ['摺疊頭步驟統計', '於「已執行 X 分鐘」摺疊頭右側補充工具步數、思考次數與進度摘要'],
+          conversationFork: ['訊息級對話分支', '在已完成 AI 回覆下方加入分支按鈕，從任意步驟原地分叉新對話；官方開放原生按鈕時自動隱藏'],
           placeholderStyle: ['輸入框引導語', '選擇 Claude 風格引導語或保留原生提示', [['studio', 'Claude 風格'], ['host', '原生提示']]],
           periodicSelector: ['Gemini 4 元素週期表', '點擊模型名直接開啟元素週期表選模型'],
           orchestratorSwitch: ['編排模式快捷開關', '在底列模型名旁加入獨立開關，一鍵切換標準模型與編排模式（Orchestrator）'],
@@ -4367,11 +4697,12 @@
           pinRightPane: ['常駐右側邊欄', '開啟後常駐 Claude Studio 側欄'],
           usageStatsEnabled: ['開啟內建用量統計', '顯示底列統計、餘量圓環與上下文進度條'],
           inlineStats: ['底列統計與電量環', '在輸入框底列顯示生成速度、快取命中率與餘量圓環'],
-          ringMode: ['右下角圓環指標', '選擇 Studio 圓環顯示模型配額的剩餘 / 已用百分比，或關閉僅用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['off', '關閉（使用原生）']]],
-          nativeContextRing: ['互補雙環', '保留原生上下文圓環，與配額圓環並排顯示；關閉則僅顯示單環'],
+          ringMode: ['右下角圓環指標', '選擇 Studio 圓環顯示模型配額或上下文的剩餘 / 已用百分比，或關閉僅用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['context', '上下文剩餘'], ['context-used', '上下文已用'], ['off', '關閉（使用原生）']]],
+          nativeContextRing: ['互補雙環', '配額模式下保留原生上下文圓環並排顯示；若未看到，可在 設定 → 外觀 → 進階 → 對話版面配置 → 上下文與配額指示器 中開啟'],
           turnBadges: ['每輪對話 #T 徽章', '於每輪 AI 回覆底部顯示模型名、Token 消耗與生成速度'],
           hudTopBar: ['頂部上下文條', '在輸入框上方顯示上下文佔比進度條'],
           hudTopBarMode: ['上下文條顯示模式', '切換頂部上下文進度條主數值顯示剩餘百分比或已用百分比', [['remaining', '剩餘百分比'], ['used', '已用百分比']]],
+          hudTopBarQuota: ['頂部配額指示器', '在頂部列顯示目前模型的剩餘配額，點擊查看詳情'],
           hudBottomBar: ['底部詳情統計列', '在輸入框下方顯示本對話詳細 Token 與輪次統計'],
           hudRimProgress: ['輸入框邊緣進度線', '在輸入框邊框上顯示上下文已用進度條'],
         },
@@ -4442,8 +4773,13 @@
         grpTranslation: '語言與翻譯',
         pageTranslateOnShort: '市場翻譯',
         grpTelemetry: '用量統計',
+        grpThought: '思考摘要翻譯',
         grpNotify: '手機推送',
         grpLabs: '實驗室',
+        subSurfaceSkin: '頁面質感同皮膚',
+        subModelWidgets: '模型控件樣式',
+        subReadingClarity: '閱讀同清晰度',
+        subWorkflowTools: '快捷同工作流',
         labsIntro: '實驗功能持續打磨緊，穩定之後會搬去正式分組。',
         labsGateTitle: '請先開啟測試版本推送',
         labsGateDesc: '實驗室功能只對測試通道開放，\n開咗「接收測試版本推送」即可體驗。',
@@ -4519,13 +4855,15 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，方便連續睇譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接揀淺色/深色主題（跨宿主明暗生效），或者揀跟隨宿主保留原生配色', PALETTE_OPTS.yue],
-          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框、睇圖懸浮膠囊同聚焦柔光環'],
+          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框同柔光環，仲可以調校側邊欄不透明度適配牆紙'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 係實色，調低就開啟半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示同首頁標誌顯示為主色調、文字色定原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高同懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '一齊收窄左邊列表同 Studio 面板間距，一屏睇多啲內容'],
           composerRestyle: ['Claude 風格輸入框', '採用 Claude 風格圓角輸入框配極簡底欄'],
           stepTimelineStyle: ['步驟視覺同導引線', '為思考摘要同工具步驟加上語意圖示，可揀左導引線或卡片分隔樣式', [['guide', '導引線'], ['card', '卡片'], ['off', '原生']]],
           workedForSummary: ['摺疊頭步驟統計', '喺「已運行 X 分鐘」摺疊頭右邊補充工具步數、思考次數同進度摘要'],
+          conversationFork: ['訊息級對話分支', '喺已完成 AI 回覆下面加分支掣，由任意步驟原地開新分支對話；官方開放原生掣時自動隱藏'],
           placeholderStyle: ['輸入框引導語', '揀 Claude 風格引導語定保留原版提示', [['studio', 'Claude 風格'], ['host', '原生提示']]],
           periodicSelector: ['Gemini 4 元素週期表', '撳模型名直接打開元素週期表揀模型'],
           orchestratorSwitch: ['編排模式快捷開關', '喺底欄模型名隔離加粒獨立開關，一鍵切換標準模型同編排模式（Orchestrator）'],
@@ -4553,11 +4891,12 @@
           pinRightPane: ['長駐右邊側欄', '開咗之後長駐 Claude Studio 側欄'],
           usageStatsEnabled: ['開啟內置用量統計', '顯示底欄統計、餘量圓環同上下文進度條'],
           inlineStats: ['底欄統計同電量環', '喺輸入框底欄顯示生成速度、快取命中率同餘量圓環'],
-          ringMode: ['右下角圓環指標', '揀 Studio 圓環顯示模型配額嘅剩餘 / 已用百分比，或者熄咗淨用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['off', '關閉（用原生）']]],
-          nativeContextRing: ['互補雙環', '保留原生上下文圓環，同配額圓環並排顯示；熄咗就淨係顯示單環'],
+          ringMode: ['右下角圓環指標', '揀 Studio 圓環顯示模型配額定上下文嘅剩餘 / 已用百分比，或者熄咗淨用原生', [['quota', '模型配額剩餘'], ['quota-used', '模型配額已用'], ['context', '上下文剩餘'], ['context-used', '上下文已用'], ['off', '關閉（用原生）']]],
+          nativeContextRing: ['互補雙環', '配額模式保留原生上下文圓環並排顯示；如果睇唔到，可以去 設定 → 外觀 → 進階 → 對話布局 → 上下文同配額指示器 度開返'],
           turnBadges: ['每輪對話 #T 徽章', '喺每輪 AI 回覆底部顯示模型名、Token 消耗同生成速度'],
           hudTopBar: ['頂部上下文條', '喺輸入框上面顯示上下文佔比進度條'],
           hudTopBarMode: ['上下文條顯示模式', '切換頂部上下文進度條主數值顯示剩餘百分比定已用百分比', [['remaining', '剩餘百分比'], ['used', '已用百分比']]],
+          hudTopBarQuota: ['頂部配額指示器', '喺頂部顯示而家個模型嘅剩餘配額，撳入去睇詳情'],
           hudBottomBar: ['底部詳情統計欄', '喺輸入框下面顯示本對話詳細 Token 同輪次統計'],
           hudRimProgress: ['輸入框邊緣進度線', '喺輸入框邊框上顯示上下文已用進度條'],
         },
@@ -4628,8 +4967,13 @@
         grpTranslation: 'Language & Translation',
         pageTranslateOnShort: 'Market Translate',
         grpTelemetry: 'Usage Stats',
+        grpThought: 'Thought Translation',
         grpNotify: 'Mobile Push',
         grpLabs: 'Labs',
+        subSurfaceSkin: 'Surfaces & Styling',
+        subModelWidgets: 'Model Controls',
+        subReadingClarity: 'Reading & Clarity',
+        subWorkflowTools: 'Workflow & Shortcuts',
         labsIntro: 'Experimental features in testing. Behavior may change before graduating to a standard section.',
         labsGateTitle: 'Enable Pre-release Updates First',
         labsGateDesc: 'Labs features require the beta channel.\nEnable pre-release updates to unlock.',
@@ -4705,13 +5049,15 @@
           thoughtAutoExpand: ['Auto-Expand Thoughts', 'Keep thought summaries open for continuous translated reading'],
           homeLayout: ['Home Layout', 'New-chat home style: Usage Dashboard / Classic / Native', [['studio', 'Usage Dashboard'], ['classic', 'Classic'], ['off', 'Native']]],
           palette: ['Color Palette', 'Pick an explicit light or dark palette regardless of host theme, or keep Host Native', PALETTE_OPTS.en],
-          glassEffect: ['Frosted Glass Effect', 'Frosted surfaces with 1px specular borders, floating media pills & focus halos'],
+          glassEffect: ['Frosted Glass Effect', 'Frosted borders, floating media pills & focus halos, plus adjustable sidebar opacity for wallpapers'],
+          sidebarGlassOpacity: ['Sidebar Opacity', '100% solid; lower for translucent frosted glass (0% pure passthrough). Host palette stays auto-transparent'],
           logoInk: ['Logo Color', 'Tint the top-left app icon and home mark with accent, text color, or keep the native icon', [['accent', 'Accent Color'], ['foreground', 'Text Color'], ['host', 'Native Icon']]],
           sidebarRestyle: ['Claude Sidebar Style', 'Apply Claude-style sidebar row height and hover highlight'],
           sidebarCompact: ['Compact Sidebar', 'Tighter spacing for both the chat sidebar and Studio panel'],
           composerRestyle: ['Claude Composer Style', 'Use Claude-style rounded input card with a minimal footer'],
           stepTimelineStyle: ['Step Timeline & Icons', 'Add semantic wireframe icons and vertical guide lines or thin-divider cards for thought & tool steps', [['guide', 'Guide Line'], ['card', 'Card'], ['off', 'Native']]],
           workedForSummary: ['Worked-for Header Summary', 'Show compact tool, thought, and progress counts beside the native "Worked for" header'],
+          conversationFork: ['Conversation Fork', 'Add a fork button below completed AI replies to branch a new conversation in-place; auto-hides when native fork is active'],
           placeholderStyle: ['Input Prompt Text', 'Show Claude-style prompt copy or keep the native prompt', [['studio', 'Claude Style'], ['host', 'Native']]],
           periodicSelector: ['Gemini 4 Periodic Table', 'Click the model name to pick from the Periodic Table'],
           orchestratorSwitch: ['Orchestrator Quick Switch', 'Add a compact switch beside the model selector to toggle Orchestrator mode in one click'],
@@ -4739,11 +5085,12 @@
           pinRightPane: ['Pin Claude Studio Sidebar', 'Keep Claude Studio pinned on the right'],
           usageStatsEnabled: ['Built-in Usage Stats', 'Show footer stats, capacity ring, and context progress bar'],
           inlineStats: ['Footer Stats & Ring', 'Show generation speed, cache rate & capacity ring in the composer footer'],
-          ringMode: ['Ring Metric', 'Choose remaining or used % of model quota for the Studio ring, or turn off to use native only', [['quota', 'Quota Left'], ['quota-used', 'Quota Used'], ['off', 'Off (Use Native)']]],
-          nativeContextRing: ['Dual Rings', 'Keep native context ring beside the quota ring; turn off for single ring'],
+          ringMode: ['Ring Metric', 'Choose remaining or used % of model quota or context window for the Studio ring, or turn off to use native only', [['quota', 'Quota Left'], ['quota-used', 'Quota Used'], ['context', 'Context Left'], ['context-used', 'Context Used'], ['off', 'Off (Use Native)']]],
+          nativeContextRing: ['Dual Rings', 'Keep the native context ring beside the quota ring; if hidden, enable it in Settings → Appearance → Advanced → Chat Layout → Context and quota indicator'],
           turnBadges: ['Per-Turn #T Badges', 'Show model name, token usage, and speed under each AI reply'],
           hudTopBar: ['Top Context Bar', 'Show a context usage bar above the input box'],
           hudTopBarMode: ['Context Bar Metric', 'Show remaining or used percentage as the primary readout on the top context bar', [['remaining', 'Remaining %'], ['used', 'Used %']]],
+          hudTopBarQuota: ['Top Bar Quota', 'Show the active model’s remaining quota on the top bar. Click for details.'],
           hudBottomBar: ['Bottom Details Bar', 'Show detailed session token and turn stats below the input box'],
           hudRimProgress: ['Input Border Progress', 'Display context usage progress along the input box border'],
         },
@@ -4814,8 +5161,13 @@
         grpTranslation: '言語と翻訳',
         pageTranslateOnShort: '市場翻訳',
         grpTelemetry: '使用量統計',
+        grpThought: '思考サマリー翻訳',
         grpNotify: 'スマホ通知',
         grpLabs: 'ラボ',
+        subSurfaceSkin: 'サーフェス＆装飾',
+        subModelWidgets: 'モデル操作スタイル',
+        subReadingClarity: '視認性＆リーディング',
+        subWorkflowTools: 'ワークフロー＆操作',
         labsIntro: '検証中の実験的機能です。仕様は変更される場合があり、安定後に通常カテゴリへ移行されます。',
         labsGateTitle: 'テスト版配信を有効にしてください',
         labsGateDesc: 'ラボ機能はテスト版チャネル向けです。\nテスト版配信を有効にすると利用できます。',
@@ -4891,13 +5243,15 @@
           thoughtAutoExpand: ['思考プロセスを自動展開', '思考サマリーを開いたままにし、訳文を続けて読みやすくします'],
           homeLayout: ['ホームレイアウト', '新規チャット画面：使用量ダッシュボード / クラシック / 標準', [['studio', '使用量ボード'], ['classic', 'クラシック'], ['off', '標準']]],
           palette: ['テーマ配色', 'ホストの明暗に関係なくライト／ダーク配色を直接指定、またはホスト標準を維持', PALETTE_OPTS.ja],
-          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルのすりガラス＆高光枠、画像プレビューカプセル、フォーカス光輪'],
+          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルの高光枠＆フォーカス光輪と、壁紙向けのサイドバー不透明度調整'],
+          sidebarGlassOpacity: ['サイドバー不透明度', '100% で不透明、下げると半透明すりガラス（0% 完全透過）。ホスト配色は自動透過'],
           logoInk: ['ロゴの色', '左上のアプリアイコンとホームロゴをアクセント色・文字色・標準アイコンから選択', [['accent', 'アクセント色'], ['foreground', '文字色'], ['host', '標準アイコン']]],
           sidebarRestyle: ['サイドバー最適化', 'Claude 風の行高とホバーハイライトを適用'],
           sidebarCompact: ['コンパクトサイドバー', 'サイドバーと Studio パネルの余白を詰めてより多く表示'],
           composerRestyle: ['Claude 風入力欄', 'Claude 風の角丸入力欄とシンプルなフッターに調整'],
           stepTimelineStyle: ['ステップ視覚・ガイド線', '思考ブロックとツール手順に意味アイコンを追加し、左ガイド線またはカード区切りを選択', [['guide', 'ガイド線'], ['card', 'カード'], ['off', '標準']]],
           workedForSummary: ['折りたたみ見出し統計', '「Worked for」折りたたみ見出しの右側にツール数・思考回数・進捗を簡潔に表示'],
+          conversationFork: ['メッセージ単位の会話分岐', '完了した AI 応答の下に分岐ボタンを追加し、任意のステップから新しい会話へ分岐します（公式ボタン有効時は自動非表示）'],
           placeholderStyle: ['入力欄ガイド文', 'Claude 風のガイド文または標準の案内文を選択', [['studio', 'Claude 風'], ['host', '標準']]],
           periodicSelector: ['Gemini 4 元素周期表', 'モデル名をクリックして周期表からモデルを選択'],
           orchestratorSwitch: ['Orchestrator クイック切替', 'モデル名横にスイッチを追加し、通常モデルと Orchestrator をワンクリック切替'],
@@ -4925,11 +5279,12 @@
           pinRightPane: ['Claude Studio をサイドバー常駐', 'オンにすると Claude Studio を常時表示'],
           usageStatsEnabled: ['内蔵使用量統計を有効化', 'フッター統計・残量リング・コンテキストバーを表示します'],
           inlineStats: ['フッター統計＆残量リング', '入力欄フッターに生成速度・キャッシュ率・残量リングを表示します'],
-          ringMode: ['右下リング指標', 'Studio リングでモデルクォータの残量 / 使用率を表示、またはオフにしてネイティブのみ使用', [['quota', 'クォータ残量'], ['quota-used', 'クォータ使用率'], ['off', 'オフ（ネイティブ）']]],
-          nativeContextRing: ['デュアルリング', 'ネイティブのコンテキストリングをクォータリングと並べて表示（オフでシングル表示）'],
+          ringMode: ['右下リング指標', 'Studio リングでモデルクォータまたはコンテキストの残量 / 使用率を表示、またはオフにしてネイティブのみ使用', [['quota', 'クォータ残量'], ['quota-used', 'クォータ使用率'], ['context', 'コンテキスト残量'], ['context-used', 'コンテキスト使用率'], ['off', 'オフ（ネイティブ）']]],
+          nativeContextRing: ['デュアルリング', 'クォータ表示時にネイティブのコンテキストリングを並べて表示；非表示の場合は 設定 → 外観 → 詳細設定 → チャットレイアウト → コンテキストとクォータ表示 から有効にできます'],
           turnBadges: ['ターン毎 #T バッジ', '各応答の下にモデル名・Token 消費・生成速度を表示'],
           hudTopBar: ['上部コンテキストバー', '入力欄の上にコンテキスト使用率バーを表示'],
           hudTopBarMode: ['コンテキストバー表示', '上部コンテキストバーの主表示を残量 % または使用率 % に切替', [['remaining', '残量 %'], ['used', '使用率 %']]],
+          hudTopBarQuota: ['上部バーのクォータ', '使用中のモデルの残量を上部バーに表示。クリックで詳細を表示します'],
           hudBottomBar: ['下部詳細統計バー', '入力欄の下に詳細な Token・ターン統計を表示'],
           hudRimProgress: ['入力欄枠線の進捗バー', '入力欄の枠線に沿ってコンテキスト使用率を表示'],
         },
@@ -4943,6 +5298,7 @@
       'turnBadges',
       'hudTopBar',
       'hudTopBarMode',
+      'hudTopBarQuota',
       'hudBottomBar',
       'hudRimProgress',
     ]);
@@ -4999,6 +5355,7 @@
       efficiency: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4.5 14h6.5L10 21l9.5-11H13z"/></svg>',
       translation: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18 13.5 13.5 0 0 1 0-18"/></svg>',
       telemetry: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19v-5"/><path d="M12 19V5"/><path d="M19 19v-9"/></svg>',
+      thought: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>',
       notify: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9a5.5 5.5 0 0 1 11 0c0 5.5 2.5 7.5 2.5 7.5H4s2.5-2 2.5-7.5"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
       scripts: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5"/><path d="M12 17h7"/></svg>',
       updates: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/></svg>',
@@ -5026,13 +5383,17 @@
         id: 'basics',
         iconKey: 'basics',
         titleKey: 'grpBasics',
-        keys: ['pinRightPane', 'palette', 'homeLayout'],
+        keys: ['pinRightPane', 'palette', 'homeLayout', 'sidebarCompact'],
       },
       {
         id: 'appearance',
         iconKey: 'appearance',
         titleKey: 'grpAppearance',
-        keys: ['glassEffect', 'composerRestyle', 'stepTimelineStyle', 'sidebarRestyle', 'sidebarCompact', 'placeholderStyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        keys: ['glassEffect', 'sidebarGlassOpacity', 'composerRestyle', 'placeholderStyle', 'sidebarRestyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        subgroups: [
+          { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
+          { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
+        ],
       },
       {
         id: 'motion',
@@ -5044,7 +5405,11 @@
         id: 'efficiency',
         iconKey: 'efficiency',
         titleKey: 'grpEfficiency',
-        keys: ['orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'workedForSummary', 'quotaAutoRetry', 'compactEnhance', 'compactPreset'],
+        keys: ['stepTimelineStyle', 'workedForSummary', 'orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'conversationFork', 'quotaAutoRetry', 'compactEnhance', 'compactPreset'],
+        subgroups: [
+          { beforeKey: 'stepTimelineStyle', titleKey: 'subReadingClarity' },
+          { beforeKey: 'orchestratorSwitch', titleKey: 'subWorkflowTools' },
+        ],
       },
       {
         id: 'translation',
@@ -5056,17 +5421,23 @@
         id: 'telemetry',
         iconKey: 'telemetry',
         titleKey: 'grpTelemetry',
-        keys: ['usageStatsEnabled', 'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudBottomBar', 'hudRimProgress'],
+        keys: ['usageStatsEnabled', 'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress'],
+      },
+      {
+        id: 'thought',
+        iconKey: 'thought',
+        titleKey: 'grpThought',
+        keys: ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'],
       },
       {
         id: 'labs',
         iconKey: 'labs',
         titleKey: 'grpLabs',
-        keys: ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'],
+        keys: [],
       },
     ];
 
-    const ALL_SETTINGS_GROUP_IDS = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs'];
+    const ALL_SETTINGS_GROUP_IDS = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'thought', 'notify', 'updates', 'labs'];
     const SETTINGS_RAIL_DIVIDER_BEFORE = new Set(['telemetry']);
     const LEGACY_SETTINGS_GROUP_IDS = ['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify', 'updates'];
     const LEGACY_GROUP_MAP = { layout: 'appearance', advanced: 'efficiency' };
@@ -5252,6 +5623,13 @@
           } catch {}
           return set;
         }
+        if (!set.has('thought')) {
+          const hasOtherClosed = ALL_SETTINGS_GROUP_IDS.some((id) => id !== 'thought' && set.has(id));
+          const hasOtherOpen = ALL_SETTINGS_GROUP_IDS.some((id) => id !== 'thought' && !set.has(id));
+          if (hasOtherClosed && hasOtherOpen) {
+            set.add('thought');
+          }
+        }
         return enforceSettingsAccordion(set);
       } catch {
         return new Set(defaultCollapsedSettingsIds());
@@ -5353,6 +5731,7 @@
         efficiency: '效率',
         translation: '语言',
         telemetry: '用量',
+        thought: '翻译',
         notify: '推送',
         updates: '更新',
         labs: '实验',
@@ -5364,6 +5743,7 @@
         efficiency: '效率',
         translation: '語言',
         telemetry: '用量',
+        thought: '翻譯',
         notify: '推播',
         updates: '更新',
         labs: '實驗',
@@ -5375,6 +5755,7 @@
         efficiency: '效率',
         translation: '語言',
         telemetry: '用量',
+        thought: '翻譯',
         notify: '推送',
         updates: '更新',
         labs: '實驗',
@@ -5386,6 +5767,7 @@
         efficiency: 'Tools',
         translation: 'Lang',
         telemetry: 'Stats',
+        thought: 'Trans',
         notify: 'Push',
         updates: 'Update',
         labs: 'Labs',
@@ -5397,6 +5779,7 @@
         efficiency: '効率',
         translation: '言語',
         telemetry: '統計',
+        thought: '翻訳',
         notify: '通知',
         updates: '更新',
         labs: '実験',
@@ -5416,6 +5799,7 @@
         efficiency: t.grpEfficiency,
         translation: t.grpTranslation,
         telemetry: t.grpTelemetry,
+        thought: t.grpThought,
         notify: t.grpNotify || t.notifyTitle,
         updates: lang === 'ja' ? 'アップデート' : lang === 'en' ? 'Updates & Sync' : '版本更新',
         labs: t.grpLabs,
@@ -5450,6 +5834,11 @@
         btn.append(ico, lbl);
 
         if (gid === 'notify' && notifyConfig?.enabled) {
+          const dot = document.createElement('span');
+          dot.className = 'settings-rail-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+        } else if (gid === 'thought' && currentConfig?.thoughtTranslate !== false) {
           const dot = document.createElement('span');
           dot.className = 'settings-rail-dot';
           dot.setAttribute('aria-hidden', 'true');
@@ -5496,10 +5885,45 @@
         if (rgb[4] !== undefined && Number(rgb[4]) === 0) return null;
         return 0.299 * Number(rgb[1]) + 0.587 * Number(rgb[2]) + 0.114 * Number(rgb[3]);
       }
+      const oklch = s.match(/^oklch\(\s*([\d.]+)(%?)\s+[\d.]+%?\s+[\d.]+(?:deg|rad|grad|turn)?(?:\s*\/\s*([\d.]+)%?)?\s*\)$/i);
+      if (oklch) {
+        if (oklch[3] !== undefined && Number(oklch[3]) === 0) return null;
+        const l = oklch[2] === '%' ? Number(oklch[1]) / 100 : Number(oklch[1]);
+        if (Number.isFinite(l)) return Math.max(0, Math.min(1, l)) * 255;
+      }
       return null;
     }
 
     let lastHostThemeBg = '';
+    let lastHostThemeHint = '';
+
+    function isPreloadFallbackRgb(raw) {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s) return false;
+      if (s === '#fafafa') return true;
+      const m = s.match(/^rgba?\(\s*250\s*[,\s]\s*250\s*[,\s]\s*250(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+      return Boolean(m && (m[1] === undefined || Number(m[1]) > 0));
+    }
+
+    function readInjectedBackgroundVar() {
+      const rootEl = document.documentElement;
+      const bodyEl = document.body;
+      const rootInline = rootEl?.style?.getPropertyValue?.('--background')?.trim() || '';
+      if (rootInline) return rootInline;
+      const bodyInline = bodyEl?.style?.getPropertyValue?.('--background')?.trim() || '';
+      if (bodyInline) return bodyInline;
+      try {
+        const rootComp = getComputedStyle(rootEl)?.getPropertyValue?.('--background')?.trim() || '';
+        if (rootComp) return rootComp;
+      } catch {}
+      try {
+        if (bodyEl) {
+          const bodyComp = getComputedStyle(bodyEl)?.getPropertyValue?.('--background')?.trim() || '';
+          if (bodyComp) return bodyComp;
+        }
+      } catch {}
+      return '';
+    }
 
     function isExplicitDarkPalette(palette) {
       return palette === 'claude-dark' || palette === 'obsidian-dark';
@@ -5514,43 +5938,113 @@
         lastHostThemeBg = overrideBg.trim();
       }
       const palette = currentConfig?.palette || '';
-      if (isExplicitDarkPalette(palette)) {
-        document.documentElement.setAttribute('data-palette', palette);
-        document.documentElement.setAttribute('data-theme', 'dark');
-        return;
-      }
-      if (isExplicitLightPalette(palette)) {
-        document.documentElement.setAttribute('data-palette', palette);
-        document.documentElement.setAttribute('data-theme', 'light');
-        return;
-      }
-      document.documentElement.removeAttribute('data-palette');
-      const candidates = [
-        overrideBg,
-        lastHostThemeBg,
-        getComputedStyle(document.documentElement).getPropertyValue('--background'),
-        document.body ? getComputedStyle(document.body).backgroundColor : '',
-      ];
-      for (const cand of candidates) {
-        const lum = parseColorLuminance(cand);
-        if (lum !== null) {
-          document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+      try {
+        if (isExplicitDarkPalette(palette)) {
+          document.documentElement.setAttribute('data-palette', palette);
+          document.documentElement.setAttribute('data-theme', 'dark');
           return;
         }
-      }
-      const bCls = document.body?.className || '';
-      const hCls = document.documentElement?.className || '';
-      if (/\btheme-light\b|\blight-theme\b/i.test(bCls + ' ' + hCls)) {
-        document.documentElement.setAttribute('data-theme', 'light');
-        return;
-      }
-      if (/\btheme-dark\b|\bdark-theme\b/i.test(bCls + ' ' + hCls)) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        return;
-      }
-      if (typeof window.matchMedia === 'function') {
-        const isLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-        document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+        if (isExplicitLightPalette(palette)) {
+          document.documentElement.setAttribute('data-palette', palette);
+          document.documentElement.setAttribute('data-theme', 'light');
+          return;
+        }
+        document.documentElement.removeAttribute('data-palette');
+        const injectedBg = readInjectedBackgroundVar();
+        const explicitBgCandidates = [
+          overrideBg,
+          injectedBg,
+          lastHostThemeBg,
+        ];
+        for (const cand of explicitBgCandidates) {
+          const lum = parseColorLuminance(cand);
+          if (lum !== null) {
+            document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+            return;
+          }
+        }
+        const hasInjectedBg = Boolean(
+          (typeof overrideBg === 'string' && overrideBg.trim()) ||
+          injectedBg ||
+          lastHostThemeBg
+        );
+        // Only inspect document.body's computed backgroundColor when host actually injected
+        // --background (e.g. --background: transparent paired with an explicit body color).
+        // When --background is absent, /preload.js sets body background to var(--background, #fafafa)
+        // which resolves to rgb(250, 250, 250) and would falsely lock data-theme="light" on dark hosts.
+        if (hasInjectedBg && document.body) {
+          const bodyBg = getComputedStyle(document.body)?.backgroundColor || '';
+          const bodyInlineBg = String(document.body?.style?.background || document.body?.style?.backgroundColor || '');
+          const isPreloadFallback =
+            isPreloadFallbackRgb(bodyBg) &&
+            (!injectedBg || /var\(\s*--background\b/i.test(bodyInlineBg));
+          if (!isPreloadFallback) {
+            const lum = parseColorLuminance(bodyBg);
+            if (lum !== null) {
+              document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+              return;
+            }
+          }
+        }
+        if (lastHostThemeHint === 'light' || lastHostThemeHint === 'dark') {
+          document.documentElement.setAttribute('data-theme', lastHostThemeHint);
+          return;
+        }
+        const bCls = document.body?.className || '';
+        const hCls = document.documentElement?.className || '';
+        if (/\btheme-light\b|\blight-theme\b/i.test(bCls + ' ' + hCls)) {
+          document.documentElement.setAttribute('data-theme', 'light');
+          return;
+        }
+        if (/\btheme-dark\b|\bdark-theme\b/i.test(bCls + ' ' + hCls)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          return;
+        }
+        if (typeof window.matchMedia === 'function') {
+          const prefersDark = Boolean(window.matchMedia('(prefers-color-scheme: dark)')?.matches);
+          const prefersLight = Boolean(window.matchMedia('(prefers-color-scheme: light)')?.matches);
+          document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : prefersLight ? 'light' : 'dark');
+        }
+      } finally {
+        const hasGlassDraft =
+          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity);
+        const previewOpacity = hasGlassDraft
+          ? sidebarGlassDraftOpacity
+          : currentConfig?.sidebarGlassOpacity;
+        const isLegacyV2Solid =
+          !hasGlassDraft &&
+          currentConfig?.sidebarGlass === false &&
+          (!Number.isInteger(currentConfig?.configSchemaVersion) || currentConfig.configSchemaVersion < 3);
+        const rawOpacity = isLegacyV2Solid ? 100 : Number(previewOpacity);
+        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 100;
+        const glassMode =
+          currentConfig?.glassEffect !== false && glassOpacity < 100
+            ? 'frosted'
+            : palette === 'host'
+            ? 'host'
+            : 'off';
+        document.documentElement.setAttribute('data-sidebar-glass', glassMode);
+        const glassClarity =
+          glassMode === 'host' || (glassMode === 'frosted' && glassOpacity <= 55)
+            ? 'high'
+            : glassMode === 'frosted' && glassOpacity < 85
+            ? 'mid'
+            : '';
+        if (glassClarity) document.documentElement.setAttribute('data-sidebar-glass-clarity', glassClarity);
+        else document.documentElement.removeAttribute('data-sidebar-glass-clarity');
+        const rootStyle = document.documentElement.style;
+        if (rootStyle && typeof rootStyle.setProperty === 'function') {
+          if (glassMode === 'frosted') {
+            rootStyle.setProperty('--sidebar-glass-alpha', (glassOpacity / 100).toFixed(2));
+            rootStyle.setProperty(
+              '--sidebar-glass-filter',
+              glassOpacity > 0 && glassOpacity < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+            );
+          } else {
+            rootStyle.removeProperty?.('--sidebar-glass-alpha');
+            rootStyle.removeProperty?.('--sidebar-glass-filter');
+          }
+        }
       }
     }
 
@@ -6367,7 +6861,39 @@
       return 'studio';
     }
 
+    const ATTACHED_SUB_KEYS = new Set([
+      'sidebarGlassOpacity',
+      'placeholderStyle',
+      'effortAccent',
+      'compactPreset',
+      'ringMode',
+      'nativeContextRing',
+      'hudTopBarMode',
+      'hudTopBarQuota',
+      'thoughtAutoExpand',
+    ]);
+
+    function isRowCollapsedByParent(key, cfg) {
+      if (key === 'sidebarGlassOpacity') return cfg?.glassEffect === false;
+      if (key === 'placeholderStyle') return cfg?.composerRestyle === false;
+      if (key === 'effortAccent') return cfg?.effortSliderStyle !== 'claude';
+      if (key === 'compactPreset') return cfg?.compactEnhance === false;
+      if (key === 'pluginPageTranslate') return cfg?.language === 'en';
+      if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
+      if (key === 'ringMode') return cfg?.inlineStats === false;
+      if (key === 'nativeContextRing') {
+        return cfg?.inlineStats === false
+          || cfg?.ringMode === 'off'
+          || cfg?.ringMode === 'context'
+          || cfg?.ringMode === 'context-used';
+      }
+      if (key === 'hudTopBarMode' || key === 'hudTopBarQuota') return cfg?.hudTopBar !== true;
+      if (key === 'thoughtAutoExpand') return cfg?.thoughtTranslate === false || !cfg?.thoughtAutoTranslate;
+      return false;
+    }
+
     function isRowDimmed(key, cfg) {
+      if (key === 'sidebarGlassOpacity' && cfg?.glassEffect === false) return true;
       if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
       if (key === 'homeRipple' && cfg?.homeLayout === 'off') return true;
       if (key === 'pluginPageTranslate' && cfg?.language === 'en') return true;
@@ -6375,8 +6901,14 @@
       if (key === 'compactPreset' && cfg.compactEnhance === false) return true;
       if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
       if (key === 'ringMode' && cfg.inlineStats === false) return true;
-      if (key === 'nativeContextRing' && (cfg.inlineStats === false || cfg.ringMode === 'off')) return true;
-      if (key === 'hudTopBarMode' && cfg.hudTopBar !== true) return true;
+      if (
+        key === 'nativeContextRing' &&
+        (cfg.inlineStats === false ||
+          cfg.ringMode === 'off' ||
+          cfg.ringMode === 'context' ||
+          cfg.ringMode === 'context-used')
+      ) return true;
+      if ((key === 'hudTopBarMode' || key === 'hudTopBarQuota') && cfg.hudTopBar !== true) return true;
       if (key === 'thoughtAutoExpand' && (cfg.thoughtTranslate === false || !cfg.thoughtAutoTranslate)) return true;
       return false;
     }
@@ -6404,13 +6936,11 @@
         const flags = [
           cfg.glassEffect !== false,
           Boolean(cfg.composerRestyle),
-          cfg.stepTimelineStyle !== 'off',
           Boolean(cfg.sidebarRestyle),
-          Boolean(cfg.sidebarCompact),
-          cfg.placeholderStyle !== 'host',
+          Boolean(cfg.composerRestyle) && cfg.placeholderStyle !== 'host',
           cfg.logoInk !== 'host',
           Boolean(cfg.periodicSelector),
-          cfg.effortSliderStyle === 'off' ? false : cfg.effortSliderStyle === 'claude' ? Boolean(cfg.effortAccent) : true,
+          cfg.effortSliderStyle !== 'off',
         ];
         const on = flags.filter(Boolean).length;
         return { text: t.activeRatioBadge(on, flags.length), cls: '' };
@@ -6419,7 +6949,7 @@
         const flags = [
           cfg.mascot === 'crab',
           Boolean(cfg.smoothCaret),
-          Boolean(cfg.homeRipple),
+          cfg.homeLayout !== 'off' && Boolean(cfg.homeRipple),
           cfg.geminiLoader !== false,
         ];
         const on = flags.filter(Boolean).length;
@@ -6427,10 +6957,12 @@
       }
       if (groupId === 'efficiency') {
         const flags = [
+          cfg.stepTimelineStyle !== 'off',
+          cfg.workedForSummary !== false,
           cfg.orchestratorSwitch !== false,
           cfg.toolbarPluginPin !== false,
           cfg.fileLinkContextMenu !== false,
-          cfg.workedForSummary !== false,
+          cfg.conversationFork !== false,
           cfg.quotaAutoRetry !== false,
           cfg.compactEnhance !== false,
         ];
@@ -6442,23 +6974,28 @@
           ? { text: t.statsOnBadge, cls: 'is-compat' }
           : { text: t.statsOffBadge, cls: '' };
       }
+      if (groupId === 'thought') {
+        const flags = [
+          cfg.thoughtTranslate !== false,
+          cfg.thoughtTranslate !== false && Boolean(cfg.thoughtAutoTranslate) && Boolean(cfg.thoughtAutoExpand),
+        ];
+        const on = flags.filter(Boolean).length;
+        return { text: t.activeRatioBadge(on, flags.length), cls: '' };
+      }
       if (groupId === 'labs') {
         const labsDef = GROUP_DEFS.find((g) => g.id === 'labs');
         if (!labsDef || labsDef.keys.length === 0) {
           return { text: t.countBadge(0), cls: '' };
         }
-        const flags = [
-          cfg.thoughtTranslate !== false,
-          cfg.thoughtTranslate !== false && Boolean(cfg.thoughtAutoTranslate) && Boolean(cfg.thoughtAutoExpand),
-        ];
-        const on = cfg?.receivePrerelease ? flags.filter(Boolean).length : 0;
-        return { text: t.activeRatioBadge(on, flags.length), cls: '' };
+        return { text: t.countBadge(labsDef.keys.length), cls: '' };
       }
       return { text: t.countBadge(0), cls: '' };
     }
 
     let lastFormRenderKey = '';
     let compactDraftDirty = false;
+    let sidebarGlassDragging = false;
+    let sidebarGlassDraftOpacity = null;
     let i18nPacksExpanded = false;
 
     const AI_TR_DEFAULT_MODELS = [
@@ -6707,11 +7244,54 @@
       return out;
     }
 
+    function buildAiTranslateClearKeyRow() {
+      const copy = getAiTrCopy();
+      const keyRow = document.createElement('div');
+      keyRow.className = 'row is-attached-sub';
+      keyRow.setAttribute('data-row-key', 'aiTranslateClearKey');
+      const keyLbl = document.createElement('div');
+      keyLbl.className = 'row-label';
+      const keyName = document.createElement('div');
+      keyName.className = 'row-name';
+      keyName.textContent = copy.keyLabel;
+      const keyDesc = document.createElement('div');
+      keyDesc.className = 'row-desc';
+      keyDesc.textContent = aiTrState.config?.keyMasked || copy.statusReady;
+      keyLbl.append(keyName, keyDesc);
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ai-tr-btn danger';
+      clearBtn.disabled = aiTrState.saving || aiTrState.testing;
+      clearBtn.textContent = copy.btnClearKey;
+      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+      keyRow.append(keyLbl, clearBtn);
+      return keyRow;
+    }
+
+    function hasClearableAiTrKey() {
+      return Boolean(aiTrState.config?.hasKey && !aiTrState.config?.hasEnvKey);
+    }
+
     function refreshAiTranslateCardInPlace() {
       const existing = document.querySelector('#sections .ai-tr-card');
-      if (!existing || !existing.parentElement) return;
-      const nextCard = buildAiTranslateCard();
-      existing.parentElement.replaceChild(nextCard, existing);
+      if (existing && existing.parentElement) {
+        const nextCard = buildAiTranslateCard();
+        existing.parentElement.replaceChild(nextCard, existing);
+        return;
+      }
+      const thoughtBody = document.querySelector('#sections .section[data-group-id="thought"] .section-body');
+      if (!thoughtBody) return;
+      const existingClearRow = thoughtBody.querySelector('[data-row-key="aiTranslateClearKey"]');
+      if (currentConfig?.thoughtTranslate === false && hasClearableAiTrKey()) {
+        const nextRow = buildAiTranslateClearKeyRow();
+        if (existingClearRow && existingClearRow.parentElement) {
+          existingClearRow.parentElement.replaceChild(nextRow, existingClearRow);
+        } else {
+          thoughtBody.appendChild(nextRow);
+        }
+      } else if (existingClearRow && existingClearRow.parentElement) {
+        existingClearRow.parentElement.removeChild(existingClearRow);
+      }
     }
 
     async function loadAiTranslateConfig({ silent = true } = {}) {
@@ -7141,7 +7721,7 @@
 
       actions.append(saveBtn, testBtn);
 
-      if (aiTrState.config.hasKey) {
+      if (hasClearableAiTrKey()) {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'ai-tr-btn danger';
@@ -7207,6 +7787,9 @@
           return;
         }
         if (document.activeElement?.closest?.('.ai-tr-card') || aiTrState.dirty) {
+          return;
+        }
+        if (sidebarGlassDragging || sidebarGlassDraftOpacity !== null || document.activeElement?.classList?.contains?.('claude-range')) {
           return;
         }
       }
@@ -7314,10 +7897,25 @@
           }
         }
 
+        const subgroupMap = new Map(
+          Array.isArray(group.subgroups)
+            ? group.subgroups.map((s) => [s.beforeKey, s.titleKey])
+            : []
+        );
+
         for (const key of renderKeys) {
           if (key === 'thoughtAutoTranslate') continue;
           const itemDef = t.items[key];
           if (!itemDef) continue;
+          const subTitleKey = subgroupMap.get(key);
+          if (subTitleKey && t[subTitleKey]) {
+            const subEl = document.createElement('div');
+            subEl.className = 'settings-subhead';
+            subEl.setAttribute('data-subgroup', subTitleKey);
+            subEl.textContent = t[subTitleKey];
+            body.appendChild(subEl);
+          }
+          if (isRowCollapsedByParent(key, cfg)) continue;
           const [labelText, rawDescText, options] = itemDef;
           const descText = rawDescText;
           const dimmed = isRowDimmed(key, cfg);
@@ -7327,7 +7925,7 @@
             const mode = cfg.thoughtTranslate === false ? 'off' : (cfg.thoughtAutoTranslate ? 'auto' : 'manual');
             const segMeta = uiLang === 'en'
               ? {
-                  title: 'Thought Translation',
+                  title: 'Translation Mode',
                   descs: {
                     off: 'Keep original text and hide translate controls',
                     manual: 'Click the button beside a thought header to translate',
@@ -7338,7 +7936,7 @@
                 }
               : uiLang === 'ja'
               ? {
-                  title: '思考サマリー翻訳',
+                  title: '翻訳モード',
                   descs: {
                     off: '原文のみを表示し、翻訳ボタンを隠します',
                     manual: '思考見出し横のボタンを押したときに翻訳します',
@@ -7349,7 +7947,7 @@
                 }
               : uiLang === 'zh-TW'
               ? {
-                  title: '思考摘要翻譯',
+                  title: '翻譯模式',
                   descs: {
                     off: '僅保留原文，不顯示翻譯入口',
                     manual: '點擊思考標題旁的按鈕後再翻譯',
@@ -7360,7 +7958,7 @@
                 }
               : uiLang === 'yue'
               ? {
-                  title: '思考摘要翻譯',
+                  title: '翻譯模式',
                   descs: {
                     off: '只保留原文，唔顯示翻譯掣',
                     manual: '撳思考標題隔籬個掣先至翻譯',
@@ -7370,7 +7968,7 @@
                   warn: '自動模式請求比較密，建議配置下方 AI Studio Key 以免觸發限流',
                 }
               : {
-                  title: '思考摘要翻译',
+                  title: '翻译模式',
                   descs: {
                     off: '仅保留原文，不显示翻译入口',
                     manual: '点击思考标题旁的按钮后再翻译',
@@ -7435,10 +8033,90 @@
             continue;
           }
 
+          if (key === 'sidebarGlassOpacity') {
+            if (cfg.glassEffect === false) continue;
+            const isLegacyV2Solid =
+              cfg.sidebarGlass === false &&
+              (!Number.isInteger(cfg.configSchemaVersion) || cfg.configSchemaVersion < 3);
+            const rawOp = isLegacyV2Solid ? 100 : Number(cfg.sidebarGlassOpacity);
+            const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 100;
+            const rangeRow = document.createElement('div');
+            rangeRow.className = 'row is-stacked is-attached-sub';
+            rangeRow.setAttribute('data-row-key', key);
+
+            const rangeLabel = document.createElement('div');
+            rangeLabel.className = 'row-label';
+            const rangeHead = document.createElement('div');
+            rangeHead.className = 'range-head';
+            const rangeName = document.createElement('div');
+            rangeName.className = 'row-name';
+            rangeName.textContent = labelText;
+            const valBadge = document.createElement('span');
+            valBadge.className = 'range-val';
+            valBadge.textContent = `${curOpacity}%`;
+            rangeHead.append(rangeName, valBadge);
+            const rangeDesc = document.createElement('div');
+            rangeDesc.className = 'row-desc';
+            rangeDesc.textContent = descText;
+            rangeLabel.append(rangeHead, rangeDesc);
+
+            const rangeCtrl = document.createElement('div');
+            rangeCtrl.className = 'range-control';
+            const slider = document.createElement('input');
+            slider.type = 'range';
+            slider.className = 'claude-range';
+            slider.min = '0';
+            slider.max = '100';
+            slider.step = '1';
+            slider.value = String(curOpacity);
+            slider.setAttribute('aria-label', labelText);
+            slider.style.setProperty('--range-pct', `${curOpacity}%`);
+            slider.addEventListener('pointerdown', () => {
+              sidebarGlassDragging = true;
+              sidebarGlassDraftOpacity = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+            });
+            slider.addEventListener('pointerup', () => {
+              sidebarGlassDragging = false;
+              const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              if (v === curOpacity) sidebarGlassDraftOpacity = null;
+            });
+            slider.addEventListener('pointercancel', () => {
+              sidebarGlassDragging = false;
+              sidebarGlassDraftOpacity = null;
+              valBadge.textContent = `${curOpacity}%`;
+              slider.value = String(curOpacity);
+              slider.style.setProperty('--range-pct', `${curOpacity}%`);
+              syncHostThemeAttr();
+            });
+            slider.addEventListener('blur', () => {
+              if (!sidebarGlassDragging && Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0))) === curOpacity) {
+                sidebarGlassDraftOpacity = null;
+              }
+            });
+            slider.addEventListener('input', () => {
+              const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              sidebarGlassDraftOpacity = v;
+              valBadge.textContent = `${v}%`;
+              slider.style.setProperty('--range-pct', `${v}%`);
+              syncHostThemeAttr();
+            });
+            slider.addEventListener('change', () => {
+              sidebarGlassDragging = false;
+              const v = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+              sidebarGlassDraftOpacity = v;
+              void saveOne('sidebarGlassOpacity', v);
+            });
+            rangeCtrl.appendChild(slider);
+            rangeRow.append(rangeLabel, rangeCtrl);
+            body.appendChild(rangeRow);
+            continue;
+          }
+
           const row = document.createElement('div');
           row.className = 'row';
           row.setAttribute('data-row-key', key);
           if (SUB_ROW_KEYS.has(key)) row.classList.add('is-sub-row');
+          if (ATTACHED_SUB_KEYS.has(key)) row.classList.add('is-attached-sub');
           if (dimmed) row.classList.add('is-dimmed');
 
           const label = document.createElement('div');
@@ -7459,14 +8137,14 @@
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.checked =
-              key === 'glassEffect' || key === 'orchestratorSwitch' || key === 'pluginPageTranslate' || key === 'thoughtTranslate' || key === 'fileLinkContextMenu' || key === 'toolbarPluginPin' || key === 'workedForSummary' || key === 'quotaAutoRetry' || key === 'compactEnhance' || key === 'geminiLoader'
+              key === 'glassEffect' || key === 'orchestratorSwitch' || key === 'pluginPageTranslate' || key === 'thoughtTranslate' || key === 'fileLinkContextMenu' || key === 'toolbarPluginPin' || key === 'workedForSummary' || key === 'conversationFork' || key === 'quotaAutoRetry' || key === 'compactEnhance' || key === 'geminiLoader' || key === 'hudTopBarQuota'
                 ? cfg[key] !== false
                 : key === 'mascot'
                 ? cfg[key] === 'crab'
                 : key === 'pinRightPane'
                 ? getEffectivePinRightPane(cfg) === 'studio'
                 : key === 'nativeContextRing'
-                ? cfg[key] !== 'hide'
+                ? cfg[key] !== 'hide' && cfg[key] !== false
                 : key === 'usageStatsEnabled'
                 ? statsOn
                 : Boolean(cfg[key]);
@@ -7499,7 +8177,7 @@
                 : key === 'hudTopBarMode'
                 ? cfg.hudTopBarMode || 'remaining'
                 : key === 'ringMode'
-                ? (cfg.ringMode === 'quota' || cfg.ringMode === 'quota-used' || cfg.ringMode === 'off' ? cfg.ringMode : 'quota')
+                ? (['quota', 'quota-used', 'context', 'context-used', 'off'].includes(cfg.ringMode) ? cfg.ringMode : 'quota')
                 : cfg[key];
             for (const [val, text] of options) {
               const opt = document.createElement('option');
@@ -7520,10 +8198,6 @@
             row.appendChild(sel);
           }
           body.appendChild(row);
-
-          if (key === 'thoughtAutoExpand') {
-            body.appendChild(buildAiTranslateCard());
-          }
 
           if (key === 'language' && Array.isArray(lastStatus?.i18nPack?.packs) && lastStatus.i18nPack.packs.length) {
             const uiLang = currentConfig.language || 'zh-CN';
@@ -7724,6 +8398,13 @@
             }
           }
         }
+        if (group.id === 'thought') {
+          if (cfg.thoughtTranslate !== false) {
+            body.appendChild(buildAiTranslateCard());
+          } else if (hasClearableAiTrKey()) {
+            body.appendChild(buildAiTranslateClearKeyRow());
+          }
+        }
         sec.appendChild(body);
         container.appendChild(sec);
       }
@@ -7739,6 +8420,7 @@
         const data = await res.json();
         if (data.config) currentConfig = data.config;
         syncHostThemeAttr();
+        if (currentConfig?.palette === 'host') requestHostThemeFromParent();
         renderStaticChrome();
         renderForm(currentConfig, { force: true });
         const t = getT();
@@ -7756,13 +8438,24 @@
         });
         const data = await res.json();
         if (data.config) currentConfig = data.config;
+        if (key === 'sidebarGlassOpacity') {
+          sidebarGlassDragging = false;
+          sidebarGlassDraftOpacity = null;
+        }
         syncHostThemeAttr();
+        if (key === 'palette' && currentConfig?.palette === 'host') requestHostThemeFromParent();
         renderStaticChrome();
         renderForm(currentConfig, { force: true });
         const t = getT();
         const label = getSettingDisplayName(key, t);
         showToast(data.ok ? t.savedToast(label) : t.invalidToast(label), data.ok ? 'ok' : 'err');
       } catch (err) {
+        if (key === 'sidebarGlassOpacity') {
+          sidebarGlassDragging = false;
+          sidebarGlassDraftOpacity = null;
+          syncHostThemeAttr();
+          renderForm(currentConfig, { force: true });
+        }
         showToast(getT().saveErrToast(err.message), 'err');
       }
     }
@@ -7822,6 +8515,66 @@
       }
     }
 
+    const STUDIO_INTERNAL_CSS_VARS = new Set([
+      '--bg', '--bg-rgb', '--fg', '--muted-fg', '--card-bg', '--card-elev',
+      '--border-col', '--divider-col', '--control-bg', '--control-hover',
+      '--select-bg', '--tab-active-bg', '--input-bg', '--badge-bg',
+      '--switch-off', '--ok', '--ok-soft', '--warn', '--warn-bg', '--warn-border',
+      '--err', '--shadow-sm', '--radius', '--range-pct',
+    ]);
+    const bridgedHostCssVars = new Set();
+
+    function isSafeHostCssVarEntry(key, val) {
+      if (typeof key !== 'string' || typeof val !== 'string') return false;
+      if (!/^--[a-zA-Z0-9_-]{1,64}$/.test(key)) return false;
+      if (STUDIO_INTERNAL_CSS_VARS.has(key)) return false;
+      if (/^--(?:sidebar-glass|glass|toast|brand-accent|surface-popover|ag-cs)-/i.test(key)) return false;
+      const trimmed = val.trim();
+      if (!trimmed || trimmed.length > 256) return false;
+      if (/[;{}<>\\\r\n\0]|url\s*\(|expression\s*\(|@import/i.test(trimmed)) return false;
+      return true;
+    }
+
+    function applyHostCssVariables(cssVars, { trackBridged = false, clearBridgedOwnership = false } = {}) {
+      if (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars)) return 0;
+      const rootStyle = typeof document !== 'undefined' ? document.documentElement?.style : null;
+      if (!rootStyle || typeof rootStyle.setProperty !== 'function') return 0;
+      let applied = 0;
+      const nextKeys = trackBridged ? new Set() : null;
+      for (const [key, rawVal] of Object.entries(cssVars)) {
+        if (!isSafeHostCssVarEntry(key, rawVal)) continue;
+        const val = rawVal.trim();
+        if (nextKeys) nextKeys.add(key);
+        const cur = typeof rootStyle.getPropertyValue === 'function' ? rootStyle.getPropertyValue(key).trim() : '';
+        if (clearBridgedOwnership) {
+          bridgedHostCssVars.delete(key);
+        } else if (trackBridged && (!cur || bridgedHostCssVars.has(key))) {
+          bridgedHostCssVars.add(key);
+        }
+        if (cur !== val) {
+          rootStyle.setProperty(key, val);
+        }
+        applied += 1;
+      }
+      if (trackBridged && typeof rootStyle.removeProperty === 'function') {
+        for (const prevKey of Array.from(bridgedHostCssVars)) {
+          if (!nextKeys.has(prevKey)) {
+            rootStyle.removeProperty(prevKey);
+            bridgedHostCssVars.delete(prevKey);
+          }
+        }
+      }
+      return applied;
+    }
+
+    function requestHostThemeFromParent() {
+      try {
+        if (window.parent && window.parent !== window && typeof window.parent.postMessage === 'function') {
+          window.parent.postMessage({ type: 'ag-cs:request-host-theme' }, '*');
+        }
+      } catch {}
+    }
+
     window.addEventListener('message', (ev) => {
       if (ev.source !== window.parent) return;
       if (!isAllowedParentOrigin(ev.origin)) return;
@@ -7833,15 +8586,46 @@
       if (cssVars !== undefined && (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars))) return;
       const rawBg = cssVars?.['--background'];
       if (rawBg !== undefined && typeof rawBg !== 'string') return;
+      if (cssVars && typeof applyHostCssVariables === 'function') {
+        applyHostCssVariables(cssVars, { trackBridged: false, clearBridgedOwnership: true });
+      }
       const bg = typeof rawBg === 'string' ? rawBg.trim().slice(0, 64) : undefined;
       syncHostThemeAttr(bg);
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => syncHostThemeAttr());
       }
     });
+    window.addEventListener('message', (ev) => {
+      if (ev.source !== window.parent) return;
+      if (!isAllowedParentOrigin(ev.origin)) return;
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object' || msg.type !== 'ag-cs:host-theme') return;
+      const cssVars = msg.cssVariables;
+      if (cssVars !== undefined && (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars))) return;
+      const rawHint = msg.hostTheme;
+      if (rawHint !== undefined && rawHint !== '' && rawHint !== 'dark' && rawHint !== 'light') return;
+      const rawBg = cssVars?.['--background'];
+      if (rawBg !== undefined && typeof rawBg !== 'string') return;
+      if (rawHint === 'dark' || rawHint === 'light') {
+        lastHostThemeHint = rawHint;
+      }
+      if (cssVars && typeof applyHostCssVariables === 'function') {
+        applyHostCssVariables(cssVars, { trackBridged: true });
+      }
+      const bg = typeof rawBg === 'string' ? rawBg.trim().slice(0, 64) : undefined;
+      if (!bg && (rawHint === 'dark' || rawHint === 'light')) {
+        lastHostThemeBg = '';
+      }
+      syncHostThemeAttr(bg);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => syncHostThemeAttr());
+      }
+    });
+    requestHostThemeFromParent();
     if (typeof window.matchMedia === 'function') {
       try {
         window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => syncHostThemeAttr());
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => syncHostThemeAttr());
       } catch {}
     }
 

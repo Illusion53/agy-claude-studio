@@ -1431,7 +1431,7 @@ test('cdp.ensureMigratedPluginConfig migrates legacy agy-claude-style plugin_dat
     assert.equal(parsed.glassEffect, false);
     assert.equal(parsed.usageStatsEnabled, false);
     assert.equal(parsed.pinRightPane, 'studio', 'Legacy v1 config upgrades once to pinRightPane:studio for the independent 3-column dock');
-    assert.equal(parsed.configSchemaVersion, 2);
+    assert.equal(parsed.configSchemaVersion, 3);
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }
@@ -5371,7 +5371,7 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
       querySelector: (sel) => (sel === '.section-head' ? head : null),
     };
   };
-  const groupIds = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs'];
+  const groupIds = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'thought', 'notify', 'updates', 'labs'];
   const secMap = new Map(groupIds.map((id) => [id, makeSectionEl(id)]));
   const ovNotifySec = makeSectionEl('ovNotify');
   const panelSettings = { querySelectorAll: () => Array.from(secMap.values()) };
@@ -5406,15 +5406,20 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   `;
   const api = vm.runInNewContext(script, sandbox);
 
-  // 1. Verify 9-rail setting item placements (including Labs below Updates)
+  // 1. Verify 10-rail setting item placements (standalone thought translation + Labs preserved below Updates)
   assert.deepEqual(Array.from(api.ALL_SETTINGS_GROUP_IDS), groupIds);
   assert.equal(api.SETTINGS_RAIL_DIVIDER_BEFORE.has('telemetry'), true);
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.keys]));
+  const subById = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.subgroups || []]));
   assert.deepEqual(Array.from(byId.translation), ['language', 'pluginPageTranslate']);
-  assert.deepEqual(Array.from(byId.labs), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
+  assert.deepEqual(Array.from(byId.thought), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
+  assert.deepEqual(Array.from(byId.labs), []);
+  assert.deepEqual(Array.from(byId.basics), ['pinRightPane', 'palette', 'homeLayout', 'sidebarCompact']);
   assert.equal(byId.basics[0], 'pinRightPane', 'pinRightPane must be the first item in basics');
   assert.ok(!byId.telemetry.includes('pinRightPane'), 'pinRightPane must no longer be in telemetry');
   assert.ok(byId.appearance.includes('composerRestyle'), 'composerRestyle must be in appearance');
+  assert.ok(!byId.appearance.includes('stepTimelineStyle'), 'stepTimelineStyle must be in efficiency reading clarity');
+  assert.ok(!byId.appearance.includes('sidebarCompact'), 'sidebarCompact must be in basics');
   assert.ok(!byId.efficiency.includes('composerRestyle'), 'composerRestyle must no longer be in efficiency');
   for (const k of ['mascot', 'smoothCaret', 'homeRipple', 'geminiLoader']) {
     assert.ok(byId.motion.includes(k), `${k} must be in motion`);
@@ -5425,9 +5430,23 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
     assert.ok(byId.appearance.includes(k), `${k} must be in appearance`);
     assert.ok(!byId.efficiency.includes(k), `${k} must no longer be in efficiency`);
   }
-  for (const k of ['orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'quotaAutoRetry', 'compactEnhance', 'compactPreset']) {
+  for (const k of ['stepTimelineStyle', 'workedForSummary', 'orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'quotaAutoRetry', 'compactEnhance', 'compactPreset']) {
     assert.ok(byId.efficiency.includes(k), `${k} must be in efficiency`);
   }
+  assert.deepEqual(
+    Array.from(subById.appearance).map((s) => ({ beforeKey: s.beforeKey, titleKey: s.titleKey })),
+    [
+      { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
+      { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
+    ]
+  );
+  assert.deepEqual(
+    Array.from(subById.efficiency).map((s) => ({ beforeKey: s.beforeKey, titleKey: s.titleKey })),
+    [
+      { beforeKey: 'stepTimelineStyle', titleKey: 'subReadingClarity' },
+      { beforeKey: 'orchestratorSwitch', titleKey: 'subWorkflowTools' },
+    ]
+  );
 
   const getOpenSettings = () => groupIds.filter((id) => !secMap.get(id).classList.contains('is-collapsed'));
 
@@ -5480,15 +5499,24 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify']));
   const migratedUpdates = api.loadCollapsedGroups();
   assert.deepEqual(groupIds.filter((id) => !migratedUpdates.has(id)), ['updates']);
+
+  // 11. 9-rail -> 10-rail upgrade preserves existing open tab ('updates' / 'notify' / 'labs') without hijacking to new 'thought'
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'labs']));
+  const migrated9To10 = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !migrated9To10.has(id)), ['updates']);
+  // Explicit 'thought' open state is preserved cleanly
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs']));
+  const explicitThought = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !explicitThought.has(id)), ['thought']);
 });
 
-test('configSchemaVersion v2 enables pinRightPane once on upgrade while respecting later manual off, and 5-lang /compact presets stay synced & <=600 chars', () => {
+test('configSchemaVersion v2->v3 enables pinRightPane once on v1 upgrade while respecting later manual off, and 5-lang /compact presets stay synced & <=600 chars', () => {
   // 1. Pure in-memory sanitizeConfig still honors explicit pinRightPane:'off'
   assert.equal(cdp.sanitizeConfig({ pinRightPane: 'off' }).pinRightPane, 'off');
-  assert.equal(cdp.DEFAULT_CONFIG.configSchemaVersion, 2);
+  assert.equal(cdp.DEFAULT_CONFIG.configSchemaVersion, 3);
   assert.equal(cdp.DEFAULT_CONFIG.pinRightPane, 'studio');
 
-  // 2. File-level v1 -> v2 upgrade enables pinRightPane once, then respects manual off forever
+  // 2. File-level v1 -> v3 upgrade enables pinRightPane once, then respects manual off forever
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-schema-v2-'));
   try {
     const cfgOffPath = path.join(tmpDir, 'cfg-off.json');
@@ -5501,23 +5529,23 @@ test('configSchemaVersion v2 enables pinRightPane once on upgrade while respecti
     assert.equal(upgraded.pinRightPane, 'studio', 'Upgrading v1 config with pinRightPane:off enables studio dock once');
     assert.equal(upgraded.palette, 'obsidian', 'Upgrade preserves existing palette');
     assert.equal(upgraded.compactPreset, 'dev', 'Upgrade preserves existing compactPreset');
-    assert.equal(upgraded.configSchemaVersion, 2);
+    assert.equal(upgraded.configSchemaVersion, 3);
     const persisted = JSON.parse(fs.readFileSync(cfgOffPath, 'utf8'));
-    assert.equal(persisted.configSchemaVersion, 2);
+    assert.equal(persisted.configSchemaVersion, 3);
     assert.equal(persisted.pinRightPane, 'studio');
 
     // User manually disables pinRightPane after upgrading -> must stay off on subsequent reads
     assert.equal(cdp.updateConfigSetting('pinRightPane', 'off', cfgOffPath), true);
     const afterOff = cdp.readConfig(cfgOffPath);
-    assert.equal(afterOff.pinRightPane, 'off', 'Manual off after v2 upgrade must persist across reloads');
-    assert.equal(afterOff.configSchemaVersion, 2);
+    assert.equal(afterOff.pinRightPane, 'off', 'Manual off after schema upgrade must persist across reloads');
+    assert.equal(afterOff.configSchemaVersion, 3);
 
     // v1 config with retired usage-monitor also upgrades cleanly to studio
     const cfgUmPath = path.join(tmpDir, 'cfg-um.json');
     fs.writeFileSync(cfgUmPath, JSON.stringify({ pinRightPane: 'usage-monitor' }), 'utf8');
     const upgradedUm = cdp.readConfig(cfgUmPath);
     assert.equal(upgradedUm.pinRightPane, 'studio');
-    assert.equal(upgradedUm.configSchemaVersion, 2);
+    assert.equal(upgradedUm.configSchemaVersion, 3);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

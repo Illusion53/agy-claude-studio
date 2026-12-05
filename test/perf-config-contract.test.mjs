@@ -306,7 +306,7 @@ test('C1 & C4: disabled thoughtTranslate, compactEnhance, quotaAutoRetry, toolba
     const baseOffCfg = {
       ...cdp.DEFAULT_CONFIG,
       receivePrerelease: false,
-      thoughtTranslate: true,
+      thoughtTranslate: false,
       stepTimelineStyle: 'off',
       workedForSummary: false,
       compactEnhance: false,
@@ -328,7 +328,7 @@ test('C1 & C4: disabled thoughtTranslate, compactEnhance, quotaAutoRetry, toolba
     await new Promise((r) => setTimeout(r, 25));
 
     const countOf = (sel) => dom.queryCounts.get(sel) || 0;
-    assert.equal(countOf('button[data-testid="thinking-collapsible-trigger"]'), 0, 'C1: zero thought trigger scans when receivePrerelease=false');
+    assert.equal(countOf('button[data-testid="thinking-collapsible-trigger"]'), 0, 'C1: zero thought trigger scans when thoughtTranslate=false');
     assert.equal(countOf('.ag-cs-thought-tr-btn'), 0, 'C1: zero thought teardown scans when never mounted');
     assert.equal(countOf('[data-ag-cs-thought-scroll]'), 0, 'C1: zero thought scroll-clamp scans when disabled');
     assert.equal(countOf('.ag-cs-compact-hint'), 0, 'C4: zero compact hint teardown scans when compactEnhance=false');
@@ -337,8 +337,8 @@ test('C1 & C4: disabled thoughtTranslate, compactEnhance, quotaAutoRetry, toolba
     assert.equal(countOf('.ag-cs-menu-pin-btn'), 0, 'C4: zero submenu pin teardown scans when toolbarPluginPin=false');
     assert.equal(countOf('#id:ag-usage-monitor-capsule'), 0, 'C4: legacy UM footer split cleanup runs once, not on every sync');
 
-    // Toggle thoughtTranslate ON via receivePrerelease=true -> mounts button -> toggle OFF -> cleans up once -> returns to 0 scans
-    dom.sandbox.__agClaudeStudio.refreshConfig({ ...baseOffCfg, receivePrerelease: true });
+    // Toggle thoughtTranslate ON (even with receivePrerelease=false) -> mounts button -> toggle OFF -> cleans up once -> returns to 0 scans
+    dom.sandbox.__agClaudeStudio.refreshConfig({ ...baseOffCfg, thoughtTranslate: true });
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(thinkWrap.querySelectorAll('.ag-cs-thought-tr-btn').length, 1, 'thought button mounts when enabled');
 
@@ -726,8 +726,8 @@ test('C4: sanitizeConfig validates every CONFIG_VALIDATORS entry and pollInterva
   // Legacy migrations still hold
   assert.equal(cdp.sanitizeConfig({ palette: 'gemini' }).palette, 'obsidian');
   assert.equal(cdp.sanitizeConfig({ paletteEnabled: false, palette: 'gemini' }).palette, 'host');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'quota');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'quota-used');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'context');
+  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'context-used');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: true }).nativeContextRing, 'auto');
   assert.equal(cdp.sanitizeConfig({ nativeContextRing: false }).nativeContextRing, 'hide');
   assert.equal(cdp.sanitizeConfig({ pinRightPane: 'usage-monitor' }).pinRightPane, 'off');

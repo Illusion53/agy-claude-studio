@@ -8,14 +8,33 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const cdp = require('../../src/cdp.js');
+const CDP_MODULE_PATH = require.resolve('../../src/cdp.js');
+const INJECT_MODULE_PATH = require.resolve('../../src/inject.js');
+let cdp = require(CDP_MODULE_PATH);
+let cdpLoadedMtimeMs = 0;
+try {
+  cdpLoadedMtimeMs = statSync(CDP_MODULE_PATH).mtimeMs;
+} catch {}
 const lifecycle = require('../../src/lifecycle.js');
 const notifyCore = require('../../src/notify-core.js');
 const aiTranslateCore = require('../../src/ai-translate-core.js');
 const scriptsCore = require('../../src/scripts-core.js');
 const periodicSync = require('../../src/periodic-sync.js');
 const i18nSync = require('../../src/i18n-sync.js');
-const { updateConfigSetting, injectOnce } = require('../../src/inject.js');
+let { updateConfigSetting, injectOnce } = require(INJECT_MODULE_PATH);
+
+function refreshConfigModulesIfChanged() {
+  try {
+    const nextMtime = statSync(CDP_MODULE_PATH).mtimeMs;
+    if (nextMtime && nextMtime !== cdpLoadedMtimeMs) {
+      delete require.cache[CDP_MODULE_PATH];
+      delete require.cache[INJECT_MODULE_PATH];
+      cdp = require(CDP_MODULE_PATH);
+      ({ updateConfigSetting, injectOnce } = require(INJECT_MODULE_PATH));
+      cdpLoadedMtimeMs = nextMtime;
+    }
+  } catch {}
+}
 const { removeFromAllWindows } = require('../../src/remove.js');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -131,6 +150,7 @@ const remoteLocaleManifestCache = createRemoteLocaleManifestCache(() => i18nSync
 }));
 
 async function getStudioStatus() {
+  refreshConfigModulesIfChanged();
   const config = cdp.readConfig();
   const ports = cdp.readActivePorts();
   const watcherLock = lifecycle.readWatcherLockInfo(cdp.PID_FILE, cdp.LOCK_FILE);
@@ -228,6 +248,7 @@ async function relaunchDesktopHost() {
 }
 
 async function applyConfigUpdate(data) {
+  refreshConfigModulesIfChanged();
   const updates = data && typeof data.updates === 'object' && data.updates !== null
     ? data.updates
     : data && typeof data.key === 'string'
@@ -3634,6 +3655,7 @@ async function testAiTranslateApi(
 }
 
 async function resetStudioConfig() {
+  refreshConfigModulesIfChanged();
   cdp.ensureMigratedPluginConfig();
   cdp.atomicWriteFileSync(cdp.CONFIG_FILE, JSON.stringify(cdp.DEFAULT_CONFIG, null, 2) + '\n');
   const watcherLock = lifecycle.readWatcherLockInfo(cdp.PID_FILE, cdp.LOCK_FILE);

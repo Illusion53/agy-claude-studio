@@ -2,6 +2,60 @@
 
 All notable changes to **Claude Studio (`agy-claude-studio`)** and its upstream base **AGY Claude Style (`0DNANCY/agy-claude-style`)** are documented in this file.
 
+## [v2.4.1] - 2026-12-05
+
+> [中文](#v241-更新亮点) · [English](#whats-new-in-v241)
+
+### v2.4.1 更新亮点
+
+`v2.4.1` 带来消息级会话分支（[#19](https://github.com/eosglyph/agy-claude-studio/issues/19)）、侧边栏半透明毛玻璃与壁纸透底（[#16](https://github.com/eosglyph/agy-claude-studio/issues/16)）、5h / 7d 双窗口同心圆环配额显示（[#25](https://github.com/eosglyph/agy-claude-studio/issues/25)）与思考过程翻译正式版转正，重组 10 栏无框折叠设置页，补齐 Antigravity `v2.38.0` 全面汉化，并修复常驻右栏主题同步（[#20](https://github.com/eosglyph/agy-claude-studio/issues/20)）与配额兜底合池（[#17](https://github.com/eosglyph/agy-claude-studio/issues/17)）等问题。
+
+#### 新功能
+
+- **消息级会话分支与分支标识（[#19](https://github.com/eosglyph/agy-claude-studio/issues/19)）**：已完成 AI 回复操作栏新增分叉按钮，可从任意步骤原地分叉新对话；分叉后自动追加 `(Fork)` 标题后缀并在左侧栏标注分支图标与来源提示，官方开放原生分叉按钮时自动退让。
+- **侧边栏半透明毛玻璃与壁纸透底（[#16](https://github.com/eosglyph/agy-claude-studio/issues/16)）**：合并为单一「毛玻璃质感」开关与折叠式「侧边栏不透明度（`0%–100%`）」滑块——默认 `100%` 实色、调低开启半透明磨砂、`0%` 纯透底适配壁纸插件；「跟随宿主」配色自动透底并自适应增强高透明文字与控件可读性，浮层与弹窗始终保持清晰对比。
+- **5h / 7d 双窗口配额显示（[#25](https://github.com/eosglyph/agy-claude-studio/issues/25)）**：右下角配额圆环与顶部上下文条同步展示 5 小时与 7 天双窗口余量，配额详情浮窗升级为双窗口进度展示并自适应主题毛玻璃效果。
+- **思考过程翻译正式开放 & 设置页 10 栏重组**：思考过程翻译正式解除测试版限制，独立为设置侧栏「翻译」页（默认按需点击翻译，保留「实验」栏专放测试版功能）；优化四级标题层级并将同页依赖子项改为无框条件折叠，界面更清爽。
+
+#### 优化与调整
+
+- **恢复右下角圆环上下文模式与双环指引（[#21](https://github.com/eosglyph/agy-claude-studio/issues/21)）**：圆环指标重新提供「上下文剩余 / 上下文已用」选项（默认保持模型配额剩余），并在「互补双环」说明中补充宿主开启路径提示。
+- **Antigravity `v2.38.0` 全面汉化与凭据防误翻**：补齐 `v2.38.0` 环境与凭据页、新版设置、侧栏菜单、Apps 及官方分支 4 语种离线词库（新增 194 条词条与 15 条规则），同时保护用户自定义凭据名称与描述不被误翻。
+
+#### 问题修复
+
+- **修复常驻右栏下「跟随宿主」配色失效（[#20](https://github.com/eosglyph/agy-claude-studio/issues/20)）**：三栏常驻 Claude Studio 现可实时同步宿主主题配色变量，不再因默认浅色回退值而错显白底。
+- **修复配额冷启动合池与快照保护（[#17](https://github.com/eosglyph/agy-claude-studio/issues/17), [#18](https://github.com/eosglyph/agy-claude-studio/pull/18)）**：冷启动兜底按同池模型合并展示共享数量、未知周期改用中性标签，且过期或异常缓存不再覆盖已有的手动刷新快照。
+- **修复全关休眠与配置迁移边界**：关闭用量统计总开关时折叠子项不再阻止全关休眠；升级至新版时自动保留原有透明度与测试版翻译偏好，关闭翻译后仍保留本地 API Key 清除入口。
+
+---
+
+### What's New in v2.4.1
+
+`v2.4.1` introduces message-level conversation forking ([#19](https://github.com/eosglyph/agy-claude-studio/issues/19)), translucent frosted sidebar glass with wallpaper passthrough ([#16](https://github.com/eosglyph/agy-claude-studio/issues/16)), 5h / 7d dual-window quota indicators ([#25](https://github.com/eosglyph/agy-claude-studio/issues/25)), and general availability for thought-summary translation in a reorganized 10-rail Settings layout, alongside full Antigravity `v2.38.0` localization and fixes for docked host-theme syncing ([#20](https://github.com/eosglyph/agy-claude-studio/issues/20)) and quota fallback grouping ([#17](https://github.com/eosglyph/agy-claude-studio/issues/17)).
+
+#### New Features
+
+- **Message-Level Conversation Fork & Badges ([#19](https://github.com/eosglyph/agy-claude-studio/issues/19))**: Adds a Fork button on completed AI replies to branch a new conversation from any step, auto-appends `(Fork)` to the new title, and marks forked threads with a subtle sidebar icon and parent tooltip (automatically yielding when Antigravity enables native forking).
+- **Translucent Sidebar Glass & Wallpaper Passthrough ([#16](https://github.com/eosglyph/agy-claude-studio/issues/16))**: Unified **Frosted Glass** toggle with a collapsible **Sidebar Opacity (`0%–100%`)** slider (`100%` solid by default, `<100%` frosted, `0%` full passthrough for wallpaper extensions); **Host Native** palette passes through automatically with adaptive text/control contrast while popovers stay crisp and opaque.
+- **5h / 7d Dual-Window Quota Indicators ([#25](https://github.com/eosglyph/agy-claude-studio/issues/25))**: Displays both 5-hour and 7-day model quota windows on the bottom-right ring, top context bar pill, and theme-adaptive quota popover.
+- **Thought Translation GA & 10-Rail Settings Reorganization**: Graduated thought-summary translation out of the pre-release gate into its own **Trans** tab (on-demand by default; **Labs** stays dedicated to pre-release previews), improved 4-tier heading clarity, and collapsed inactive dependent sub-options inline.
+
+#### Improvements
+
+- **Restored Context Ring Modes & Host Path Hints ([#21](https://github.com/eosglyph/agy-claude-studio/issues/21))**: Brought back **Context Remaining / Used** options on the Studio ring (default remains **Quota Remaining**) and added localized Antigravity settings paths to the **Dual Rings** description.
+- **Full Antigravity `v2.38.0` Localization & Credential Protection**: Added 194 static entries and 15 dynamic rules across all 4 locale packs covering `v2.38.0` Environments/Credentials, Settings, Sidebar menus, Apps, and official Fork strings, while shielding user credential names and descriptions from translation.
+
+#### Bug Fixes
+
+- **Fix Docked Studio Host-Theme Syncing ([#20](https://github.com/eosglyph/agy-claude-studio/issues/20))**: Bridges host CSS theme variables into persistent docked Claude Studio panels and avoids false light-mode lock from preload fallbacks.
+- **Fix Cold-Start Quota Pool Grouping & Snapshot Protection ([#17](https://github.com/eosglyph/agy-claude-studio/issues/17), [#18](https://github.com/eosglyph/agy-claude-studio/pull/18))**: Groups same-provider fallback pools with shared-model counts, labels unknown reset windows neutrally, and prevents stale or failed host reads from overwriting manual quota snapshots.
+- **Fix All-Off Dormancy & Config Upgrade Edge Cases**: Hidden HUD sub-options no longer block full dormancy when Usage Stats is disabled; schema upgrades preserve legacy opacity and beta auto-translate preferences, and a lightweight key-clear action remains available when thought translation is turned off.
+
+**Full Changelog**: https://github.com/eosglyph/agy-claude-studio/compare/v2.4.0...v2.4.1
+
+---
+
 ## [v2.4.0] - 2026-12-04
 
 > [中文](#v240-更新亮点) · [English](#whats-new-in-v240)

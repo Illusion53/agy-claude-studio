@@ -49,9 +49,14 @@ function createMiniDom() {
         if (!m || !node.classList.contains(m[1])) return false;
         rest = rest.slice(m[0].length);
       } else if (rest[0] === '[') {
-        const m = /^\[([^\]=*^$]+)(?:="([^"]*)")?\]/.exec(rest);
+        const m = /^\[([^\]=*^$]+)(?:(\^?=)"([^"]*)")?\]/.exec(rest);
         if (!m) return false;
-        const ok = m[2] === undefined ? node.hasAttribute(m[1]) : node.getAttribute(m[1]) === m[2];
+        const val = node.getAttribute(m[1]);
+        const ok = !m[2]
+          ? node.hasAttribute(m[1])
+          : m[2] === '^='
+            ? typeof val === 'string' && val.startsWith(m[3])
+            : val === m[3];
         if (!ok) return false;
         rest = rest.slice(m[0].length);
       } else {
@@ -405,6 +410,21 @@ test('createDomTranslator translates full Antigravity UI across all 5 locales, g
 });
 
 test('i18n-locales dictionary has unique English keys, complete 5-language rows, and valid regex rules', () => {
+  const STRICT_SCOPED_SHORT_KEYS = new Set([
+    'Configure',
+    'Replace',
+    'Key',
+    'Value',
+    'Scope',
+    'Query',
+    'Install',
+    'Labs',
+    'Nickname',
+    'App',
+    'Repo',
+    'Subtitles',
+    'Decorations',
+  ]);
   const seen = new Set();
   for (const row of i18nLocales.DICT_ROWS) {
     assert.equal(typeof row[0], 'string');
@@ -412,13 +432,29 @@ test('i18n-locales dictionary has unique English keys, complete 5-language rows,
     assert.equal(seen.has(row[0]), false, `Duplicate DICT_ROWS key: ${row[0]}`);
     seen.add(row[0]);
     assert.equal(row.length, 5, `Row must have 5 columns for ${row[0]}`);
+    let expectedSelectorKeys = null;
     for (let col = 1; col < 5; col++) {
       const val = row[col];
       if (typeof val === 'string') {
         assert.ok(val.length > 0, `Empty translation at col ${col} for ${row[0]}`);
+        assert.equal(expectedSelectorKeys, null, `Mixed string and selector map across locales for ${row[0]}`);
       } else {
-        assert.equal(typeof val, 'object', `Expected string or selector map at col ${col} for ${row[0]}`);
-        assert.ok(val && typeof val['*'] === 'string' && val['*'].length > 0, `Missing default '*' for ${row[0]}`);
+        assert.ok(val && typeof val === 'object' && !Array.isArray(val), `Expected string or plain selector map at col ${col} for ${row[0]}`);
+        const keys = Object.keys(val);
+        assert.ok(keys.length > 0, `Empty selector map at col ${col} for ${row[0]}`);
+        for (const k of keys) {
+          assert.ok(k.trim().length > 0, `Blank selector key for ${row[0]} at col ${col}`);
+          assert.ok(typeof val[k] === 'string' && val[k].length > 0, `Empty selector value for ${row[0]}[${k}] at col ${col}`);
+        }
+        const sortedKeys = keys.slice().sort();
+        if (expectedSelectorKeys === null) {
+          expectedSelectorKeys = sortedKeys;
+        } else {
+          assert.deepEqual(sortedKeys, expectedSelectorKeys, `Selector key set mismatch across locales at col ${col} for ${row[0]}`);
+        }
+        if (!STRICT_SCOPED_SHORT_KEYS.has(row[0])) {
+          assert.ok(typeof val['*'] === 'string' && val['*'].length > 0, `Missing default '*' for ${row[0]}`);
+        }
       }
     }
   }

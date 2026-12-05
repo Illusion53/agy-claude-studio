@@ -20,6 +20,7 @@ const ALL_OFF_CONFIG = {
   language: 'en',
   palette: 'host',
   glassEffect: false,
+  sidebarGlassOpacity: 100,
   homeLayout: 'off',
   homeRipple: false,
   composerRestyle: false,
@@ -34,6 +35,7 @@ const ALL_OFF_CONFIG = {
   nativeContextRing: 'auto',
   turnBadges: false,
   hudTopBar: false,
+  hudTopBarQuota: false,
   hudBottomBar: false,
   hudRimProgress: false,
   effortSliderStyle: 'off',
@@ -48,6 +50,7 @@ const ALL_OFF_CONFIG = {
   orchestratorSwitch: false,
   pluginPageTranslate: false,
   fileLinkContextMenu: false,
+  conversationFork: false,
   thoughtTranslate: false,
   thoughtAutoTranslate: false,
   thoughtAutoExpand: false,
@@ -481,7 +484,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.ok(i18nStart > 0 && groupEnd > i18nStart && dimStart > 0 && dimEnd > dimStart);
 
   const api = vm.runInNewContext(
-    `${STUDIO_HTML.slice(i18nStart, groupEnd)}\n${STUDIO_HTML.slice(dimStart, dimEnd)}\n({ TEXTS, GROUP_DEFS, SUB_ROW_KEYS, isRowDimmed, getGroupBadgeInfo })`,
+    `${STUDIO_HTML.slice(i18nStart, groupEnd)}\n${STUDIO_HTML.slice(dimStart, dimEnd)}\n({ TEXTS, GROUP_DEFS, SUB_ROW_KEYS, ATTACHED_SUB_KEYS, isRowCollapsedByParent, isRowDimmed, getGroupBadgeInfo })`,
     { Set, Array, Object },
   );
 
@@ -490,6 +493,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     assert.ok(items?.quotaAutoRetry?.[0] && items?.quotaAutoRetry?.[1], `${lang} must define quotaAutoRetry`);
     assert.ok(items?.compactEnhance?.[0] && items?.compactEnhance?.[1], `${lang} must define compactEnhance`);
     assert.ok(items?.workedForSummary?.[0] && items?.workedForSummary?.[1], `${lang} must define workedForSummary`);
+    assert.ok(items?.conversationFork?.[0] && items?.conversationFork?.[1], `${lang} must define conversationFork`);
     assert.deepEqual(
       Array.from(items.stepTimelineStyle[2], ([v]) => v),
       ['guide', 'card', 'off'],
@@ -502,59 +506,123 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     );
     assert.deepEqual(
       Array.from(items.ringMode[2], ([v]) => v),
-      ['quota', 'quota-used', 'off'],
-      `${lang} ringMode must offer quota, quota-used, and off options`,
+      ['quota', 'quota-used', 'context', 'context-used', 'off'],
+      `${lang} ringMode must offer quota, quota-used, context, context-used, and off options`,
     );
     assert.equal(
       items.nativeContextRing.length,
       2,
       `${lang} nativeContextRing must render as a toggle switch (2-tuple, no dropdown options)`,
     );
+    assert.ok(
+      items.nativeContextRing[1].includes('→'),
+      `${lang} nativeContextRing description must include the localized Antigravity host setting path`,
+    );
   }
 
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, Array.from(g.keys)]));
+  assert.deepEqual(byId.basics, [
+    'pinRightPane',
+    'palette',
+    'homeLayout',
+    'sidebarCompact',
+  ]);
   assert.deepEqual(byId.appearance, [
     'glassEffect',
+    'sidebarGlassOpacity',
     'composerRestyle',
-    'stepTimelineStyle',
-    'sidebarRestyle',
-    'sidebarCompact',
     'placeholderStyle',
+    'sidebarRestyle',
     'logoInk',
     'periodicSelector',
     'effortSliderStyle',
     'effortAccent',
   ]);
   assert.deepEqual(byId.efficiency, [
+    'stepTimelineStyle',
+    'workedForSummary',
     'orchestratorSwitch',
     'toolbarPluginPin',
     'fileLinkContextMenu',
-    'workedForSummary',
+    'conversationFork',
     'quotaAutoRetry',
     'compactEnhance',
     'compactPreset',
   ]);
+  assert.deepEqual(byId.thought, [
+    'thoughtTranslate',
+    'thoughtAutoTranslate',
+    'thoughtAutoExpand',
+  ]);
+  assert.deepEqual(byId.labs, []);
   assert.equal(api.SUB_ROW_KEYS.size, 0, 'all dependent rows use flat full-width Claude style');
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context-used' }), true);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota-used' }), false);
 
   for (const [key, parent, off, on] of [
+    ['sidebarGlassOpacity', 'glassEffect', false, true],
     ['placeholderStyle', 'composerRestyle', false, true], ['homeRipple', 'homeLayout', 'off', 'studio'],
     ['pluginPageTranslate', 'language', 'en', 'ja'],
   ]) {
     assert.equal(api.isRowDimmed(key, { [parent]: off }), true);
     assert.equal(api.isRowDimmed(key, { [parent]: on }), false);
   }
+  for (const subKey of [
+    'sidebarGlassOpacity', 'placeholderStyle', 'effortAccent', 'compactPreset',
+    'ringMode', 'nativeContextRing', 'hudTopBarMode', 'hudTopBarQuota', 'thoughtAutoExpand',
+  ]) {
+    assert.equal(api.ATTACHED_SUB_KEYS.has(subKey), true, `${subKey} must be styled as attached sub-item`);
+  }
+  assert.equal(api.isRowCollapsedByParent('placeholderStyle', { composerRestyle: false }), true);
+  assert.equal(api.isRowCollapsedByParent('placeholderStyle', { composerRestyle: true }), false);
+  assert.equal(api.isRowCollapsedByParent('effortAccent', { effortSliderStyle: 'codex' }), true);
+  assert.equal(api.isRowCollapsedByParent('effortAccent', { effortSliderStyle: 'claude' }), false);
+  assert.equal(api.isRowCollapsedByParent('compactPreset', { compactEnhance: false }), true);
+  assert.equal(api.isRowCollapsedByParent('compactPreset', { compactEnhance: true }), false);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: false }), true);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarQuota', { usageStatsEnabled: true, hudTopBar: false }), true);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: true }), false);
+  assert.equal(api.isRowCollapsedByParent('inlineStats', { usageStatsEnabled: false }), true);
+  assert.equal(api.isRowCollapsedByParent('ringMode', { usageStatsEnabled: true, inlineStats: false }), true);
+  assert.equal(api.isRowCollapsedByParent('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: false }), true);
+  assert.equal(api.isRowCollapsedByParent('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: true }), false);
+  assert.equal(api.isRowCollapsedByParent('homeRipple', { homeLayout: 'off' }), false, 'cross-tab homeRipple stays visible and dimmed');
   const t = api.TEXTS.en;
-  const labs = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
-  assert.equal(api.getGroupBadgeInfo('labs', labs, t, false).text, '0/2 on');
-  assert.equal(api.getGroupBadgeInfo('labs', { ...labs, receivePrerelease: true }, t, false).text, '2/2 on');
-  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/9 on');
+  const thoughtCfg = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+  assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '2/2 on');
+  assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: false }, t, false).text, '2/2 on');
+  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/7 on');
+  assert.equal(
+    api.getGroupBadgeInfo('appearance', { ...ALL_OFF_CONFIG, composerRestyle: false, placeholderStyle: 'studio' }, t, false).text,
+    '0/7 on',
+    'hidden placeholderStyle must not count when composerRestyle is off',
+  );
+  assert.equal(
+    api.getGroupBadgeInfo('appearance', { ...ALL_OFF_CONFIG, effortSliderStyle: 'claude', effortAccent: false }, t, false).text,
+    '1/7 on',
+    'Claude effort slider counts as active even when effortAccent is off',
+  );
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
-  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/6 on');
-  assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0/2 on');
+  assert.equal(
+    api.getGroupBadgeInfo('motion', { ...ALL_OFF_CONFIG, homeLayout: 'off', homeRipple: true }, t, false).text,
+    '0/4 on',
+    'homeRipple must not count when homeLayout is off',
+  );
+  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/8 on');
+  assert.equal(api.getGroupBadgeInfo('thought', ALL_OFF_CONFIG, t, false).text, '0/2 on');
+  assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0');
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const loc = api.TEXTS[lang];
+    assert.ok(loc.grpThought, `${lang} must define grpThought`);
+    for (const sk of ['subSurfaceSkin', 'subModelWidgets', 'subReadingClarity', 'subWorkflowTools']) {
+      assert.ok(loc[sk], `${lang} must define ${sk}`);
+    }
+  }
 });
 
 test('all-switches-off runtime leaves zero quota retry widget, zero compact hint, zero glyph/home-sheet tags, zero titleBarOverlay calls, and zero planner mutations', async () => {
@@ -666,7 +734,7 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/data-ag-cs-palette\$=["']?-dark/.test(sel)) return true;
     if (/:not\(\[data-ag-cs-palette=["']?host["']?\]\)/.test(sel)) return true;
     // Active only when a specific feature switch is ON
-    if (/data-ag-cs-(glass|composer|sidebar|sidebar-compact|effort-accent|smooth-caret|periodic|gemini-loader|home-ripple|rim|wf-summary|fx-glass|fx-glow|fx-media|fx-scrollbar|fx-terminal|fx-voice)=["']?on/.test(sel)) return true;
+    if (/data-ag-cs-(glass|composer|sidebar|sidebar-compact|effort-accent|smooth-caret|periodic|gemini-loader|home-ripple|rim|wf-summary|fork|fx-glass|fx-glow|fx-media|fx-scrollbar|fx-terminal|fx-voice)=["']?on/.test(sel)) return true;
     if (/data-ag-cs-step-timeline=["']?(guide|card)/.test(sel)) return true;
     if (/data-ag-cs-native-ctx-ring=["']?hide/.test(sel)) return true;
     if (/data-ag-cs-home=["']?(studio|classic)/.test(sel)) return true;
@@ -754,7 +822,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
   dom.body.appendChild(host);
   dom.docEl.setAttribute('data-ag-cs-style', '1');
   const off = { ...ALL_OFF_CONFIG, pluginPageTranslate: true, homeRipple: true, placeholderStyle: 'studio',
-    thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+    thoughtAutoTranslate: true, thoughtAutoExpand: true, receivePrerelease: true };
   const assertIdle = () => {
     assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
     assert.equal(storeSubs.size, 0);
@@ -770,7 +838,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { glassEffect: true }, { usageStatsEnabled: true }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -796,14 +864,22 @@ test('dormancy classification accounts for every default and config validator', 
   const b = RUNTIME.indexOf('\n  }', a) + 4;
   const disabled = vm.runInNewContext(`(${RUNTIME.slice(a, b)})`);
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
-    'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'compactPreset', 'compactCustomText',
+    'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent',
+    'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress',
+    'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
-    'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'];
+    'thoughtAutoTranslate', 'thoughtAutoExpand'];
   for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {
     const val = key === 'nativeContextRing' ? 'hide' : typeof cdp.DEFAULT_CONFIG[key] === 'boolean' ? true : cdp.DEFAULT_CONFIG[key];
     assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
   }
-  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, thoughtTranslate: true }), false, 'thoughtTranslate');
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: false, thoughtTranslate: true }), false, 'thoughtTranslate wakes runtime without receivePrerelease');
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, glassEffect: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when glassEffect is off');
+  assert.equal(
+    disabled({ ...ALL_OFF_CONFIG, usageStatsEnabled: false, inlineStats: true, ringMode: 'quota', turnBadges: true, hudTopBar: true, hudBottomBar: true, hudRimProgress: true }),
+    true,
+    'all-off stays dormant when usageStatsEnabled is false even if hidden HUD child preferences remain truthy',
+  );
 });
 
 test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {

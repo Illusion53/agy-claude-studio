@@ -1,0 +1,61 @@
+name: 汉化与翻译保护 / Localization & i18n
+description: 反馈漏翻词条、译文优化，或第三方插件被误翻请求加入保护名单 / Report missing/awkward translations or plugin protection
+title: "i18n: "
+labels: ["i18n"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢一起完善多语种体验！
+        **小提示**：如果是某个第三方插件页面被误翻，你也可以直接在 Antigravity 对话中调用内置技能 `/studio-translation-protect` 立即本地生效，同时在这里反馈以便我们合入官方兼容保护表。
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 反馈类型 / Report Type
+      options:
+        - 漏翻（界面残留英文） / Missing Translation
+        - 误翻或译文不够自然 / Mistranslation or Awkward Wording
+        - 第三方插件被误翻（请求加入翻译保护） / Third-Party Plugin Protection
+    validations:
+      required: true
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: 涉及语言 / Target Language
+      options:
+        - 简体中文 (zh-CN)
+        - 繁體中文 (zh-TW)
+        - 粵語 (yue)
+        - 日本語 (ja)
+        - 한국어 (ko)
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Claude Studio 与 Antigravity 版本 / Versions
+      placeholder: 例如 Claude Studio v2.4.0 · Antigravity v2.37.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: entries
+    attributes:
+      label: 原文、出现位置与建议译文 / Original Text, Location & Suggestion
+      placeholder: |
+        - 原文（或插件名）：...
+        - 出现位置：设置页 / 侧边栏 / 对话区 / 某插件面板
+        - 建议译文（或说明为何需保护不翻）：...
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 界面截图 / Screenshots
+      description: 附上截图可以帮我们更快定位对应界面元素。
+      placeholder: （可选）直接拖入截图...

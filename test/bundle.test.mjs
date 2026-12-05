@@ -1165,18 +1165,23 @@ test('bottom-right context ring navigates directly to quotas or breakdown tab ba
   sandbox.globalThis = sandbox;
 
   try {
-    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota' }), sandbox);
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'context' }), sandbox);
     await new Promise((r) => setTimeout(r, 80));
 
-    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
-    assert.ok(inlineBtn, 'Expected inline stats widget');
-    assert.ok(ringBtn, 'Expected bottom-right quota ring widget');
+    assert.ok(ringBtn, 'Expected bottom-right context ring widget');
 
-    inlineBtn.dispatch('click');
+    ringBtn.dispatch('click');
     let pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
+
+    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'context-used' });
+    await new Promise((r) => setTimeout(r, 80));
+    ringBtn.dispatch('click');
+    pop = body.querySelector('.ag-cs-ctx-popover');
+    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
 
     doc.hidden = true;
     sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, usageStatsEnabled: true, ringMode: 'quota-used' });
@@ -3220,7 +3225,9 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
         const mSpan = /<span>([^<]*)<\/span>/.exec(this._html);
         if (mSpan) this.appendChild(makeNode('span', { text: mSpan[1] }));
       },
-      get innerHTML() { return this._html; },
+      get innerHTML() {
+        return this._html || children.map(c => `<${c.tagName}>${c.innerHTML}</${c.tagName}>`).join('') || this._text;
+      },
       get firstChild() { return children[0] || null; },
       get lastElementChild() { return children[children.length - 1] || null; },
       appendChild(c) { c.parentElement = this; c.parentNode = this; children.push(c); return c; },
@@ -4111,16 +4118,15 @@ test('hudBottomBar reads passive host quota cache in context mode without auto R
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
     assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
 
-    // 2. Low context (12% remaining <= 20%) flags top bar & /compact button (quota ring stays clean for 65% quota)
-    const inlineBtn = footer.querySelector('.ag-cs-inline-stats');
+    // 2. Low context (12% remaining <= 20%) flags context ring, top bar & /compact button
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
     const topBar = card.querySelector('.ag-cs-hud-top-bar');
     assert.ok(ringBtn);
-    assert.equal(ringBtn?.getAttribute('data-ctx-low'), null);
+    assert.equal(ringBtn?.getAttribute('data-ctx-low'), 'warn');
     assert.equal(topBar?.getAttribute('data-ctx-low'), 'warn');
 
-    // 3. Breakdown popover shows low-ctx banner & working Copy button
-    inlineBtn.dispatch('click');
+    // 3. Clicking context ring opens breakdown popover with low-ctx banner & working Copy button
+    ringBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 40));
     const pop = body.querySelector('.ag-cs-ctx-popover');
     assert.ok(pop);

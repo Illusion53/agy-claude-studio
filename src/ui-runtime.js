@@ -49,18 +49,17 @@
   }
 
   function isAllFeaturesDisabled(cfg) {
-    // Child settings (ripple, placeholder, page translation, effort accent, HUD mode,
-    // compact preset/text and pinned IDs) have no independent renderer lifecycle.
-    // Schema/launcher/channel/polling settings alone likewise need no renderer hooks.
+    // Child settings (ripple, placeholder, page translation, effort accent, HUD children under
+    // usageStatsEnabled, compact preset/text and pinned IDs) have no independent renderer lifecycle
+    // when their parent toggle is off. Schema/launcher/channel/polling settings alone likewise need
+    // no renderer hooks.
     return cfg.language === 'en' && cfg.palette === 'host' && cfg.homeLayout === 'off' &&
       cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
-      cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
-      cfg.effortSliderStyle === 'off' &&
-      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
-        'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
-        'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
-        'fileLinkContextMenu', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
-      !(cfg.receivePrerelease === true && cfg.thoughtTranslate !== false);
+      cfg.pinRightPane === 'off' && cfg.effortSliderStyle === 'off' &&
+      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'smoothCaret',
+        'sidebarRestyle', 'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
+        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry',
+        'thoughtTranslate'].every(key => cfg[key] === false);
   }
 
   // Self-contained: cdp.js embeds this same sweep when no live controller survives.
@@ -71,6 +70,7 @@
       data-ag-cs-crab-lifted data-ag-cs-crab-tucked data-ag-cs-dock-aux-max data-ag-cs-dock-dragging
       data-ag-cs-dock-hidden data-ag-cs-dock-inset data-ag-cs-dock-open data-ag-cs-dock-solo
       data-ag-cs-docked-slot data-ag-cs-effort data-ag-cs-effort-accent data-ag-cs-effort-slider
+      data-ag-cs-fork data-ag-cs-fork-tip-owned data-ag-cs-forked data-ag-cs-forked-title
       data-ag-cs-fx-glass data-ag-cs-fx-glow data-ag-cs-fx-media data-ag-cs-fx-scrollbar data-ag-cs-fx-terminal
       data-ag-cs-fx-voice data-ag-cs-gemini-loader data-ag-cs-gemini-loader-host data-ag-cs-glass
       data-ag-cs-glass-search data-ag-cs-has-effort data-ag-cs-has-glyph data-ag-cs-has-hud-widgets
@@ -84,7 +84,7 @@
       data-ag-cs-quota-mode data-ag-cs-quota-no-icon data-ag-cs-quota-plans-hidden data-ag-cs-quota-retry
       data-ag-cs-quota-retry-mode data-ag-cs-quota-slim-active data-ag-cs-quota-slot data-ag-cs-quota-summary
       data-ag-cs-quota-title data-ag-cs-quota-trim-turn data-ag-cs-quota-typea-hidden data-ag-cs-quota-unwrap
-      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidecar-id
+      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidebar-glass data-ag-cs-sidebar-glass-clarity data-ag-cs-sidecar-id
       data-ag-cs-smooth-caret data-ag-cs-stats-key data-ag-cs-step-body data-ag-cs-step-icon
       data-ag-cs-step-timeline data-ag-cs-style data-ag-cs-takeover data-ag-cs-thought-scroll
       data-ag-cs-top-key data-ag-cs-turn-key data-ag-cs-wf-row-summary data-ag-cs-wf-summary data-ag-cs-wf-text
@@ -95,6 +95,10 @@
         if (name.startsWith('data-ag-cs-') && el.hasAttribute?.(name)) el.removeAttribute(name);
       }
     };
+    document.querySelectorAll('[data-ag-cs-fork-tip-owned="1"]').forEach(el => {
+      el.removeAttribute('title');
+      el.removeAttribute('data-ag-cs-fork-tip-owned');
+    });
     document.querySelectorAll('[data-ag-cs-docked-slot], [data-ag-cs-dock-hidden]').forEach(slot => {
       for (const edge of ['left', 'top', 'width', 'height']) {
         slot.parentElement?.style?.removeProperty?.('--ag-cs-dock-slot-' + edge);
@@ -104,7 +108,8 @@
       strip(el);
       for (const prop of ['--ag-cs-rim-color', '--ag-cs-crab-lift', '--ag-cs-effort-cut',
         '--ag-cs-dock-w', '--ag-cs-dock-solo-pr', '--ag-cs-dock-inset-top', '--ag-cs-split-w',
-        '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height']) {
+        '--ag-cs-dock-slot-left', '--ag-cs-dock-slot-top', '--ag-cs-dock-slot-width', '--ag-cs-dock-slot-height',
+        '--ag-cs-sidebar-glass-alpha', '--ag-cs-sidebar-glass-filter']) {
         el.style?.removeProperty?.(prop);
       }
     };
@@ -121,12 +126,12 @@
       .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger,
       .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy,
       .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar,
-      .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip,
+      .ag-cs-hud-top-bar, .ag-cs-quota-floating-tip, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip,
       .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap,
       .ag-cs-quota-chat-card, #ag-cs-settings-sec, #ag-cs-theme-selector, #ag-cs-theme-dropdown,
       .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover,
       .ag-th-turn-bar, .ag-th-reopen-pill, .ag-cs-home-panel, .ag-cs-page-translate-btn, .ag-cs-file-menu,
-      .ag-cs-file-toast, .ag-cs-script-chat-card, #ag-cs-periodic-dynamic, #ag-cs-periodic-dynamic-css
+      .ag-cs-file-toast, .ag-cs-fork-btn, .ag-cs-fork-toast, .ag-cs-script-chat-card, #ag-cs-periodic-dynamic, #ag-cs-periodic-dynamic-css
     `);
     nodes.forEach(el => el.remove());
     const shadow = document.getElementById?.('ag-usage-monitor-capsule')?.shadowRoot;
@@ -263,6 +268,7 @@
   const periodicCore = globalThis.__agCsPeriodicCore;
   const quotaRetryCore = globalThis.__agCsQuotaRetryCore;
   const streamStepsCore = globalThis.__agCsStreamStepsCore;
+  const forkCore = globalThis.__agCsForkCore;
   const i18nCore = globalThis.__agCsI18nCore;
   const i18nLocales = globalThis.__agCsLocales;
 
@@ -629,6 +635,7 @@
     refreshOpenPeriodicSelector();
     syncComposers();
     syncWorkedForSummaries();
+    syncForkedSidebarRows();
     syncPluginDetailTranslateButton();
     ensureSettingsSection();
   }
@@ -991,14 +998,45 @@
       cfg.stepTimelineStyle === 'guide' ? 'guide' : cfg.stepTimelineStyle === 'off' ? 'off' : 'card'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
+    setHtmlAttr('data-ag-cs-fork', cfg.conversationFork === false ? 'off' : 'on');
     const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
     const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && effRingMode !== 'off';
-    const showNativeCtxRing = !studioRingActive || cfg.nativeContextRing !== 'hide';
+    const showNativeCtxRing =
+      !studioRingActive ||
+      (isQuotaRingMode(effRingMode) && cfg.nativeContextRing !== 'hide' && cfg.nativeContextRing !== false);
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar-compact', cfg.sidebarCompact === true ? 'on' : 'off');
+    const sidebarGlassOpacity = Number.isInteger(cfg.sidebarGlassOpacity)
+      ? Math.max(0, Math.min(100, cfg.sidebarGlassOpacity))
+      : 100;
+    const sidebarGlassMode =
+      cfg.glassEffect !== false && sidebarGlassOpacity < 100
+        ? 'frosted'
+        : palette === 'host'
+        ? 'host'
+        : 'off';
+    const sidebarGlassClarity =
+      sidebarGlassMode === 'host' || (sidebarGlassMode === 'frosted' && sidebarGlassOpacity <= 55)
+        ? 'high'
+        : sidebarGlassMode === 'frosted' && sidebarGlassOpacity < 85
+        ? 'mid'
+        : '';
+    setHtmlAttr('data-ag-cs-sidebar-glass', sidebarGlassMode);
+    if (sidebarGlassClarity) setHtmlAttr('data-ag-cs-sidebar-glass-clarity', sidebarGlassClarity);
+    else removeHtmlAttr('data-ag-cs-sidebar-glass-clarity');
+    if (sidebarGlassMode === 'frosted') {
+      html.style?.setProperty?.('--ag-cs-sidebar-glass-alpha', (sidebarGlassOpacity / 100).toFixed(2));
+      html.style?.setProperty?.(
+        '--ag-cs-sidebar-glass-filter',
+        sidebarGlassOpacity > 0 && sidebarGlassOpacity < 100 ? 'blur(16px) saturate(1.12)' : 'none'
+      );
+    } else {
+      html.style?.removeProperty?.('--ag-cs-sidebar-glass-alpha');
+      html.style?.removeProperty?.('--ag-cs-sidebar-glass-filter');
+    }
     removeHtmlAttr('data-ag-cs-hud-compact');
     setHtmlAttr('data-ag-cs-effort-slider', nextEffortEnabled ? 'on' : 'off');
     setHtmlAttr('data-ag-cs-effort-accent', cfg.effortAccent === false ? 'off' : 'on');
@@ -1055,6 +1093,8 @@
         ensureSettingsSection();
       }
     }
+    ensureHostThemeBodyObserved();
+    syncAllStudioIframesHostTheme();
   }
 
   // ── Antigravity React Fiber & Store Bridge ─────────────────────────────
@@ -2306,6 +2346,8 @@
   let quotaFeedbackTimer = null;
   let openPopover = null;
   let openPopoverAnchor = null;
+  let quotaTip = null;
+  let quotaTipOwner = null;
   let openPopoverCascadeId = '';
   let activeHudTab = 'breakdown';
 
@@ -2603,6 +2645,7 @@
     );
     const hostHasNewerApi =
       hostCache.source === 'modelQuotaApi' &&
+      !hostCache.readFailed &&
       (!manualQuotaSnapshot || hostCache.updatedAt >= manualQuotaSnapshot.fetchedAt || manualExpired);
 
     let chosenRaw = null;
@@ -2613,7 +2656,7 @@
       chosenRaw = hostCache.raw;
       chosenSource = 'modelQuotaApi';
       chosenUpdatedAt = hostCache.updatedAt || 0;
-    } else if (hostCache.source === 'userStatus' && (hostUserStatusUpdated || manualExpired)) {
+    } else if (hostCache.source === 'userStatus' && hostUserStatusUpdated) {
       chosenRaw = null;
       chosenSource = 'userStatus';
       chosenUpdatedAt = 0;
@@ -2807,8 +2850,9 @@
   }
 
   function resolveEffectiveRingMode(mode) {
-    if (mode === 'off') return 'off';
-    if (mode === 'quota-used' || mode === 'context-used') return 'quota-used';
+    if (mode === 'off' || mode === 'context' || mode === 'context-used' || mode === 'quota-used' || mode === 'quota') {
+      return mode;
+    }
     return 'quota';
   }
 
@@ -2826,24 +2870,26 @@
         ? data
         : { ...(data || {}), maxContextTokens: knownMax || Number(data?.maxContextTokens || 256000) };
     if (typeof usageCore.computeRingTelemetry === 'function') {
-      return {
-        ring: usageCore.computeRingTelemetry({
-          activeInfo: effectiveInfo,
-          quotaInfo: activeQuota,
-          draftTokens: draftEst.tokens,
-          ringMode: resolveEffectiveRingMode(cfg.ringMode),
-          knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : null,
-        }),
-        draftEst,
-        activeQuota,
-      };
+      const ring = usageCore.computeRingTelemetry({
+        activeInfo: effectiveInfo,
+        quotaInfo: activeQuota,
+        draftTokens: draftEst.tokens,
+        ringMode: resolveEffectiveRingMode(cfg.ringMode),
+        knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : null,
+      });
+      // Normalized quota data is cached; countdown text must follow the current time.
+      for (const bucket of [ring.dualQuota?.inner, ring.dualQuota?.outer]) {
+        if (bucket) bucket.resetIn = fmtBucketReset(bucket);
+      }
+      return { ring, draftEst, activeQuota };
     }
     const maxTokens = Number(effectiveInfo?.maxContextTokens || 256000);
     const usedTokens = Number(data?.contextUsed || 0) + draftEst.tokens;
     const remainingTokens = Math.max(0, maxTokens - usedTokens);
     const remainingPct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
     const usedPct = maxTokens > 0 ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
-    const wantUsed = resolveEffectiveRingMode(cfg.ringMode) === 'quota-used';
+    const effMode = resolveEffectiveRingMode(cfg.ringMode);
+    const wantUsed = effMode === 'context-used' || effMode === 'quota-used';
     const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
     const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
@@ -4383,6 +4429,46 @@
     }
   }
 
+  function ringDasharray(radius, pct) {
+    const length = 2 * Math.PI * Number(radius);
+    return `${(pct * length / 100).toFixed(2)} ${length.toFixed(2)}`;
+  }
+
+  function quotaCircle(center, radius, pct, color, cls, bucket) {
+    const circle = `cx="${center}" cy="${center}" r="${radius}" fill="none" stroke-width="2.2"`;
+    const ink = bucket ? ` data-quota-level="${bucket.level}" data-ring-window="${bucket.window}"` : '';
+    return `<circle ${circle} stroke="var(--ag-cs-heat-empty)"/><circle ${circle} class="${cls}"${ink} stroke="${color}" stroke-opacity="${pct > 0 ? 1 : 0}" stroke-dasharray="${ringDasharray(radius, pct)}" stroke-linecap="round"/>`;
+  }
+
+  function singleRingSvg(pct, color, bucket) {
+    return `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">${quotaCircle(8, 5.5, pct, color, 'ag-cs-ring-fill', bucket)}</svg>`;
+  }
+
+  function dualRingSvg({ outer, inner }, metric = 'remainingPct') {
+    return `<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">${quotaCircle(11, '8.6', outer[metric], outer.color, 'ag-cs-ring-fill ag-cs-ring-outer', outer)}${quotaCircle(11, '5.0', inner[metric], inner.color, 'ag-cs-ring-inner', inner)}</svg>`;
+  }
+
+  function quotaTag(bucket, ui) {
+    return bucket.window === '5h' ? ui.quota5hTag : bucket.window === 'weekly' ? ui.quota7dTag : ui.quotaFallbackWindowLabel;
+  }
+
+  function compactQuotaHtml(buckets, ui) {
+    return buckets.map((b) => `<span data-quota-level="${b.level}">${escapeHtml(quotaTag(b, ui))} ${Math.round(b.remainingPct)}%</span>`).join(' · ');
+  }
+
+  function quotaAccent(remaining, window) {
+    const ink = remaining <= 10 ? 'danger' : remaining <= 30 ? 'warn' : window === '5h' ? 'inner' : 'outer';
+    return `var(--ag-cs-quota-${ink})`;
+  }
+
+  function quotaBucketBar(bucket, label, lang) {
+    const reset = fmtBucketReset(bucket, lang);
+    return `<div class="ag-cs-ctx-quota-bucket" data-quota-window="${bucket.window}">
+      <div class="ag-cs-ctx-quota-sub"><strong>${escapeHtml(label)}: ${bucket.remainingPct.toFixed(1)}%</strong>${reset ? `<span>${escapeHtml(reset)}</span>` : ''}</div>
+      <div class="ag-cs-ctx-quota-bar"><span style="width:${bucket.remainingPct}%;background:${quotaAccent(bucket.remainingPct, bucket.window)}"></span></div>
+    </div>`;
+  }
+
   function renderContextPopoverContent(pop, data, cascadeId) {
     const lang = getLang();
     const ui = uiText(lang);
@@ -4411,9 +4497,11 @@
       : '';
     const activeReset5h = fmtBucketReset(activeQuota?.b5h, lang);
     const activeResetWeek = fmtBucketReset(activeQuota?.bWeek, lang);
-    const quotaBadgeHtml =
-      activeQuota && typeof activeQuota.effectiveRemainingPct === 'number'
-        ? `<span class="ag-cs-ctx-quota-pill" style="color:${activeQuota.effectiveRemainingPct <= 10 ? '#dc3c3d' : activeQuota.effectiveRemainingPct <= 30 ? '#fbb315' : '#38bdf8'}">${escapeHtml(ui.quotaRemShort || 'Quota Rem')} ${activeQuota.effectiveRemainingPct.toFixed(1)}%${activeReset5h ? ' · ' + escapeHtml(activeReset5h) : activeResetWeek ? ' · ' + escapeHtml(activeResetWeek) : ''}</span>`
+    const windows = ring.dualQuota;
+    const quotaBadgeHtml = windows?.isDual
+      ? `<span class="ag-cs-ctx-quota-pill">${escapeHtml(ui.quotaRemShort)} ${compactQuotaHtml([windows.inner, windows.outer], ui)}</span>`
+      : activeQuota && typeof activeQuota.effectiveRemainingPct === 'number'
+        ? `<span class="ag-cs-ctx-quota-pill" style="color:${quotaAccent(activeQuota.effectiveRemainingPct)}">${escapeHtml(ui.quotaRemShort || 'Quota Rem')} ${activeQuota.effectiveRemainingPct.toFixed(1)}%${activeReset5h ? ' · ' + escapeHtml(activeReset5h) : activeResetWeek ? ' · ' + escapeHtml(activeResetWeek) : ''}</span>`
         : '';
     const statusBadgeHtml = data?.isRunning
       ? `<span class="ag-cs-ctx-live-pill">${escapeHtml(data.isThinking ? ui.thinkingEllipsis || 'Thinking…' : ui.streamingEllipsis || 'Streaming…')}</span>`
@@ -4682,20 +4770,35 @@
                 ${groups
                   .map((g) => {
                     const qPct = typeof g.effectiveRemainingPct === 'number' ? g.effectiveRemainingPct : 0;
-                    const qCol = qPct <= 10 ? '#dc3c3d' : qPct <= 30 ? '#fbb315' : '#257de0';
+                    const qCol = quotaAccent(qPct);
                     const isAct = activeQuota && activeQuota.groupName === g.groupName;
-                    const r5h = fmtBucketReset(g.b5h, lang);
-                    const rWeek = fmtBucketReset(g.bWeek, lang);
+                    const windows = usageCore.computeDualQuotaRings(g);
+                    const isFallbackWin = Boolean(g.isPerModelFallback || g.bWeek?.window === 'unknown');
+                    const single = windows.inner || windows.outer || (isFallbackWin ? g.bWeek : null);
+                    const reset = fmtBucketReset(single, lang);
+                    const singleLabel = windows.inner ? ui.quota5hTag : windows.outer ? ui.weeklyLabel : ui.quotaFallbackWindowLabel;
+                    const memberList = Array.isArray(g.memberFamilies) && g.memberFamilies.length > 1 ? g.memberFamilies : null;
+                    const membersTip = memberList ? memberList.join(' · ') : '';
+                    const membersBadge = memberList
+                      ? `<span class="ag-cs-ctx-quota-members" title="${escapeHtml(membersTip)}">${escapeHtml(
+                          typeof ui.quotaPoolModelsCount === 'function'
+                            ? ui.quotaPoolModelsCount(memberList.length)
+                            : `${memberList.length} models shared`
+                        )}</span>`
+                      : '';
                     return `
                       <div class="ag-cs-ctx-quota-row${isAct ? ' is-active' : ''}">
                         <div class="ag-cs-ctx-quota-top">
-                          <span><strong>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
+                          ${windows.isDual ? dualRingSvg(windows) : ''}
+                          <span><strong${membersTip ? ` title="${escapeHtml(membersTip)}"` : ''}>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
                           <span style="color:${qCol};font-weight:600">${escapeHtml(ui.remShort || 'Rem')} ${qPct.toFixed(1)}%</span>
                         </div>
-                        <div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
+                        ${windows.isDual
+                          ? `<div class="ag-cs-ctx-quota-buckets">${quotaBucketBar(windows.inner, ui.quota5hTag, lang)}${quotaBucketBar(windows.outer, ui.weeklyLabel, lang)}</div>${membersBadge ? `<div class="ag-cs-ctx-quota-sub">${membersBadge}</div>` : ''}`
+                          : `<div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
                         <div class="ag-cs-ctx-quota-sub">
-                          <span>${g.b5h && !g.b5h.disabled ? `5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})` : g.bWeek ? `${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})` : ''}</span>
-                        </div>
+                          <span>${typeof single?.remainingPct === 'number' ? `${escapeHtml(singleLabel)}: ${single.remainingPct.toFixed(1)}%${reset ? ` (${escapeHtml(reset)})` : ''}` : ''}</span>${membersBadge}
+                        </div>`}
                       </div>
                     `;
                   })
@@ -6110,6 +6213,128 @@
     return cfg.hudTopBar === true || cfg.hudBottomBar === true || cfg.hudRimProgress === true;
   }
 
+  function hideQuotaTip(owner) {
+    if (owner && owner !== quotaTipOwner) return;
+    quotaTip?.remove();
+    quotaTip = quotaTipOwner = null;
+  }
+
+  function closeDetachedHudOverlays() {
+    if (openPopover && (!openPopover.isConnected || !openPopoverAnchor?.isConnected)) closeContextPopover();
+    if (quotaTipOwner && !quotaTipOwner.isConnected) hideQuotaTip();
+  }
+
+  function showQuotaTip(btn) {
+    const text = btn.getAttribute('data-quota-tip');
+    if (!text || !btn.isConnected || destroyed) return;
+    if (!quotaTip) {
+      quotaTip = document.createElement('div');
+      quotaTip.className = 'ag-cs-quota-floating-tip';
+      quotaTip.setAttribute('data-ag-no-i18n', '');
+      quotaTip.setAttribute('aria-hidden', 'true'); // The button already names both windows.
+      document.body.appendChild(quotaTip);
+    }
+    quotaTipOwner = btn;
+    quotaTip.textContent = text;
+    const anchor = btn.getBoundingClientRect();
+    const box = quotaTip.getBoundingClientRect();
+    const above = anchor.top - box.height - 5 >= 8;
+    quotaTip.style.bottom = above ? window.innerHeight - anchor.top + 5 + 'px' : 'auto';
+    quotaTip.style.top = above ? 'auto' : Math.max(8, Math.min(window.innerHeight - 8 - box.height, anchor.bottom + 5)) + 'px';
+    quotaTip.style.setProperty('--ag-cs-tip-mid', (anchor.left + anchor.width / 2 - 8) + 'px');
+  }
+
+  function createTopHud(card) {
+    const bar = document.createElement('div');
+    bar.className = 'ag-cs-hud-top-bar';
+    bar.setAttribute('data-ag-no-i18n', '');
+    function add(parent, tag, cls) {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      return parent.appendChild(el);
+    }
+    const track = add(bar, 'div', 'ag-cs-hud-top-track');
+    const segments = ['#3b82f6', '#a855f7', '#10b981', '#f59e0b', '#64748b', '#ec4899'].map(color => {
+      const segment = add(track, 'span');
+      segment.style.background = color;
+      return segment;
+    });
+    const row = add(bar, 'div', 'ag-cs-hud-top-row');
+    const primary = add(row, 'span', 'ag-cs-hud-rem');
+    const secondary = add(row, 'span'), cache = add(row, 'span'), speed = add(row, 'span');
+    const compact = add(row, 'button', 'ag-cs-hud-compact-btn');
+    compact.setAttribute('type', 'button');
+    compact.setAttribute('data-hud-compact-btn', '1');
+    compact.textContent = '/compact';
+    compact.addEventListener('click', ev => { ev.stopPropagation(); fillCompactCommand(card); });
+    bar.addEventListener('click', ev => {
+      if (ev.target?.closest?.('[data-hud-quota-btn], [data-hud-compact-btn]')) return;
+      ev.stopPropagation();
+      openContextPopover(bar, resolveCardConvoData(card), 'breakdown');
+    });
+    bar._agCsHud = { row, segments, primary, secondary, cache, speed, compact, quota: null };
+    if (typeof card.insertBefore === 'function') card.insertBefore(bar, card.firstChild);
+    else card.appendChild(bar);
+    return bar;
+  }
+
+  function syncTopQuota(hud, card, buckets, windows, ui, key) {
+    let btn = hud.quota;
+    if (!buckets.length) {
+      if (btn) {
+        hideQuotaTip(btn);
+        if (openPopoverAnchor === btn) closeContextPopover();
+        btn.remove();
+        hud.quota = null;
+        hud.row.removeAttribute('data-hud-quota');
+      }
+      return;
+    }
+    if (!btn) {
+      btn = hud.quota = document.createElement('button');
+      btn.className = 'ag-cs-hud-quota-pill';
+      btn.setAttribute('type', 'button');
+      btn.setAttribute('data-hud-quota-btn', '1');
+      btn.addEventListener('mouseenter', () => showQuotaTip(btn));
+      btn.addEventListener('focus', () => showQuotaTip(btn));
+      btn.addEventListener('mouseleave', () => hideQuotaTip(btn));
+      btn.addEventListener('blur', () => hideQuotaTip(btn));
+      btn.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideQuotaTip(btn); });
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        hideQuotaTip(btn);
+        if (!btn.isConnected || destroyed) return;
+        openContextPopover(btn, resolveCardConvoData(card), 'quotas');
+      });
+      hud.row.insertBefore(btn, hud.compact);
+      hud.row.setAttribute('data-hud-quota', '1');
+    }
+    if (btn._agCsQuotaKey === key) return;
+    btn._agCsQuotaKey = key;
+    const tip = buckets.map(b => ui.quotaTipRow(b)).join('\n');
+    btn.setAttribute('data-quota-tip', tip);
+    btn.setAttribute('aria-label', ui.tabQuotas + ': ' + tip);
+    if (quotaTipOwner === btn && quotaTip.textContent !== tip) quotaTip.textContent = tip;
+    if (btn._agCsRingCount !== buckets.length) {
+      btn._agCsRingCount = buckets.length;
+      btn.innerHTML = (windows?.isDual ? dualRingSvg(windows) : singleRingSvg(buckets[0].remainingPct, buckets[0].color, buckets[0]))
+        + `<span>${compactQuotaHtml(buckets, ui)}</span>`;
+      return;
+    }
+    btn.querySelectorAll('circle[data-quota-level]').forEach((arc, i) => {
+      const b = buckets[buckets.length - 1 - i]; // SVG paints weekly first; labels start with 5h.
+      arc.setAttribute('stroke', b.color);
+      arc.setAttribute('stroke-opacity', b.remainingPct > 0 ? '1' : '0');
+      arc.setAttribute('stroke-dasharray', ringDasharray(arc.getAttribute('r'), b.remainingPct));
+      arc.setAttribute('data-quota-level', b.level);
+      arc.setAttribute('data-ring-window', b.window);
+    });
+    btn.querySelectorAll('span[data-quota-level]').forEach((label, i) => {
+      label.setAttribute('data-quota-level', buckets[i].level);
+      label.textContent = quotaTag(buckets[i], ui) + ' ' + Math.round(buckets[i].remainingPct) + '%';
+    });
+  }
+
   function syncSurroundHud(card, footer, data, precomputedTelemetry = null) {
     const inputBox = card?.closest?.('[data-testid="agent-input-box"]');
     const composerShell = card?.closest?.('#antigravity\\.agentSidePanelInputBox') || card?.parentElement;
@@ -6141,18 +6366,7 @@
     // 1. Top HUD Bar (.ag-cs-hud-top-bar)
     let topBar = card.querySelector('.ag-cs-hud-top-bar');
     if (cfg.hudTopBar === true) {
-      if (!topBar) {
-        topBar = document.createElement('div');
-        topBar.className = 'ag-cs-hud-top-bar';
-        topBar.setAttribute('data-ag-no-i18n', '');
-        topBar.addEventListener('click', (ev) => {
-          if (ev.target && ev.target.closest && ev.target.closest('[data-hud-compact-btn]')) return;
-          ev.stopPropagation();
-          openContextPopover(topBar, resolveCardConvoData(card, d), 'breakdown');
-        });
-        if (typeof card.insertBefore === 'function') card.insertBefore(topBar, card.firstChild);
-        else card.appendChild(topBar);
-      }
+      if (!topBar) topBar = createTopHud(card);
       const topBarMode = cfg.hudTopBarMode === 'used' ? 'used' : 'remaining';
       const ctxRemPctRound = Math.round(ring.contextRemainingPct);
       const ctxUsedPctRound = Math.round(ring.contextUsedPct);
@@ -6161,42 +6375,41 @@
       if (lowCtxAttr) topBar.setAttribute('data-ctx-low', lowCtxAttr);
       else topBar.removeAttribute('data-ctx-low');
       const ctxColor = ctxRemPctRound <= 10 ? '#dc3c3d' : ctxRemPctRound <= 30 ? 'var(--ag-cs-warn-fg, #9a5b13)' : '#257de0';
-      const topKey = `${topBarMode}|${ctxRemPctRound}|${ctxUsedPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}`;
+      const windows = ring.dualQuota;
+      const buckets = [];
+      const remaining = activeQuota?.effectiveRemainingPct;
+      if (cfg.hudTopBarQuota !== false && typeof remaining === 'number') {
+        if (windows?.inner) buckets.push(windows.inner);
+        if (windows?.outer) buckets.push(windows.outer);
+        if (!buckets.length) {
+          const level = remaining <= 10 ? 'danger' : remaining <= 30 ? 'warn' : 'ok';
+          buckets.push({ window: 'unknown', remainingPct: remaining, level,
+            color: level === 'danger' ? '#dc3c3d' : level === 'warn' ? '#fbb315' : '#257de0',
+            resetIn: fmtBucketReset(activeQuota.bWeek, lang) });
+        }
+      }
+      const quotaKey = buckets.map(b => `${b.window}:${b.remainingPct}:${b.resetIn}`).join('|');
+      const topKey = `${topBarMode}|${ctxRemPctRound}|${ctxUsedPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}|${cfg.hudTopBarQuota}|${remaining}|${quotaKey}`;
       if (topBar.getAttribute('data-ag-cs-top-key') !== topKey) {
         topBar.setAttribute('data-ag-cs-top-key', topKey);
+        const hud = topBar._agCsHud;
         const draftSuffix = draftEst.tokens > 0 ? ` +${formatCompactK(draftEst.tokens)}` : '';
-        const primaryMetricHtml =
-          topBarMode === 'used'
-            ? `<span class="ag-cs-hud-rem" style="color:${ctxColor}">${escapeHtml(ui.usedWord || 'Used')} ${ctxUsedPctRound}% (${formatCompactK(ring.usedTokens)}${draftSuffix} / ${formatCompactK(totalW)})</span>`
-            : `<span class="ag-cs-hud-rem" style="color:${ctxColor}">${escapeHtml(ui.remShort || 'Rem')} ${ctxRemPctRound}% (${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)})</span>`;
-        const secondaryMetricHtml =
-          topBarMode === 'used'
-            ? `<span>${escapeHtml(ui.remShort || 'Rem')} ${formatCompactK(ring.remainingTokens)}</span>`
-            : `<span>${escapeHtml(ui.usedWord || 'Used')} ${formatCompactK(ring.usedTokens)}${draftSuffix}</span>`;
-        topBar.innerHTML = `
-          <div class="ag-cs-hud-top-track">
-            <span style="width:${pctOf(d.sysTokens)}%;background:#3b82f6"></span>
-            <span style="width:${pctOf(d.toolsTokens)}%;background:#a855f7"></span>
-            <span style="width:${pctOf(chatMsgs)}%;background:#10b981"></span>
-            <span style="width:${pctOf(d.toolResultsTokens)}%;background:#f59e0b"></span>
-            ${Number(d.overheadTokens || 0) > 0 ? `<span style="width:${pctOf(d.overheadTokens)}%;background:#64748b"></span>` : ''}
-            <span style="width:${pctOf(draftEst.tokens)}%;background:#ec4899"></span>
-          </div>
-          <div class="ag-cs-hud-top-row">
-            ${primaryMetricHtml}
-            ${secondaryMetricHtml}
-            <span>${escapeHtml(ui.cacheShort || 'Cache')} ${Math.round(d.cacheHitPct || 0)}%</span>
-            ${topSpeed > 0 ? `<span>⚡ ${topSpeed} tok/s</span>` : ''}
-            <button type="button" class="ag-cs-hud-compact-btn"${lowCtxAttr ? ` data-ctx-low="${lowCtxAttr}"` : ''} data-hud-compact-btn="1">/compact</button>
-          </div>
-        `;
-        const cBtn = topBar.querySelector('[data-hud-compact-btn]');
-        if (cBtn) {
-          cBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            fillCompactCommand(card);
-          });
-        }
+        const used = topBarMode === 'used';
+        const remLabel = ui.remShort || 'Rem', usedLabel = ui.usedWord || 'Used';
+        hud.primary.textContent = used
+          ? `${usedLabel} ${ctxUsedPctRound}% (${formatCompactK(ring.usedTokens)}${draftSuffix} / ${formatCompactK(totalW)})`
+          : `${remLabel} ${ctxRemPctRound}% (${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)})`;
+        hud.primary.style.color = ctxColor;
+        hud.secondary.textContent = used ? `${remLabel} ${formatCompactK(ring.remainingTokens)}` : `${usedLabel} ${formatCompactK(ring.usedTokens)}${draftSuffix}`;
+        hud.cache.textContent = `${ui.cacheShort || 'Cache'} ${Math.round(d.cacheHitPct || 0)}%`;
+        hud.speed.hidden = !(topSpeed > 0);
+        hud.speed.textContent = topSpeed > 0 ? `⚡ ${topSpeed} tok/s` : '';
+        [d.sysTokens, d.toolsTokens, chatMsgs, d.toolResultsTokens, d.overheadTokens, draftEst.tokens].forEach((value, i) => {
+          hud.segments[i].style.width = pctOf(value) + '%';
+        });
+        if (lowCtxAttr) hud.compact.setAttribute('data-ctx-low', lowCtxAttr);
+        else hud.compact.removeAttribute('data-ctx-low');
+        syncTopQuota(hud, card, buckets, windows, ui, lang + '|' + quotaKey);
       }
     } else if (topBar) {
       topBar.remove();
@@ -6215,7 +6428,13 @@
         });
         card.appendChild(botBar);
       }
-      const qPct = activeQuota && typeof activeQuota.effectiveRemainingPct === 'number' ? `${Math.round(activeQuota.effectiveRemainingPct)}%` : '';
+      const qPct = ring.dualQuota?.isDual
+        ? compactQuotaHtml([ring.dualQuota.inner, ring.dualQuota.outer], ui)
+        : ring.dualQuota?.inner
+        ? compactQuotaHtml([ring.dualQuota.inner], ui)
+        : activeQuota && typeof activeQuota.effectiveRemainingPct === 'number'
+        ? `${Math.round(activeQuota.effectiveRemainingPct)}%`
+        : '';
       const botKey = `${d.totalTokens}|${d.turns}|${d.calls}|${d.totalOutput}|${d.subagentTokens}|${qPct}|${lang}`;
       if (botBar.getAttribute('data-ag-cs-bot-key') !== botKey) {
         botBar.setAttribute('data-ag-cs-bot-key', botKey);
@@ -9295,6 +9514,27 @@
   }
 
   const boundConvoSyncIframes = new Set();
+  const boundThemeSyncIframes = new Set();
+
+  function detachThemeSyncIframe(iframe) {
+    if (!iframe) return;
+    if (iframe._agCsThemeSyncLoadHandler && typeof iframe.removeEventListener === 'function') {
+      try {
+        iframe.removeEventListener('load', iframe._agCsThemeSyncLoadHandler);
+      } catch {}
+    }
+    delete iframe._agCsThemeSyncLoadHandler;
+    delete iframe._agCsThemeSyncLoadBound;
+    delete iframe._agCsPostedThemeSig;
+    boundThemeSyncIframes.delete(iframe);
+  }
+
+  function detachAllThemeSyncIframes() {
+    for (const iframe of Array.from(boundThemeSyncIframes)) {
+      detachThemeSyncIframe(iframe);
+    }
+    boundThemeSyncIframes.clear();
+  }
 
   function detachConvoSyncIframe(iframe) {
     if (!iframe) return;
@@ -9320,6 +9560,7 @@
   function releaseDockedStudioSlot({ keepHidden = false } = {}) {
     if (pinnedDock.iframeEl) {
       detachConvoSyncIframe(pinnedDock.iframeEl);
+      detachThemeSyncIframe(pinnedDock.iframeEl);
       pinnedDock.iframeEl = null;
     }
     if (pinnedDock.slotEl) {
@@ -9577,6 +9818,335 @@
     return null;
   }
 
+  const HOST_THEME_CSS_VARS = [
+    '--background',
+    '--foreground',
+    '--card',
+    '--card-foreground',
+    '--card-border',
+    '--popover',
+    '--popover-foreground',
+    '--primary',
+    '--primary-foreground',
+    '--secondary',
+    '--secondary-foreground',
+    '--muted',
+    '--muted-foreground',
+    '--accent',
+    '--accent-foreground',
+    '--destructive',
+    '--destructive-foreground',
+    '--border',
+    '--input',
+    '--ring',
+    '--sidebar',
+    '--sidebar-foreground',
+    '--sidebar-primary',
+    '--sidebar-primary-foreground',
+    '--sidebar-accent',
+    '--sidebar-accent-foreground',
+    '--sidebar-border',
+    '--sidebar-ring',
+    '--sidebar-secondary',
+    '--sidebar-muted',
+    '--content',
+    '--shell',
+    '--shell-canvas',
+    '--body-background',
+    '--link',
+    '--error',
+    '--warning',
+    '--success',
+    '--placeholder',
+    '--code-foreground',
+    '--glass',
+    '--glass-border',
+    '--glass-shadow',
+    '--scrim',
+  ];
+
+  function readExplicitHostThemeHint() {
+    const html = document.documentElement;
+    const body = document.body;
+    const b = body?.classList;
+    const h = html?.classList;
+    if (b?.contains('theme-light') || b?.contains('light-theme') || b?.contains('light')) return 'light';
+    if (b?.contains('theme-dark') || b?.contains('dark') || b?.contains('dark-theme')) return 'dark';
+    if (h?.contains('theme-light') || h?.contains('light-theme') || h?.contains('light')) return 'light';
+    if (h?.contains('theme-dark') || h?.contains('dark') || h?.contains('dark-theme')) return 'dark';
+    const bTheme = String(body?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (bTheme === 'light' || bTheme === 'dark') return bTheme;
+    const hTheme = String(html?.getAttribute?.('data-theme') || '').trim().toLowerCase();
+    if (hTheme === 'light' || hTheme === 'dark') return hTheme;
+    if (getEffectivePalette() === 'host' && typeof window.getComputedStyle === 'function') {
+      try {
+        const bodyCs = body ? window.getComputedStyle(body) : null;
+        const htmlCs = html ? window.getComputedStyle(html) : null;
+        const scheme = String(bodyCs?.colorScheme || htmlCs?.colorScheme || '').trim().toLowerCase();
+        if (scheme === 'light' || scheme === 'dark') return scheme;
+      } catch {}
+    }
+    return '';
+  }
+
+  function readHostThemeCssVariables() {
+    if (destroyed || getEffectivePalette() !== 'host') return null;
+    const html = document.documentElement;
+    const body = document.body;
+    if (!html) return null;
+    let bodyCs = null;
+    let htmlCs = null;
+    try {
+      if (body && typeof window.getComputedStyle === 'function') bodyCs = window.getComputedStyle(body);
+    } catch {}
+    try {
+      if (typeof window.getComputedStyle === 'function') htmlCs = window.getComputedStyle(html);
+    } catch {}
+    const cssVariables = {};
+    let count = 0;
+    for (let i = 0; i < HOST_THEME_CSS_VARS.length; i += 1) {
+      const name = HOST_THEME_CSS_VARS[i];
+      let raw = '';
+      try {
+        raw = (bodyCs && typeof bodyCs.getPropertyValue === 'function' ? bodyCs.getPropertyValue(name) : '') || '';
+      } catch {}
+      if (!raw || !String(raw).trim()) {
+        try {
+          raw = (htmlCs && typeof htmlCs.getPropertyValue === 'function' ? htmlCs.getPropertyValue(name) : '') || '';
+        } catch {}
+      }
+      if (!raw || !String(raw).trim()) {
+        try {
+          raw = body?.style?.getPropertyValue?.(name) || html?.style?.getPropertyValue?.(name) || '';
+        } catch {}
+      }
+      const val = String(raw || '').trim();
+      if (val && val.length <= 256) {
+        cssVariables[name] = val;
+        count += 1;
+      }
+    }
+    return { cssVariables, count };
+  }
+
+  function buildHostThemeBridgeSnapshot() {
+    if (destroyed || getEffectivePalette() !== 'host') return null;
+    const collected = readHostThemeCssVariables();
+    if (!collected) return null;
+    const hostTheme = readExplicitHostThemeHint();
+    if (collected.count === 0 && !hostTheme) return null;
+    const sig = `${hostTheme}|${JSON.stringify(collected.cssVariables)}`;
+    return {
+      hostTheme,
+      cssVariables: collected.cssVariables,
+      sig,
+    };
+  }
+
+  function findAllStudioSidecarIframes() {
+    const out = [];
+    const seen = new Set();
+    if (pinnedDock.iframeEl && pinnedDock.iframeEl.isConnected) {
+      seen.add(pinnedDock.iframeEl);
+      out.push(pinnedDock.iframeEl);
+    }
+    if (typeof document.querySelectorAll === 'function') {
+      const nodes = document.querySelectorAll('iframe[src*="agy-claude-studio--studio"]');
+      for (let i = 0; i < nodes.length; i += 1) {
+        const iframe = nodes[i];
+        if (!iframe || seen.has(iframe)) continue;
+        seen.add(iframe);
+        out.push(iframe);
+      }
+    }
+    return out;
+  }
+
+  function syncStudioIframeHostTheme(iframe, { force = false, snapshot = null } = {}) {
+    if (destroyed || !iframe) return false;
+    if (getEffectivePalette() !== 'host') {
+      if (iframe._agCsPostedThemeSig) iframe._agCsPostedThemeSig = '';
+      return false;
+    }
+    try {
+      const slot = typeof iframe.closest === 'function' ? iframe.closest('[data-testid="sidecar-iframe-slot"]') : null;
+      if (!slot) return false;
+      if (slot.hasAttribute?.('data-sidecar-id') && slot.getAttribute('data-sidecar-id') !== 'agy-claude-studio/studio') {
+        return false;
+      }
+      const targetOrigin = resolveStudioIframeTargetOrigin(iframe, slot);
+      if (!targetOrigin) return false;
+      const win = iframe.contentWindow;
+      if (!win || typeof win.postMessage !== 'function') return false;
+      if (!iframe._agCsThemeSyncLoadBound && typeof iframe.addEventListener === 'function') {
+        const onLoad = () => {
+          if (destroyed || !iframe.isConnected) return;
+          iframe._agCsPostedThemeSig = '';
+          syncStudioIframeHostTheme(iframe, { force: true });
+        };
+        iframe._agCsThemeSyncLoadBound = true;
+        iframe._agCsThemeSyncLoadHandler = onLoad;
+        boundThemeSyncIframes.add(iframe);
+        iframe.addEventListener('load', onLoad);
+      }
+      const snap = snapshot || buildHostThemeBridgeSnapshot();
+      if (!snap) return false;
+      if (!force && iframe._agCsPostedThemeSig === snap.sig) return false;
+      iframe._agCsPostedThemeSig = snap.sig;
+      win.postMessage(
+        {
+          type: 'ag-cs:host-theme',
+          hostTheme: snap.hostTheme,
+          cssVariables: snap.cssVariables,
+        },
+        targetOrigin
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function syncAllStudioIframesHostTheme({ force = false } = {}) {
+    if (destroyed) return 0;
+    for (const iframe of Array.from(boundThemeSyncIframes)) {
+      if (!iframe || !iframe.isConnected) detachThemeSyncIframe(iframe);
+    }
+    const iframes = findAllStudioSidecarIframes();
+    if (getEffectivePalette() !== 'host') {
+      for (let i = 0; i < iframes.length; i += 1) {
+        if (iframes[i]?._agCsPostedThemeSig) iframes[i]._agCsPostedThemeSig = '';
+      }
+      for (const iframe of boundThemeSyncIframes) {
+        if (iframe?._agCsPostedThemeSig) iframe._agCsPostedThemeSig = '';
+      }
+      return 0;
+    }
+    if (iframes.length === 0) return 0;
+    const snap = buildHostThemeBridgeSnapshot();
+    if (!snap) return 0;
+    let sent = 0;
+    for (let i = 0; i < iframes.length; i += 1) {
+      if (syncStudioIframeHostTheme(iframes[i], { force, snapshot: snap })) sent += 1;
+    }
+    return sent;
+  }
+
+  const hostThemeObserver =
+    typeof MutationObserver === 'function'
+      ? new MutationObserver(() => {
+          if (destroyed) return;
+          scheduleHostThemeSync();
+        })
+      : null;
+  let hostThemeRootObserved = false;
+  let hostThemeBodyObserved = false;
+  let hostThemeSyncQueued = false;
+  let hostThemeSyncHandle = 0;
+  let hostThemeSyncIsRaf = false;
+
+  function cancelScheduledHostThemeSync() {
+    if (hostThemeSyncHandle) {
+      if (hostThemeSyncIsRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(hostThemeSyncHandle);
+      } else {
+        clearTimeout(hostThemeSyncHandle);
+      }
+      hostThemeSyncHandle = 0;
+    }
+    hostThemeSyncIsRaf = false;
+    hostThemeSyncQueued = false;
+  }
+
+  function runHostThemeSyncFromObserver() {
+    if (destroyed) return;
+    const html = document.documentElement;
+    const nextHostTheme = detectHostTheme();
+    if (html && html.getAttribute('data-ag-cs-host-theme') !== nextHostTheme) {
+      applyRootAttrs();
+      return;
+    }
+    if (getEffectivePalette() === 'host') {
+      syncAllStudioIframesHostTheme();
+    }
+  }
+
+  function scheduleHostThemeSync() {
+    if (destroyed || hostThemeSyncQueued) return;
+    hostThemeSyncQueued = true;
+    if (!document.hidden && typeof requestAnimationFrame === 'function') {
+      hostThemeSyncIsRaf = true;
+      hostThemeSyncHandle = requestAnimationFrame(() => {
+        hostThemeSyncHandle = 0;
+        hostThemeSyncIsRaf = false;
+        hostThemeSyncQueued = false;
+        runHostThemeSyncFromObserver();
+      });
+    } else {
+      hostThemeSyncIsRaf = false;
+      hostThemeSyncHandle = setTimeout(() => {
+        hostThemeSyncHandle = 0;
+        hostThemeSyncQueued = false;
+        runHostThemeSyncFromObserver();
+      }, 0);
+    }
+  }
+
+  function ensureHostThemeBodyObserved() {
+    if (destroyed || !hostThemeObserver || !hostThemeRootObserved || hostThemeBodyObserved || !document.body) return;
+    try {
+      hostThemeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme'],
+      });
+      hostThemeBodyObserved = true;
+    } catch {}
+  }
+
+  function ensureHostThemeObserver() {
+    if (destroyed || !hostThemeObserver || hostThemeRootObserved || !document.documentElement) return;
+    try {
+      hostThemeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme'],
+      });
+      hostThemeRootObserved = true;
+      ensureHostThemeBodyObserved();
+    } catch {
+      hostThemeRootObserved = false;
+      hostThemeBodyObserved = false;
+    }
+  }
+
+  function teardownHostThemeObserver() {
+    cancelScheduledHostThemeSync();
+    if (hostThemeObserver) {
+      try {
+        hostThemeObserver.disconnect();
+      } catch {}
+    }
+    hostThemeRootObserved = false;
+    hostThemeBodyObserved = false;
+  }
+
+  function onWindowHostThemeMessage(ev) {
+    if (destroyed || !ev || !ev.data || typeof ev.data !== 'object') return;
+    if (ev.data.type !== 'ag-cs:request-host-theme') return;
+    if (!ev.source || ev.source === window) return;
+    if (getEffectivePalette() !== 'host') return;
+    const iframes = findAllStudioSidecarIframes();
+    for (let i = 0; i < iframes.length; i += 1) {
+      const iframe = iframes[i];
+      if (!iframe || iframe.contentWindow !== ev.source) continue;
+      const slot = typeof iframe.closest === 'function' ? iframe.closest('[data-testid="sidecar-iframe-slot"]') : null;
+      const targetOrigin = slot ? resolveStudioIframeTargetOrigin(iframe, slot) : null;
+      if (!targetOrigin) return;
+      if (targetOrigin !== '*' && ev.origin && ev.origin !== 'null' && ev.origin !== targetOrigin) return;
+      syncStudioIframeHostTheme(iframe, { force: true });
+      return;
+    }
+  }
+
   function syncDockedIframeConversation(iframe, activeCid) {
     if (!iframe) return;
     try {
@@ -9732,6 +10302,7 @@
     pinnedDock.iframeEl = found.iframe;
     pinnedDock.overlayEl = found.overlay;
     syncDockedIframeConversation(found.iframe, found.activeCid || '');
+    syncStudioIframeHostTheme(found.iframe);
   }
 
   function scheduleDockPositionSync() {
@@ -11466,10 +12037,7 @@
 
     const pct = Math.max(0, Math.min(100, ring.pct));
     const ringDisplay = ring.display === 'used' ? 'used' : 'remaining';
-    const r = 5.5;
-    const circ = 2 * Math.PI * r;
-    const dash = ((pct / 100) * circ).toFixed(2);
-    const fillOpacity = pct > 0 ? '1' : '0';
+    const dual = ring.mode === 'quota' && ring.dualQuota?.isDual ? ring.dualQuota : null;
     const color = ring.color;
     const strokeColor = color === '#fbb315' ? 'var(--ag-cs-warn-fg, #b45309)' : color;
     const pctRound = ring.pctRound;
@@ -11478,7 +12046,7 @@
     const usedStr = formatCompactK(ring.usedTokens);
     const ringTitle =
       typeof ui.ringTooltip === 'function'
-        ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct, ringDisplay)
+        ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct, ringDisplay, dual)
         : ringDisplay === 'used'
         ? `Used ${usedStr} / ${maxStr} (${ring.contextUsedPct.toFixed(1)}%) · Remaining ${remStr} (${ring.contextRemainingPct.toFixed(1)}%)`
         : `Remaining ${remStr} / ${maxStr} (${ring.contextRemainingPct.toFixed(1)}%) · Used ${usedStr} (${ring.contextUsedPct.toFixed(1)}%)`;
@@ -11488,40 +12056,47 @@
           ? 'danger'
           : 'warn'
         : '';
-    const ringKey = `${ring.mode}|${ringDisplay}|${lowCtxRingAttr}|${pctRound}|${dash}|${fillOpacity}|${strokeColor}|${ringTitle}`;
+    const graphicKey = dual
+      ? `${dual.outer.pct}|${dual.outer.color}|${dual.inner.pct}|${dual.inner.color}|${pctRound}`
+      : `${pct}|${strokeColor}`;
+    const ringKey = `${ring.mode}|${ringDisplay}|${lowCtxRingAttr}|${graphicKey}|${ringTitle}`;
 
     if (!ringBtn) {
       ringBtn = document.createElement('button');
       ringBtn.type = 'button';
       ringBtn.className = 'ag-cs-context-ring';
       ringBtn.setAttribute('data-ag-no-i18n', '');
-      ringBtn.setAttribute('data-ring-mode', ring.mode);
-      ringBtn.setAttribute('data-ring-display', ringDisplay);
-      if (lowCtxRingAttr) ringBtn.setAttribute('data-ctx-low', lowCtxRingAttr);
-      ringBtn.setAttribute('title', ringTitle);
-      ringBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="${r}" fill="none" stroke="var(--ag-cs-heat-empty)" stroke-width="2.2"/><circle class="ag-cs-ring-fill" cx="8" cy="8" r="${r}" fill="none" stroke="${strokeColor}" stroke-opacity="${fillOpacity}" stroke-width="2.2" stroke-dasharray="${dash} ${circ.toFixed(2)}" stroke-linecap="round"/></svg><span>${pctRound}%</span>`;
       ringBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const targetTab = isQuotaRingMode(cfg.ringMode) ? 'quotas' : 'breakdown';
         openContextPopover(ringBtn, resolveCardConvoData(card, d), targetTab);
       });
       footer.appendChild(ringBtn);
-      ringBtn.setAttribute('data-ag-cs-ring-key', ringKey);
-    } else if (ringBtn.getAttribute('data-ag-cs-ring-key') !== ringKey) {
+    }
+    if (ringBtn.getAttribute('data-ag-cs-ring-key') !== ringKey) {
       ringBtn.setAttribute('data-ag-cs-ring-key', ringKey);
       ringBtn.setAttribute('data-ring-mode', ring.mode);
       ringBtn.setAttribute('data-ring-display', ringDisplay);
       if (lowCtxRingAttr) ringBtn.setAttribute('data-ctx-low', lowCtxRingAttr);
       else ringBtn.removeAttribute('data-ctx-low');
       ringBtn.setAttribute('title', ringTitle);
-      const fillCircle = ringBtn.querySelector('.ag-cs-ring-fill');
-      const pctSpan = ringBtn.querySelector('span');
-      if (fillCircle) {
-        fillCircle.setAttribute('stroke', strokeColor);
-        fillCircle.setAttribute('stroke-opacity', fillOpacity);
-        fillCircle.setAttribute('stroke-dasharray', `${dash} ${circ.toFixed(2)}`);
+      if (ringBtn._agCsGraphicKey !== graphicKey) {
+        const updateSingle = !dual && ringBtn._agCsGraphicKey && !ringBtn.hasAttribute('data-ring-dual');
+        ringBtn._agCsGraphicKey = graphicKey;
+        const fill = updateSingle && ringBtn.querySelector('.ag-cs-ring-fill');
+        const label = updateSingle && ringBtn.querySelector('span');
+        if (fill && label) {
+          // Draft typing changes the context percentage frequently; keep its SVG mounted.
+          fill.setAttribute('stroke', strokeColor);
+          fill.setAttribute('stroke-opacity', pct > 0 ? '1' : '0');
+          fill.setAttribute('stroke-dasharray', ringDasharray(5.5, pct));
+          label.textContent = `${pctRound}%`;
+        } else {
+          if (dual) ringBtn.setAttribute('data-ring-dual', '1');
+          else ringBtn.removeAttribute('data-ring-dual');
+          ringBtn.innerHTML = `${dual ? dualRingSvg(dual, 'pct') : singleRingSvg(pct, strokeColor)}<span>${pctRound}%</span>`;
+        }
       }
-      if (pctSpan) pctSpan.textContent = `${pctRound}%`;
     }
     if (footer.getAttribute?.('data-ag-cs-has-hud-widgets') !== '1') {
       footer.setAttribute?.('data-ag-cs-has-hud-widgets', '1');
@@ -12492,7 +13067,7 @@
   }
 
   function isThoughtTranslateEnabled() {
-    return cfg.receivePrerelease === true && cfg.thoughtTranslate !== false;
+    return cfg.thoughtTranslate !== false;
   }
 
   function isThoughtAutoExpandEnabled() {
@@ -17459,11 +18034,537 @@
     if (!el || !el.closest) return false;
     return Boolean(
       el.closest(
-        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-script-chat-card, #' +
+        '.ag-cs-pinned-dock, .ag-cs-dock-toolbar-btn, .ag-cs-toolbar-pin-group, .ag-cs-toolbar-pin-btn, .ag-cs-menu-pin-btn, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-periodic-trigger, .ag-cs-orch-switch, .ag-cs-ps-backdrop, .ag-cs-ps-drawer, .ag-cs-context-ring, .ag-cs-um-ctx-proxy, .ag-cs-ctx-popover, .ag-cs-quota-floating-tip, .ag-cs-effort-popover, .ag-cs-smooth-caret, .ag-cs-compact-hint, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, .ag-cs-page-translate-btn, .ag-cs-thought-tr-bar, .ag-cs-thought-tr-btn, .ag-cs-thought-tr-box, .ag-cs-quota-retry-wrap, .ag-cs-quota-chat-card, .ag-cs-file-menu, .ag-cs-file-toast, .ag-cs-fork-btn, .ag-cs-fork-toast, .ag-cs-script-chat-card, #' +
           SETTINGS_SEC_ID +
           ', #ag-claude-studio-css, #ag-claude-style-css'
       )
     );
+  }
+
+  // ── Message-level Conversation Fork ─────────────────────────────────────
+  const FORK_BTN_CLS = 'ag-cs-fork-btn';
+  const FORK_TOAST_CLS = 'ag-cs-fork-toast';
+  let forkInFlight = false;
+  let forkRequestGen = 0;
+  let forkToastEl = null;
+  let forkToastTimer = null;
+  const forkBtnTargetMap = new WeakMap();
+
+  function clearForkToast() {
+    if (forkToastTimer !== null) {
+      clearTimeout(forkToastTimer);
+      forkToastTimer = null;
+    }
+    if (forkToastEl) {
+      try {
+        forkToastEl.remove();
+      } catch {}
+      forkToastEl = null;
+    }
+  }
+
+  function showForkToast(message, isError = false, durationMs = 2600) {
+    clearForkToast();
+    if (!message || !document.body) return;
+    const el = document.createElement('div');
+    el.className = FORK_TOAST_CLS + (isError ? ' is-error' : '');
+    el.setAttribute('data-ag-no-i18n', '1');
+    el.setAttribute('role', 'status');
+    el.textContent = String(message);
+    document.body.appendChild(el);
+    forkToastEl = el;
+    forkToastTimer = setTimeout(() => {
+      clearForkToast();
+    }, durationMs);
+  }
+
+  function removeAllForkButtons(scope = document) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('.' + FORK_BTN_CLS).forEach((el) => {
+      try {
+        el.remove();
+      } catch {}
+    });
+  }
+
+  function clearForkedSidebarRows(scope = document) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('[data-ag-cs-forked]').forEach((el) => {
+      try {
+        el.removeAttribute('data-ag-cs-forked');
+      } catch {}
+    });
+    scope.querySelectorAll('[data-ag-cs-forked-title]').forEach((el) => {
+      try {
+        el.removeAttribute('data-ag-cs-forked-title');
+      } catch {}
+    });
+    scope.querySelectorAll('[data-ag-cs-fork-tip-owned="1"]').forEach((el) => {
+      try {
+        el.removeAttribute('title');
+        el.removeAttribute('data-ag-cs-fork-tip-owned');
+      } catch {}
+    });
+  }
+
+  function syncForkedSidebarRows() {
+    if (destroyed || cfg.conversationFork === false || !forkCore) {
+      clearForkedSidebarRows(document);
+      return;
+    }
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    if (!rows || rows.length === 0) return;
+
+    const store = findHostReduxStore();
+    let storeState = null;
+    try {
+      storeState = store && typeof store.getState === 'function' ? store.getState() : null;
+    } catch {}
+    if (!storeState) return;
+
+    const lineage = forkCore.extractForkLineageMap(storeState);
+    const ui = uiText(getLang());
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      if (!row) continue;
+      const cid = String(row.getAttribute('data-cascade-id') || '').trim();
+      const info = cid ? lineage.get(cid) : null;
+      const titleSpan = row.querySelector?.('span.truncate') || null;
+      const titleWrap = titleSpan?.parentElement || null;
+      const tipTarget = row.querySelector?.('a[href]') || row;
+
+      if (info) {
+        if (row.getAttribute('data-ag-cs-forked') !== '1') {
+          row.setAttribute('data-ag-cs-forked', '1');
+        }
+        if (titleWrap && titleWrap.getAttribute('data-ag-cs-forked-title') !== '1') {
+          titleWrap.setAttribute('data-ag-cs-forked-title', '1');
+        }
+        if (tipTarget) {
+          const tip = forkCore.formatForkParentTooltip(info.parentTitle, ui);
+          const hasNativeForeignTitle =
+            tipTarget.hasAttribute?.('title') && tipTarget.getAttribute?.('data-ag-cs-fork-tip-owned') !== '1';
+          if (!hasNativeForeignTitle) {
+            if (tipTarget.getAttribute('data-ag-cs-fork-tip-owned') !== '1') {
+              tipTarget.setAttribute('data-ag-cs-fork-tip-owned', '1');
+            }
+            if (tipTarget.getAttribute('title') !== tip) {
+              tipTarget.setAttribute('title', tip);
+            }
+          }
+        }
+      } else {
+        if (row.hasAttribute('data-ag-cs-forked')) {
+          row.removeAttribute('data-ag-cs-forked');
+        }
+        if (titleWrap && titleWrap.hasAttribute('data-ag-cs-forked-title')) {
+          titleWrap.removeAttribute('data-ag-cs-forked-title');
+        }
+        row.querySelectorAll?.('[data-ag-cs-forked-title]').forEach((el) => {
+          try {
+            el.removeAttribute('data-ag-cs-forked-title');
+          } catch {}
+        });
+        if (tipTarget && tipTarget.getAttribute?.('data-ag-cs-fork-tip-owned') === '1') {
+          tipTarget.removeAttribute('title');
+          tipTarget.removeAttribute('data-ag-cs-fork-tip-owned');
+        }
+      }
+    }
+  }
+
+  function teardownConversationFork() {
+    forkRequestGen += 1;
+    forkInFlight = false;
+    clearForkToast();
+    removeAllForkButtons(document);
+    clearForkedSidebarRows(document);
+  }
+
+  function readFiberLatestStatus(el) {
+    if (!el || typeof el !== 'object') return 'unknown';
+    let key = '';
+    try {
+      const keys = Object.keys(el);
+      key =
+        keys.find((k) => k.startsWith('__reactFiber$')) ||
+        keys.find((k) => k.startsWith('__reactFiber')) ||
+        '';
+    } catch {
+      return 'unknown';
+    }
+    let f = key ? el[key] : null;
+    for (let i = 0; f && i < 60; i += 1, f = f.return) {
+      const mp = f.memoizedProps;
+      if (!mp || typeof mp !== 'object') continue;
+      if (mp.isLatest === true || mp.container?.isLatest === true) return 'latest';
+      if (mp.isLatest === false || mp.container?.isLatest === false) return 'historical';
+    }
+    return 'unknown';
+  }
+
+  function isConfirmedLatestCompletedTurn(toolbarEl, respEl) {
+    if (!toolbarEl && !respEl) return false;
+    if (
+      toolbarEl?.closest?.('fieldset[disabled]') ||
+      forkCore?.isTurnRunningFromFiber?.(toolbarEl, respEl)
+    ) {
+      return false;
+    }
+    const statusFromToolbar = readFiberLatestStatus(toolbarEl);
+    const status = statusFromToolbar !== 'unknown' ? statusFromToolbar : readFiberLatestStatus(respEl);
+    return status === 'latest';
+  }
+
+  function evaluateForkTarget(toolbarEl, respEl, btn, needRouter = true) {
+    if (destroyed || cfg.conversationFork === false || !forkCore) return { ok: false };
+    if (btn && !btn.isConnected) return { ok: false };
+    if (toolbarEl && toolbarEl.isConnected === false) return { ok: false };
+    if (toolbarEl?.closest?.('[data-testid="subagent-tab-conversation"]')) return { ok: false };
+
+    const btnContainer = btn?.parentElement || null;
+    const fs = (toolbarEl || btnContainer)?.closest?.('fieldset');
+    const disabledFs = Boolean(
+      toolbarEl?.closest?.('fieldset[disabled]') ||
+        (fs && (fs.disabled === true || fs.hasAttribute?.('disabled')))
+    );
+    if (disabledFs || forkCore.isTurnRunningFromFiber(toolbarEl || btn, respEl)) {
+      return { ok: false };
+    }
+    if (
+      (btnContainer && forkCore.hasNativeForkButton(btnContainer)) ||
+      (toolbarEl && forkCore.hasNativeForkButton(toolbarEl))
+    ) {
+      return { ok: false };
+    }
+
+    const ctx = forkCore.inspectHostForkContext(toolbarEl || btn, document, window, { needRouter });
+    const cascadeId =
+      ctx.cascadeId ||
+      resolveCascadeId(
+        toolbarEl?.closest?.('[data-testid="conversation-view"]')?.querySelector?.('[data-testid="agent-input-box"]') ||
+          document.querySelector('[data-testid="agent-input-box"]')
+      );
+    const ok = Boolean(
+      !ctx.nativeForkEnabled &&
+        !ctx.isBattleConversation &&
+        !ctx.isRunning &&
+        ctx.forkCapable &&
+        ctx.svc &&
+        typeof ctx.svc.forkConversation === 'function' &&
+        cascadeId
+    );
+    return { ok, ctx, cascadeId };
+  }
+
+  function findResponseElForToolbar(toolbarEl) {
+    if (!toolbarEl) return null;
+    const direct = toolbarEl.closest?.('[data-testid="agent-response"]');
+    if (direct) return direct;
+    const fs = toolbarEl.closest?.('fieldset') || toolbarEl;
+    let prev = fs.previousElementSibling;
+    for (let i = 0; i < 6 && prev; i += 1, prev = prev.previousElementSibling) {
+      if (prev.matches?.('[data-testid="agent-response"]')) return prev;
+      const nested = prev.querySelector?.('[data-testid="agent-response"]');
+      if (nested) return nested;
+    }
+    const parent = fs.parentElement;
+    if (parent && typeof parent.querySelector === 'function') {
+      const siblingResp = parent.querySelector('[data-testid="agent-response"]');
+      if (siblingResp && !siblingResp.closest?.('[data-testid="subagent-tab-conversation"]')) {
+        return siblingResp;
+      }
+    }
+    return null;
+  }
+
+  function countNativeButtonsInRow(rowEl) {
+    if (!rowEl || typeof rowEl.querySelectorAll !== 'function') return 0;
+    const btns = rowEl.querySelectorAll('button');
+    let count = 0;
+    for (let i = 0; i < btns.length; i += 1) {
+      if (btns[i] && !isOwnPluginNode(btns[i])) count += 1;
+    }
+    return count;
+  }
+
+  function findForkButtonHostCandidates() {
+    const candidates = [];
+    const seenContainers = new Set();
+    const toolbars = Array.from(document.querySelectorAll('[data-testid="cascade-system-message-toolbar"]'));
+
+    if (toolbars.length > 0) {
+      for (let i = 0; i < toolbars.length; i += 1) {
+        const toolbar = toolbars[i];
+        if (!toolbar || toolbar.closest?.('[data-testid="subagent-tab-conversation"]')) {
+          removeAllForkButtons(toolbar);
+          continue;
+        }
+        const row =
+          toolbar.querySelector?.('div.flex.shrink-0.items-center') ||
+          toolbar.querySelector?.('.flex.shrink-0.items-center');
+        const btnContainer = row && countNativeButtonsInRow(row) >= 1 ? row : null;
+        if (!btnContainer || seenContainers.has(btnContainer)) continue;
+        seenContainers.add(btnContainer);
+        candidates.push({
+          toolbarEl: toolbar,
+          btnContainer,
+          respEl: findResponseElForToolbar(toolbar),
+        });
+      }
+      return candidates;
+    }
+
+    const resps = Array.from(document.querySelectorAll('[data-testid="agent-response"]'));
+    for (let i = 0; i < resps.length; i += 1) {
+      const resp = resps[i];
+      if (!resp || resp.closest?.('[data-testid="subagent-tab-conversation"]')) continue;
+      const scopes = [resp, resp.parentElement].filter(Boolean);
+      for (let s = 0; s < scopes.length; s += 1) {
+        const rows = Array.from(
+          scopes[s].querySelectorAll?.('div.flex.shrink-0.items-center, .flex.shrink-0.items-center') || []
+        );
+        for (let r = 0; r < rows.length; r += 1) {
+          const row = rows[r];
+          if (!row || seenContainers.has(row)) continue;
+          if (row.closest?.('[data-testid="subagent-tab-conversation"]')) continue;
+          if (countNativeButtonsInRow(row) < 2) continue;
+          seenContainers.add(row);
+          candidates.push({
+            toolbarEl: row.closest?.('[data-testid="cascade-system-message-toolbar"]') || row,
+            btnContainer: row,
+            respEl: resp,
+          });
+        }
+      }
+    }
+    return candidates;
+  }
+
+  async function handleForkClick(btn, initialToolbarEl, initialRespEl) {
+    if (forkInFlight || destroyed || cfg.conversationFork === false || !forkCore) return;
+    const meta = forkBtnTargetMap.get(btn) || { toolbarEl: initialToolbarEl, respEl: initialRespEl };
+    const toolbarEl = meta.toolbarEl || initialToolbarEl;
+    const respEl = meta.respEl || initialRespEl;
+    const ui = uiText(getLang());
+
+    const preCheck = evaluateForkTarget(toolbarEl, respEl, btn, true);
+    if (!preCheck.ok) {
+      showForkToast(ui.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+      return;
+    }
+    const cascadeId = preCheck.cascadeId;
+
+    const reqGen = ++forkRequestGen;
+    forkInFlight = true;
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.setAttribute('aria-busy', 'true');
+    showForkToast(ui.forkCreating || 'Creating forked conversation…', false, 15000);
+
+    try {
+      let stepIndex = forkCore.extractStepIndexFromFiber(toolbarEl || btn, respEl, document);
+      if (stepIndex < 0 && typeof preCheck.ctx.svc.getCascadeTrajectory === 'function') {
+        try {
+          const trajRes = await preCheck.ctx.svc.getCascadeTrajectory({ cascadeId });
+          if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
+          stepIndex = forkCore.extractStepIndexFromTrajectory(trajRes, respEl || toolbarEl, document);
+        } catch {}
+      }
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
+
+      const postCheck = evaluateForkTarget(toolbarEl, respEl, btn, true);
+      if (!postCheck.ok || postCheck.cascadeId !== cascadeId) {
+        const abortUi = uiText(getLang());
+        showForkToast(abortUi.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+        return;
+      }
+
+      if (stepIndex < 0 && !isConfirmedLatestCompletedTurn(toolbarEl, respEl)) {
+        const abortUi = uiText(getLang());
+        showForkToast(abortUi.forkUnavailable || 'Conversation forking is unavailable here', true, 3600);
+        return;
+      }
+
+      const storeForRename = postCheck.ctx.store || preCheck.ctx.store || findHostReduxStore();
+      let sourceTitle = '';
+      const existingTitles = [];
+      try {
+        const st = storeForRename && typeof storeForRename.getState === 'function' ? storeForRename.getState() : null;
+        const allSummaries = st ? forkCore.collectAllSummariesFromStoreState(st) : {};
+        if (allSummaries[cascadeId]) {
+          sourceTitle = forkCore.getConversationDisplayTitle(allSummaries[cascadeId]);
+        }
+        for (const k of Object.keys(allSummaries)) {
+          const t = forkCore.getConversationDisplayTitle(allSummaries[k]);
+          if (t) existingTitles.push(t);
+        }
+      } catch {}
+      if (!sourceTitle) {
+        try {
+          const safeCid = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(cascadeId) : cascadeId.replace(/"/g, '\\"');
+          const rowSpan = document.querySelector(`[data-testid="conversation-row-sidebar"][data-cascade-id="${safeCid}"] span.truncate`);
+          sourceTitle = String(rowSpan?.textContent || '').trim();
+        } catch {}
+      }
+
+      const payload = forkCore.buildForkPayload(cascadeId, stepIndex, 1);
+      const res = await postCheck.ctx.svc.forkConversation(payload);
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
+
+      const newCascadeId = forkCore.extractNewCascadeId(res);
+      if (!newCascadeId) {
+        const emptyErr = new Error('The server returned no conversation to fork into.');
+        emptyErr.code = 'no_target';
+        throw emptyErr;
+      }
+
+      const freshUi = uiText(getLang());
+      showForkToast(freshUi.forkCreated || 'Forked conversation created', false, 2600);
+      const renamePromise =
+        typeof forkCore.renameForkedConversation === 'function'
+          ? forkCore
+              .renameForkedConversation({
+                svc: postCheck.ctx.svc || preCheck.ctx.svc,
+                newCascadeId,
+                sourceTitle,
+                existingTitles,
+              })
+              .catch(() => ({ ok: false, title: '' }))
+          : Promise.resolve({ ok: false, title: '' });
+      const navPromise = forkCore.navigateToForkedConversation({
+        router: postCheck.ctx.router || preCheck.ctx.router,
+        newCascadeId,
+        newProjectId: res?.newProjectId || '',
+        win: window,
+      });
+      await Promise.allSettled([navPromise, renamePromise]);
+      if (reqGen === forkRequestGen && !destroyed && cfg.conversationFork !== false) {
+        syncForkedSidebarRows();
+      }
+    } catch (err) {
+      if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
+      const errUi = uiText(getLang());
+      const kind = forkCore.classifyForkError(err);
+      const msg =
+        kind === 'subagent'
+          ? errUi.forkSubagentUnsupported || 'Conversations that invoked subagents cannot be forked yet'
+          : errUi.forkFailed || 'Failed to fork conversation';
+      showForkToast(msg, true, 4500);
+    } finally {
+      if (reqGen === forkRequestGen) {
+        forkInFlight = false;
+        if (btn && btn.isConnected) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+          btn.removeAttribute('aria-busy');
+        }
+      }
+    }
+  }
+
+  function syncConversationForkButtons() {
+    if (destroyed || cfg.conversationFork === false || !forkCore) {
+      removeAllForkButtons(document);
+      if (cfg.conversationFork === false) clearForkToast();
+      return;
+    }
+
+    const subagentForkBtns = document.querySelectorAll('[data-testid="subagent-tab-conversation"] .' + FORK_BTN_CLS);
+    subagentForkBtns.forEach((el) => {
+      try {
+        el.remove();
+      } catch {}
+    });
+
+    const candidates = findForkButtonHostCandidates();
+    if (candidates.length === 0) {
+      removeAllForkButtons(document);
+      return;
+    }
+
+    const hostCtx = forkCore.inspectHostForkContext(
+      candidates[0].toolbarEl || candidates[0].btnContainer,
+      document,
+      window,
+      { needRouter: false }
+    );
+    if (hostCtx.nativeForkEnabled || hostCtx.isBattleConversation || !hostCtx.forkCapable) {
+      removeAllForkButtons(document);
+      return;
+    }
+
+    const ui = uiText(getLang());
+    const btnLabel = ui.forkBtnLabel || 'Fork conversation';
+    const btnTitle = ui.forkBtnTitle || 'Fork conversation from here';
+    const activeButtons = new Set();
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const { toolbarEl, btnContainer, respEl } = candidates[i];
+      if (
+        forkCore.hasNativeForkButton(btnContainer) ||
+        (toolbarEl && toolbarEl !== btnContainer && forkCore.hasNativeForkButton(toolbarEl))
+      ) {
+        removeAllForkButtons(btnContainer);
+        if (toolbarEl && toolbarEl !== btnContainer) removeAllForkButtons(toolbarEl);
+        continue;
+      }
+
+      const fs = (toolbarEl || btnContainer).closest?.('fieldset');
+      const disabledFs = Boolean(fs && (fs.disabled === true || fs.hasAttribute?.('disabled')));
+      const running = disabledFs || forkCore.isTurnRunningFromFiber(toolbarEl || btnContainer, respEl);
+      if (running) {
+        removeAllForkButtons(btnContainer);
+        continue;
+      }
+
+      let btn = btnContainer.querySelector?.('.' + FORK_BTN_CLS) || null;
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = FORK_BTN_CLS;
+        btn.setAttribute('data-ag-no-i18n', '1');
+        btn.setAttribute('aria-label', btnLabel);
+        btn.setAttribute('title', btnTitle);
+        btn.innerHTML =
+          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<circle cx="5" cy="3.5" r="1.5"/>' +
+          '<circle cx="11" cy="4.5" r="1.5"/>' +
+          '<circle cx="5" cy="12.5" r="1.5"/>' +
+          '<path d="M5 5v6"/>' +
+          '<path d="M11 6v1a3 3 0 0 1-3 3H5"/>' +
+          '</svg>';
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          handleForkClick(btn, toolbarEl, respEl);
+        });
+
+        const firstNativeBtn =
+          Array.from(btnContainer.children || []).find((c) => c.tagName === 'BUTTON' && !isOwnPluginNode(c)) ||
+          Array.from(btnContainer.querySelectorAll?.('button') || []).find((b) => !isOwnPluginNode(b));
+        if (firstNativeBtn && firstNativeBtn.parentElement === btnContainer) {
+          btnContainer.insertBefore(btn, firstNativeBtn.nextSibling);
+        } else {
+          btnContainer.appendChild(btn);
+        }
+      } else {
+        if (btn.getAttribute('aria-label') !== btnLabel) btn.setAttribute('aria-label', btnLabel);
+        if (btn.getAttribute('title') !== btnTitle) btn.setAttribute('title', btnTitle);
+      }
+
+      forkBtnTargetMap.set(btn, { toolbarEl, respEl });
+      activeButtons.add(btn);
+    }
+
+    document.querySelectorAll('.' + FORK_BTN_CLS).forEach((el) => {
+      if (!activeButtons.has(el)) {
+        try {
+          el.remove();
+        } catch {}
+      }
+    });
   }
 
   const GEMINI_LOADER_SPIN_SEL =
@@ -17639,9 +18740,6 @@
   function runSync() {
     if (destroyed) return;
     lastRunSyncAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
-    if (openPopover && (!openPopover.isConnected || !openPopoverAnchor || !openPopoverAnchor.isConnected)) {
-      closeContextPopover();
-    }
     if (openEffortPop && (!openEffortPop.isConnected || !openEffortAnchor || !openEffortAnchor.isConnected)) {
       closeEffortPopover();
     }
@@ -17662,11 +18760,15 @@
     syncStreamStepVisuals();
     syncWorkedForSummaries();
     syncComposers();
+    // A composer or its top bar may disappear in this very sync.
+    closeDetachedHudOverlays();
     syncPinnedStudioDock();
     syncToolbarPinnedPlugins();
     syncPluginsSubmenuPinButtons();
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
+    syncConversationForkButtons();
+    syncForkedSidebarRows();
     ensureSettingsSection();
   }
 
@@ -18098,6 +19200,7 @@
     const activeEd = getFocusedComposerEditor();
 
     if (type === 'scroll') {
+      if (quotaTip) hideQuotaTip();
       if (!activeEd) {
         if (anySmoothCaretVisible) queueSmoothCaret(false, false);
         return;
@@ -18143,6 +19246,7 @@
 
   function onWindowResize() {
     if (destroyed || pinnedDock.dispatchingHostResize) return;
+    hideQuotaTip();
     invalidateEffortCutCache();
     if (openFileMenu) closeFileLinkMenu();
     if (openPopover && openPopover.isConnected && openPopoverAnchor && openPopoverAnchor.isConnected) {
@@ -18259,6 +19363,9 @@
     if (isOwnPluginNode(m.target)) return true;
     if (m.type === 'attributes' && m.target !== document.body && m.target !== document.documentElement) {
       if (isDockStateAttrMutation(m)) return false;
+      if (m.attributeName === 'disabled' && cfg.conversationFork !== false && targetEl?.tagName === 'FIELDSET') {
+        return false;
+      }
       return !isTrackedHostClassMutation(m, targetEl);
     }
     if (m.type === 'characterData') {
@@ -18365,6 +19472,8 @@
   }
   const observer = new MutationObserver((mutations) => {
     if (destroyed || mutations.length === 0) return;
+    // Also handle a host removal inside our own HUD, before ignoring plugin mutations.
+    closeDetachedHudOverlays();
     let hasRelevant = false;
     let hasNonCharData = false;
     let hasDockAttrOnly = false;
@@ -18461,6 +19570,8 @@
     cancelScheduledDockSync();
     cancelPendingEffortBadgeRaf();
     detachAllConvoSyncIframes();
+    detachAllThemeSyncIframes();
+    teardownHostThemeObserver();
     cachedHostReduxStore = null;
     cachedHostReduxRootEl = null;
     cachedHostReduxProviderFiber = null;
@@ -18531,6 +19642,7 @@
         window.removeEventListener('resize', onWindowResize);
         window.removeEventListener('focus', onWindowFocusTitleBar);
         window.removeEventListener('blur', clearCrabPress);
+        window.removeEventListener('message', onWindowHostThemeMessage);
       } catch {}
     }
     if (typeof document.removeEventListener === 'function') {
@@ -18599,12 +19711,13 @@
     if (destroyed || lifecycleStarted || !document.documentElement) return;
     lifecycleStarted = true;
     installPdfMeasureTextGuard();
+    ensureHostThemeObserver();
     observer.observe(document.documentElement, {
       childList: true,
       characterData: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'data-aux-pane-open', 'data-active-tab-id', 'data-cascade-id', 'data-visible', 'data-split-overlaid', 'data-split-transition'],
+      attributeFilter: ['class', 'disabled', 'data-aux-pane-open', 'data-active-tab-id', 'data-cascade-id', 'data-visible', 'data-split-overlaid', 'data-split-transition'],
     });
     for (const [evName, handler] of DOC_LISTENERS) {
       document.addEventListener(evName, handler, true);
@@ -18613,6 +19726,7 @@
       window.addEventListener('resize', onWindowResize);
       window.addEventListener('focus', onWindowFocusTitleBar);
       window.addEventListener('blur', clearCrabPress);
+      window.addEventListener('message', onWindowHostThemeMessage);
     }
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', syncCrabVisibility);
@@ -19118,14 +20232,17 @@
       pendingFileActions.clear();
       clearFileLinkToast();
     }
-    if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
+    if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
       if (typeof hasActiveThoughtTranslateState !== 'function' || hasActiveThoughtTranslateState()) teardownThoughtTranslate();
     }
-    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
+    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
       if (typeof thoughtAutoExpandMounted !== 'boolean' || thoughtAutoExpandMounted) teardownThoughtAutoExpand();
     }
     if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {
       teardownToolbarPinnedPlugins();
+    }
+    if (cfg.conversationFork === false && typeof teardownConversationFork === 'function') {
+      teardownConversationFork();
     }
     if (typeof invalidateHostSidecarPluginsCache === 'function') {
       invalidateHostSidecarPluginsCache();
@@ -19145,9 +20262,11 @@
       teardownToolbarPinnedPlugins,
       closePeriodicSelector,
       closeContextPopover,
+      hideQuotaTip,
       closeEffortPopover,
       closeFileLinkMenu,
       clearFileLinkToast,
+      teardownConversationFork,
       closeScriptOutputCard,
       teardownSmoothCarets,
       clearTurnBadges,
