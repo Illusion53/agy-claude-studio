@@ -268,6 +268,14 @@ function createMiniDom() {
         add: (...cs) => cs.forEach((c) => c && classes.add(c)),
         remove: (...cs) => cs.forEach((c) => classes.delete(c)),
         contains: (c) => classes.has(c),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) { classes.delete(c); return false; }
+            classes.add(c); return true;
+          }
+          if (force) classes.add(c); else classes.delete(c);
+          return Boolean(force);
+        },
       },
       style: {
         setProperty() {},

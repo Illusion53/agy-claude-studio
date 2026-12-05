@@ -701,19 +701,19 @@ test('thought auto-translate queue does not permanently blacklist temporarily co
   );
 });
 
-test('thoughtTranslate runtime and watcher bridge enforce receivePrerelease gate and strict host origin', async () => {
-  const hotExprOn = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, receivePrerelease: true, thoughtTranslate: true }, 'h1');
-  const hotExprOff = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, receivePrerelease: false, thoughtTranslate: true }, 'h1');
-  assert.ok(hotExprOn.includes('"receivePrerelease":true'), 'hot config must preserve receivePrerelease=true');
-  assert.ok(hotExprOff.includes('"receivePrerelease":false'), 'hot config must preserve receivePrerelease=false');
+test('thoughtTranslate runtime and watcher bridge enforce thoughtTranslate switch without prerelease gate and keep strict host origin', async () => {
+  const hotExprOn = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, receivePrerelease: false, thoughtTranslate: true }, 'h1');
+  const hotExprOff = cdp.buildConfigScriptExpression({ ...cdp.DEFAULT_CONFIG, receivePrerelease: false, thoughtTranslate: false }, 'h1');
+  assert.ok(hotExprOn.includes('"thoughtTranslate":true'), 'hot config must preserve thoughtTranslate=true');
+  assert.ok(hotExprOff.includes('"thoughtTranslate":false'), 'hot config must preserve thoughtTranslate=false');
 
   const runtimeSrc = fs.readFileSync(new URL('../src/ui-runtime.js', import.meta.url), 'utf8');
-  assert.match(runtimeSrc, /function isThoughtTranslateEnabled\(\)\s*\{\s*return cfg\.receivePrerelease === true && cfg\.thoughtTranslate !== false;/);
-  assert.match(runtimeSrc, /\(cfg\.receivePrerelease !== true \|\| cfg\.thoughtTranslate === false\) && typeof teardownThoughtTranslate === 'function'/);
+  assert.match(runtimeSrc, /function isThoughtTranslateEnabled\(\)\s*\{\s*return cfg\.thoughtTranslate !== false;/);
+  assert.match(runtimeSrc, /if \(cfg\.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function'\)/);
 
   const watcherSrc = fs.readFileSync(new URL('../src/watcher-core.js', import.meta.url), 'utf8');
   assert.ok(watcherSrc.includes('const strictSource = fileAction || translateAction;'), 'translateText must use strict document origin check');
-  assert.ok(watcherSrc.includes('if (cfg.receivePrerelease !== true || cfg.thoughtTranslate === false)'), 'watcher bridge must gate translateText on receivePrerelease and thoughtTranslate');
+  assert.ok(watcherSrc.includes('if (cfg.thoughtTranslate === false)'), 'watcher bridge must gate translateText on thoughtTranslate');
 
   // Verify strict source check accepts conversation/workbench docs and rejects ordinary preview pages
   const checkStrict = async (pageUrl, frameUrl) => {

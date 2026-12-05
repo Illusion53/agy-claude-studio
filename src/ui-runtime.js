@@ -59,8 +59,8 @@
       ['glassEffect', 'sidebarGlass', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
         'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
         'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
-        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
-      !(cfg.receivePrerelease === true && cfg.thoughtTranslate !== false);
+        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry',
+        'thoughtTranslate'].every(key => cfg[key] === false);
   }
 
   // Self-contained: cdp.js embeds this same sweep when no live controller survives.
@@ -13063,7 +13063,7 @@
   }
 
   function isThoughtTranslateEnabled() {
-    return cfg.receivePrerelease === true && cfg.thoughtTranslate !== false;
+    return cfg.thoughtTranslate !== false;
   }
 
   function isThoughtAutoExpandEnabled() {
@@ -20228,10 +20228,10 @@
       pendingFileActions.clear();
       clearFileLinkToast();
     }
-    if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
+    if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
       if (typeof hasActiveThoughtTranslateState !== 'function' || hasActiveThoughtTranslateState()) teardownThoughtTranslate();
     }
-    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
+    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
       if (typeof thoughtAutoExpandMounted !== 'boolean' || thoughtAutoExpandMounted) teardownThoughtAutoExpand();
     }
     if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {

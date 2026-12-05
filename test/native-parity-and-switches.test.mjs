@@ -576,8 +576,8 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   }
   const t = api.TEXTS.en;
   const thoughtCfg = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
-  assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '0/2 on');
-  assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: true }, t, false).text, '2/2 on');
+  assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '2/2 on');
+  assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: false }, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/8 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
   assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/8 on');
@@ -586,7 +586,6 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
     const loc = api.TEXTS[lang];
     assert.ok(loc.grpThought, `${lang} must define grpThought`);
-    assert.ok(loc.thoughtGateDesc, `${lang} must define thoughtGateDesc`);
     for (const sk of ['subSurfaceSkin', 'subModelWidgets', 'subReadingClarity', 'subWorkflowTools']) {
       assert.ok(loc[sk], `${lang} must define ${sk}`);
     }
@@ -790,7 +789,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
   dom.body.appendChild(host);
   dom.docEl.setAttribute('data-ag-cs-style', '1');
   const off = { ...ALL_OFF_CONFIG, pluginPageTranslate: true, homeRipple: true, placeholderStyle: 'studio',
-    thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+    thoughtAutoTranslate: true, thoughtAutoExpand: true, receivePrerelease: true };
   const assertIdle = () => {
     assert.deepEqual(dom.resources(), { observers: 0, timers: 0, document: 0, window: 0 });
     assert.equal(storeSubs.size, 0);
@@ -806,7 +805,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { sidebarGlass: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { receivePrerelease: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { sidebarGlass: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -834,12 +833,12 @@ test('dormancy classification accounts for every default and config validator', 
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
     'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'hudTopBarQuota', 'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
-    'thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'];
+    'thoughtAutoTranslate', 'thoughtAutoExpand'];
   for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {
     const val = key === 'nativeContextRing' ? 'hide' : typeof cdp.DEFAULT_CONFIG[key] === 'boolean' ? true : cdp.DEFAULT_CONFIG[key];
     assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
   }
-  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: true, thoughtTranslate: true }), false, 'thoughtTranslate');
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: false, thoughtTranslate: true }), false, 'thoughtTranslate wakes runtime without receivePrerelease');
   assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, sidebarGlass: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when both switches are off');
 });
 
