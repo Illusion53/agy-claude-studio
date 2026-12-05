@@ -484,7 +484,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.ok(i18nStart > 0 && groupEnd > i18nStart && dimStart > 0 && dimEnd > dimStart);
 
   const api = vm.runInNewContext(
-    `${STUDIO_HTML.slice(i18nStart, groupEnd)}\n${STUDIO_HTML.slice(dimStart, dimEnd)}\n({ TEXTS, GROUP_DEFS, SUB_ROW_KEYS, isRowDimmed, getGroupBadgeInfo })`,
+    `${STUDIO_HTML.slice(i18nStart, groupEnd)}\n${STUDIO_HTML.slice(dimStart, dimEnd)}\n({ TEXTS, GROUP_DEFS, SUB_ROW_KEYS, ATTACHED_SUB_KEYS, isRowCollapsedByParent, isRowDimmed, getGroupBadgeInfo })`,
     { Set, Array, Object },
   );
 
@@ -531,8 +531,8 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     'glassEffect',
     'sidebarGlassOpacity',
     'composerRestyle',
-    'sidebarRestyle',
     'placeholderStyle',
+    'sidebarRestyle',
     'logoInk',
     'periodicSelector',
     'effortSliderStyle',
@@ -572,6 +572,26 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     assert.equal(api.isRowDimmed(key, { [parent]: off }), true);
     assert.equal(api.isRowDimmed(key, { [parent]: on }), false);
   }
+  for (const subKey of [
+    'sidebarGlassOpacity', 'placeholderStyle', 'effortAccent', 'compactPreset',
+    'ringMode', 'nativeContextRing', 'hudTopBarMode', 'hudTopBarQuota', 'thoughtAutoExpand',
+  ]) {
+    assert.equal(api.ATTACHED_SUB_KEYS.has(subKey), true, `${subKey} must be styled as attached sub-item`);
+  }
+  assert.equal(api.isRowCollapsedByParent('placeholderStyle', { composerRestyle: false }), true);
+  assert.equal(api.isRowCollapsedByParent('placeholderStyle', { composerRestyle: true }), false);
+  assert.equal(api.isRowCollapsedByParent('effortAccent', { effortSliderStyle: 'codex' }), true);
+  assert.equal(api.isRowCollapsedByParent('effortAccent', { effortSliderStyle: 'claude' }), false);
+  assert.equal(api.isRowCollapsedByParent('compactPreset', { compactEnhance: false }), true);
+  assert.equal(api.isRowCollapsedByParent('compactPreset', { compactEnhance: true }), false);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: false }), true);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarQuota', { usageStatsEnabled: true, hudTopBar: false }), true);
+  assert.equal(api.isRowCollapsedByParent('hudTopBarMode', { usageStatsEnabled: true, hudTopBar: true }), false);
+  assert.equal(api.isRowCollapsedByParent('inlineStats', { usageStatsEnabled: false }), true);
+  assert.equal(api.isRowCollapsedByParent('ringMode', { usageStatsEnabled: true, inlineStats: false }), true);
+  assert.equal(api.isRowCollapsedByParent('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: false }), true);
+  assert.equal(api.isRowCollapsedByParent('thoughtAutoExpand', { thoughtTranslate: true, thoughtAutoTranslate: true }), false);
+  assert.equal(api.isRowCollapsedByParent('homeRipple', { homeLayout: 'off' }), false, 'cross-tab homeRipple stays visible and dimmed');
   const t = api.TEXTS.en;
   const thoughtCfg = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
   assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '2/2 on');

@@ -943,13 +943,16 @@
     .row.is-attached-sub {
       border-top: none;
       padding-top: 2px;
-      padding-bottom: 12px;
+      padding-bottom: 11px;
       gap: 6px;
+    }
+    .row.is-attached-sub + .row.is-attached-sub {
+      padding-top: 5px;
     }
     .row.is-attached-sub .row-name {
       font-size: 12px;
       font-weight: 500;
-      color: var(--muted-fg);
+      color: color-mix(in srgb, var(--fg) 80%, var(--muted-fg));
     }
     .row.is-attached-sub .row-desc {
       font-size: 11px;
@@ -1729,19 +1732,25 @@
     .settings-subhead {
       display: flex;
       align-items: center;
-      gap: 6px;
-      margin: 12px 0 0;
-      padding: 10px 0 2px;
-      border-top: 1px solid var(--divider-col);
-      font-size: 11px;
+      gap: 8px;
+      margin: 18px 0 2px;
+      padding: 0;
+      border-top: none;
+      font-size: 11.5px;
       font-weight: 600;
       letter-spacing: 0.03em;
-      color: var(--muted-fg);
+      line-height: 1.35;
+      color: color-mix(in srgb, var(--brand-accent) 88%, var(--fg));
+      white-space: nowrap;
+    }
+    .settings-subhead::after {
+      content: '';
+      flex: 1 1 auto;
+      height: 1px;
+      background: color-mix(in srgb, var(--brand-accent) 24%, var(--divider-col));
     }
     .settings-subhead:first-child {
-      margin-top: 0;
-      padding-top: 4px;
-      border-top: none;
+      margin-top: 2px;
     }
     .settings-subhead + .row {
       border-top: none;
@@ -1840,10 +1849,10 @@
     }
     #panel-settings button.section-head {
       width: 100%;
-      margin: 0 0 6px;
-      padding: 5px 0 8px;
+      margin: 0 0 8px;
+      padding: 4px 0 9px;
       border-radius: 0;
-      border-bottom: 1px solid var(--divider-col);
+      border-bottom: 1px solid var(--border-col);
       cursor: default;
       pointer-events: none;
     }
@@ -1856,8 +1865,11 @@
       display: none;
     }
     #panel-settings .section-title {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+      color: var(--fg);
     }
     #panel-settings .section-body,
     #panel-settings .update-card-body {
@@ -3658,6 +3670,9 @@
     :root[data-sidebar-compact] .settings-rail-sep {
       margin: 3px auto;
     }
+    :root[data-sidebar-compact] #panel-settings .section-title {
+      font-size: 14px;
+    }
     :root[data-sidebar-compact] .header-card {
       padding: 0;
       margin-bottom: 2px;
@@ -5374,7 +5389,7 @@
         id: 'appearance',
         iconKey: 'appearance',
         titleKey: 'grpAppearance',
-        keys: ['glassEffect', 'sidebarGlassOpacity', 'composerRestyle', 'sidebarRestyle', 'placeholderStyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        keys: ['glassEffect', 'sidebarGlassOpacity', 'composerRestyle', 'placeholderStyle', 'sidebarRestyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
         subgroups: [
           { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
           { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
@@ -6841,6 +6856,37 @@
       return 'studio';
     }
 
+    const ATTACHED_SUB_KEYS = new Set([
+      'sidebarGlassOpacity',
+      'placeholderStyle',
+      'effortAccent',
+      'compactPreset',
+      'ringMode',
+      'nativeContextRing',
+      'hudTopBarMode',
+      'hudTopBarQuota',
+      'thoughtAutoExpand',
+    ]);
+
+    function isRowCollapsedByParent(key, cfg) {
+      if (key === 'sidebarGlassOpacity') return cfg?.glassEffect === false;
+      if (key === 'placeholderStyle') return cfg?.composerRestyle === false;
+      if (key === 'effortAccent') return cfg?.effortSliderStyle !== 'claude';
+      if (key === 'compactPreset') return cfg?.compactEnhance === false;
+      if (key === 'pluginPageTranslate') return cfg?.language === 'en';
+      if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
+      if (key === 'ringMode') return cfg?.inlineStats === false;
+      if (key === 'nativeContextRing') {
+        return cfg?.inlineStats === false
+          || cfg?.ringMode === 'off'
+          || cfg?.ringMode === 'context'
+          || cfg?.ringMode === 'context-used';
+      }
+      if (key === 'hudTopBarMode' || key === 'hudTopBarQuota') return cfg?.hudTopBar !== true;
+      if (key === 'thoughtAutoExpand') return cfg?.thoughtTranslate === false || !cfg?.thoughtAutoTranslate;
+      return false;
+    }
+
     function isRowDimmed(key, cfg) {
       if (key === 'sidebarGlassOpacity' && cfg?.glassEffect === false) return true;
       if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
@@ -7821,6 +7867,7 @@
             subEl.textContent = t[subTitleKey];
             body.appendChild(subEl);
           }
+          if (isRowCollapsedByParent(key, cfg)) continue;
           const [labelText, rawDescText, options] = itemDef;
           const descText = rawDescText;
           const dimmed = isRowDimmed(key, cfg);
@@ -8015,6 +8062,7 @@
           row.className = 'row';
           row.setAttribute('data-row-key', key);
           if (SUB_ROW_KEYS.has(key)) row.classList.add('is-sub-row');
+          if (ATTACHED_SUB_KEYS.has(key)) row.classList.add('is-attached-sub');
           if (dimmed) row.classList.add('is-dimmed');
 
           const label = document.createElement('div');
@@ -8096,10 +8144,6 @@
             row.appendChild(sel);
           }
           body.appendChild(row);
-
-          if (key === 'thoughtAutoExpand') {
-            body.appendChild(buildAiTranslateCard());
-          }
 
           if (key === 'language' && Array.isArray(lastStatus?.i18nPack?.packs) && lastStatus.i18nPack.packs.length) {
             const uiLang = currentConfig.language || 'zh-CN';
@@ -8299,6 +8343,9 @@
               body.appendChild(box);
             }
           }
+        }
+        if (group.id === 'thought' && cfg.thoughtTranslate !== false) {
+          body.appendChild(buildAiTranslateCard());
         }
         sec.appendChild(body);
         container.appendChild(sec);
