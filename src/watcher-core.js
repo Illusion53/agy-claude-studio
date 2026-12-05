@@ -291,7 +291,10 @@ async function startWatchController(options = {}) {
             const scene = msg.scene === 'long' ? 'long' : 'thought';
             const freshCdp = require('./cdp');
             const cfg = freshCdp.readConfig();
-            if (cfg.thoughtTranslate === false) {
+            const allowed = typeof freshCdp.isThoughtTranslateAllowed === 'function'
+              ? freshCdp.isThoughtTranslateAllowed(cfg)
+              : cfg.thoughtTranslate !== false;
+            if (!allowed) {
               if (!session.closed && requestId) {
                 session
                   .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ok: false, translatedText: '', provider: '', modelUsed: '', cached: false, latencyMs: 0, fallbackReason: '', error: 'thought_translate_disabled' })})`)

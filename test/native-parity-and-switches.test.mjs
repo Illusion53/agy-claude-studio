@@ -597,7 +597,22 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: false }, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/7 on');
+  assert.equal(
+    api.getGroupBadgeInfo('appearance', { ...ALL_OFF_CONFIG, composerRestyle: false, placeholderStyle: 'studio' }, t, false).text,
+    '0/7 on',
+    'hidden placeholderStyle must not count when composerRestyle is off',
+  );
+  assert.equal(
+    api.getGroupBadgeInfo('appearance', { ...ALL_OFF_CONFIG, effortSliderStyle: 'claude', effortAccent: false }, t, false).text,
+    '1/7 on',
+    'Claude effort slider counts as active even when effortAccent is off',
+  );
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
+  assert.equal(
+    api.getGroupBadgeInfo('motion', { ...ALL_OFF_CONFIG, homeLayout: 'off', homeRipple: true }, t, false).text,
+    '0/4 on',
+    'homeRipple must not count when homeLayout is off',
+  );
   assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/8 on');
   assert.equal(api.getGroupBadgeInfo('thought', ALL_OFF_CONFIG, t, false).text, '0/2 on');
   assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0');
@@ -823,7 +838,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { glassEffect: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { glassEffect: true }, { usageStatsEnabled: true }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -849,7 +864,9 @@ test('dormancy classification accounts for every default and config validator', 
   const b = RUNTIME.indexOf('\n  }', a) + 4;
   const disabled = vm.runInNewContext(`(${RUNTIME.slice(a, b)})`);
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
-    'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent', 'hudTopBarMode', 'hudTopBarQuota', 'compactPreset', 'compactCustomText',
+    'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent',
+    'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress',
+    'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
     'thoughtAutoTranslate', 'thoughtAutoExpand'];
   for (const key of new Set([...Object.keys(cdp.DEFAULT_CONFIG), ...Object.keys(cdp.CONFIG_VALIDATORS)])) {
@@ -858,6 +875,11 @@ test('dormancy classification accounts for every default and config validator', 
   }
   assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: false, thoughtTranslate: true }), false, 'thoughtTranslate wakes runtime without receivePrerelease');
   assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, glassEffect: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when glassEffect is off');
+  assert.equal(
+    disabled({ ...ALL_OFF_CONFIG, usageStatsEnabled: false, inlineStats: true, ringMode: 'quota', turnBadges: true, hudTopBar: true, hudBottomBar: true, hudRimProgress: true }),
+    true,
+    'all-off stays dormant when usageStatsEnabled is false even if hidden HUD child preferences remain truthy',
+  );
 });
 
 test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {

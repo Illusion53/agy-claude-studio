@@ -6006,11 +6006,16 @@
           document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : prefersLight ? 'light' : 'dark');
         }
       } finally {
-        const previewOpacity =
-          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity)
-            ? sidebarGlassDraftOpacity
-            : currentConfig?.sidebarGlassOpacity;
-        const rawOpacity = Number(previewOpacity);
+        const hasGlassDraft =
+          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity);
+        const previewOpacity = hasGlassDraft
+          ? sidebarGlassDraftOpacity
+          : currentConfig?.sidebarGlassOpacity;
+        const isLegacyV2Solid =
+          !hasGlassDraft &&
+          currentConfig?.sidebarGlass === false &&
+          (!Number.isInteger(currentConfig?.configSchemaVersion) || currentConfig.configSchemaVersion < 3);
+        const rawOpacity = isLegacyV2Solid ? 100 : Number(previewOpacity);
         const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 100;
         const glassMode =
           currentConfig?.glassEffect !== false && glassOpacity < 100
@@ -6932,10 +6937,10 @@
           cfg.glassEffect !== false,
           Boolean(cfg.composerRestyle),
           Boolean(cfg.sidebarRestyle),
-          cfg.placeholderStyle !== 'host',
+          Boolean(cfg.composerRestyle) && cfg.placeholderStyle !== 'host',
           cfg.logoInk !== 'host',
           Boolean(cfg.periodicSelector),
-          cfg.effortSliderStyle === 'off' ? false : cfg.effortSliderStyle === 'claude' ? Boolean(cfg.effortAccent) : true,
+          cfg.effortSliderStyle !== 'off',
         ];
         const on = flags.filter(Boolean).length;
         return { text: t.activeRatioBadge(on, flags.length), cls: '' };
@@ -6944,7 +6949,7 @@
         const flags = [
           cfg.mascot === 'crab',
           Boolean(cfg.smoothCaret),
-          Boolean(cfg.homeRipple),
+          cfg.homeLayout !== 'off' && Boolean(cfg.homeRipple),
           cfg.geminiLoader !== false,
         ];
         const on = flags.filter(Boolean).length;
@@ -7987,7 +7992,10 @@
 
           if (key === 'sidebarGlassOpacity') {
             if (cfg.glassEffect === false) continue;
-            const rawOp = Number(cfg.sidebarGlassOpacity);
+            const isLegacyV2Solid =
+              cfg.sidebarGlass === false &&
+              (!Number.isInteger(cfg.configSchemaVersion) || cfg.configSchemaVersion < 3);
+            const rawOp = isLegacyV2Solid ? 100 : Number(cfg.sidebarGlassOpacity);
             const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 100;
             const rangeRow = document.createElement('div');
             rangeRow.className = 'row is-stacked is-attached-sub';
@@ -8032,6 +8040,9 @@
             slider.addEventListener('pointercancel', () => {
               sidebarGlassDragging = false;
               sidebarGlassDraftOpacity = null;
+              valBadge.textContent = `${curOpacity}%`;
+              slider.value = String(curOpacity);
+              slider.style.setProperty('--range-pct', `${curOpacity}%`);
               syncHostThemeAttr();
             });
             slider.addEventListener('blur', () => {
@@ -8344,8 +8355,32 @@
             }
           }
         }
-        if (group.id === 'thought' && cfg.thoughtTranslate !== false) {
-          body.appendChild(buildAiTranslateCard());
+        if (group.id === 'thought') {
+          if (cfg.thoughtTranslate !== false) {
+            body.appendChild(buildAiTranslateCard());
+          } else if (aiTrState.config?.hasKey) {
+            const copy = getAiTrCopy();
+            const keyRow = document.createElement('div');
+            keyRow.className = 'row is-attached-sub';
+            keyRow.setAttribute('data-row-key', 'aiTranslateClearKey');
+            const keyLbl = document.createElement('div');
+            keyLbl.className = 'row-label';
+            const keyName = document.createElement('div');
+            keyName.className = 'row-name';
+            keyName.textContent = copy.keyLabel;
+            const keyDesc = document.createElement('div');
+            keyDesc.className = 'row-desc';
+            keyDesc.textContent = aiTrState.config.maskedKey || copy.statusReady;
+            keyLbl.append(keyName, keyDesc);
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'ai-tr-btn danger';
+            clearBtn.disabled = aiTrState.saving || aiTrState.testing;
+            clearBtn.textContent = copy.btnClearKey;
+            clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+            keyRow.append(keyLbl, clearBtn);
+            body.appendChild(keyRow);
+          }
         }
         sec.appendChild(body);
         container.appendChild(sec);
@@ -8396,6 +8431,7 @@
           sidebarGlassDragging = false;
           sidebarGlassDraftOpacity = null;
           syncHostThemeAttr();
+          renderForm(currentConfig, { force: true });
         }
         showToast(getT().saveErrToast(err.message), 'err');
       }

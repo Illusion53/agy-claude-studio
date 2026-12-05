@@ -49,16 +49,15 @@
   }
 
   function isAllFeaturesDisabled(cfg) {
-    // Child settings (ripple, placeholder, page translation, effort accent, HUD mode,
-    // compact preset/text and pinned IDs) have no independent renderer lifecycle.
-    // Schema/launcher/channel/polling settings alone likewise need no renderer hooks.
+    // Child settings (ripple, placeholder, page translation, effort accent, HUD children under
+    // usageStatsEnabled, compact preset/text and pinned IDs) have no independent renderer lifecycle
+    // when their parent toggle is off. Schema/launcher/channel/polling settings alone likewise need
+    // no renderer hooks.
     return cfg.language === 'en' && cfg.palette === 'host' && cfg.homeLayout === 'off' &&
       cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
-      cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
-      cfg.effortSliderStyle === 'off' &&
-      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
-        'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
-        'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
+      cfg.pinRightPane === 'off' && cfg.effortSliderStyle === 'off' &&
+      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'smoothCaret',
+        'sidebarRestyle', 'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
         'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry',
         'thoughtTranslate'].every(key => cfg[key] === false);
   }

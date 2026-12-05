@@ -369,12 +369,30 @@ test('sidecar AI translate APIs read, save, clear, and test with unsaved overrid
 test('cdp.js schema & REMOVE_EXPRESSION and build-installer.mjs whitelist include thoughtTranslate', () => {
   assert.equal(cdp.DEFAULT_CONFIG.thoughtTranslate, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtTranslate, 'boolean');
-  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, true);
+  assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoTranslate, false, 'default thought translation mode must be on-demand (manual)');
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoTranslate, 'boolean');
   assert.equal(cdp.DEFAULT_CONFIG.thoughtAutoExpand, true);
   assert.equal(cdp.CONFIG_VALIDATORS.thoughtAutoExpand, 'boolean');
+  assert.equal(cdp.sanitizeConfig({}).thoughtAutoTranslate, false);
   assert.equal(cdp.sanitizeConfig({}).thoughtAutoExpand, true);
   assert.equal(cdp.sanitizeConfig({ thoughtAutoExpand: false }).thoughtAutoExpand, false);
+
+  // Schema v2 -> v3 migration: reset inactive default thoughtAutoTranslate:true on stable channel,
+  // while preserving explicit choice for beta users (receivePrerelease:true).
+  const stableUpgrade = cdp.upgradePersistedConfig({
+    configSchemaVersion: 2,
+    receivePrerelease: false,
+    thoughtTranslate: true,
+    thoughtAutoTranslate: true,
+  });
+  assert.equal(stableUpgrade.config.thoughtAutoTranslate, false, 'stable upgrade must not silently enable auto-translate');
+  const betaUpgrade = cdp.upgradePersistedConfig({
+    configSchemaVersion: 2,
+    receivePrerelease: true,
+    thoughtTranslate: true,
+    thoughtAutoTranslate: true,
+  });
+  assert.equal(betaUpgrade.config.thoughtAutoTranslate, true, 'beta upgrade must preserve user auto-translate preference');
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-btn'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-tr-box'), true);
   assert.equal(cdp.REMOVE_EXPRESSION.includes('.ag-cs-thought-orig-hidden'), true);
@@ -713,7 +731,9 @@ test('thoughtTranslate runtime and watcher bridge enforce thoughtTranslate switc
 
   const watcherSrc = fs.readFileSync(new URL('../src/watcher-core.js', import.meta.url), 'utf8');
   assert.ok(watcherSrc.includes('const strictSource = fileAction || translateAction;'), 'translateText must use strict document origin check');
-  assert.ok(watcherSrc.includes('if (cfg.thoughtTranslate === false)'), 'watcher bridge must gate translateText on thoughtTranslate');
+  assert.ok(watcherSrc.includes('isThoughtTranslateAllowed'), 'watcher bridge must delegate translateText gate to hot-reloadable cdp.isThoughtTranslateAllowed');
+  assert.equal(cdp.isThoughtTranslateAllowed({ receivePrerelease: false, thoughtTranslate: true }), true);
+  assert.equal(cdp.isThoughtTranslateAllowed({ receivePrerelease: true, thoughtTranslate: false }), false);
 
   // Verify strict source check accepts conversation/workbench docs and rejects ordinary preview pages
   const checkStrict = async (pageUrl, frameUrl) => {

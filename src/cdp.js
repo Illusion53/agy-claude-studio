@@ -176,7 +176,7 @@ const DEFAULT_CONFIG = {
   fileLinkContextMenu: true,
   conversationFork: true,
   thoughtTranslate: true,
-  thoughtAutoTranslate: true,
+  thoughtAutoTranslate: false,
   thoughtAutoExpand: true,
   toolbarPluginPin: true,
   quotaAutoRetry: true,
@@ -376,9 +376,13 @@ function sanitizeConfig(raw) {
   if (!Number.isInteger(out.sidebarGlassOpacity) || out.sidebarGlassOpacity < 0 || out.sidebarGlassOpacity > 100) {
     out.sidebarGlassOpacity = DEFAULT_CONFIG.sidebarGlassOpacity;
   }
-  // Legacy callers passing sidebarGlass without schema v3: preserve explicit true (defaulting to 72%),
+  // Legacy callers passing sidebarGlass before schema v3: preserve explicit true (defaulting to 72%),
   // and map explicit false to 100% solid so unified glassEffect never turns solid sidebars translucent.
-  if (raw && typeof raw === 'object' && 'sidebarGlass' in raw) {
+  // For schema v3+, ignore any stale sidebarGlass field (e.g. written by an older running Sidecar process)
+  // and treat sidebarGlassOpacity as the single source of truth.
+  const rawSchemaVer =
+    raw && typeof raw === 'object' && Number.isInteger(raw.configSchemaVersion) ? raw.configSchemaVersion : null;
+  if (raw && typeof raw === 'object' && 'sidebarGlass' in raw && (rawSchemaVer === null || rawSchemaVer < 3)) {
     if (raw.sidebarGlass === true && !Number.isInteger(raw.sidebarGlassOpacity)) {
       out.sidebarGlassOpacity = 72;
     } else if (raw.sidebarGlass === false) {
@@ -392,6 +396,10 @@ function sanitizeConfig(raw) {
       ? out.configSchemaVersion
       : CURRENT_CONFIG_SCHEMA_VERSION;
   return out;
+}
+
+function isThoughtTranslateAllowed(cfg) {
+  return cfg?.thoughtTranslate !== false;
 }
 
 function upgradePersistedConfig(raw) {
@@ -409,14 +417,22 @@ function upgradePersistedConfig(raw) {
   }
   if (prevSchema < 3) {
     // Schema v3: unified glassEffect + sidebarGlassOpacity (100 = solid, <100 = frosted).
-    // Preserve translucent opacity only for users who explicitly had sidebarGlass: true.
+    // Preserve translucent opacity only for users who explicitly had sidebarGlass: true;
+    // keep glassEffect unchanged when opacity is 100% (solid).
     if (raw && typeof raw === 'object' && raw.sidebarGlass === true) {
-      config.glassEffect = true;
-      config.sidebarGlassOpacity = Number.isInteger(raw.sidebarGlassOpacity)
+      const op = Number.isInteger(raw.sidebarGlassOpacity)
         ? Math.max(0, Math.min(100, raw.sidebarGlassOpacity))
         : 72;
+      config.sidebarGlassOpacity = op;
+      if (op < 100) config.glassEffect = true;
     } else {
       config.sidebarGlassOpacity = 100;
+    }
+    // Thought translation graduated out of receivePrerelease gate in schema v3:
+    // reset inactive legacy default thoughtAutoTranslate: true to false for stable-channel users,
+    // while preserving explicit choices of beta-channel users who had receivePrerelease: true.
+    if (!raw || typeof raw !== 'object' || raw.receivePrerelease !== true) {
+      config.thoughtAutoTranslate = false;
     }
     migrated = true;
   }
@@ -2444,6 +2460,7 @@ module.exports = {
   resolvePluginDataDir,
   atomicWriteFileSync,
   sanitizeConfig,
+  isThoughtTranslateAllowed,
   upgradePersistedConfig,
   ensureMigratedPluginConfig,
   readConfig,

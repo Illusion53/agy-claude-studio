@@ -207,6 +207,26 @@ test('cdp schema, validateConfigSetting, sanitizeConfig, v2->v3 migration, and c
   assert.equal(solid.migrated, true);
   assert.equal(solid.config.configSchemaVersion, 3);
   assert.equal(solid.config.sidebarGlassOpacity, 100);
+
+  // 3) 100% solid edge case: legacy glassEffect:false + sidebarGlass:true + 100% must not force glassEffect:true
+  const solidEdge = cdp.upgradePersistedConfig({
+    configSchemaVersion: 2,
+    glassEffect: false,
+    sidebarGlass: true,
+    sidebarGlassOpacity: 100,
+  });
+  assert.equal(solidEdge.config.glassEffect, false);
+  assert.equal(solidEdge.config.sidebarGlassOpacity, 100);
+
+  // 4) Cross-version round-trip: stale sidebarGlass:false written onto a v3 config by an older running Sidecar
+  // must NOT clobber v3 sidebarGlassOpacity!
+  const crossVer = cdp.sanitizeConfig({
+    configSchemaVersion: 3,
+    glassEffect: true,
+    sidebarGlassOpacity: 35,
+    sidebarGlass: false,
+  });
+  assert.equal(crossVer.sidebarGlassOpacity, 35, 'v3 config must ignore stale sidebarGlass field');
 });
 
 test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/frosted modes and cleans up via REMOVE_EXPRESSION', () => {
@@ -377,6 +397,11 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.55');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
+
+  // Legacy v2 config from pre-restart Sidecar with sidebarGlass:false + 72 must stay solid ('off')
+  sandbox.currentConfig = { configSchemaVersion: 2, palette: 'claude', glassEffect: true, sidebarGlass: false, sidebarGlassOpacity: 72 };
+  sandbox.syncHostThemeAttr();
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'off');
 
   sandbox.currentConfig = { palette: 'claude-dark', glassEffect: true, sidebarGlassOpacity: 72 };
   sandbox.syncHostThemeAttr();
