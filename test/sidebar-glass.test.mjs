@@ -212,6 +212,7 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     );
     assert.equal(res.status, 'ok');
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'host');
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), 'high');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
@@ -225,10 +226,11 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       mascot: 'off',
     });
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'off');
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), null);
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
-    // 3. palette: 'claude-dark' + sidebarGlass: true, opacity: 60 -> 'frosted', alpha 0.60, filter blur+saturate
+    // 3. palette: 'claude-dark' + sidebarGlass: true, opacity: 60 -> 'frosted', clarity 'mid', alpha 0.60
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
@@ -239,10 +241,11 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       mascot: 'off',
     });
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'frosted');
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), 'mid');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '0.60');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
 
-    // 4. opacity: 0 -> pure passthrough filter 'none', alpha 0.00
+    // 4. opacity: 0 -> pure passthrough filter 'none', alpha 0.00, clarity 'high'
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
@@ -252,10 +255,11 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       homeRipple: false,
       mascot: 'off',
     });
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), 'high');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '0.00');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
 
-    // 5. opacity: 100 -> solid filter 'none', alpha 1.00
+    // 5. opacity: 100 -> solid filter 'none', alpha 1.00, clarity cleared
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'obsidian',
@@ -265,12 +269,14 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
       homeRipple: false,
       mascot: 'off',
     });
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), null);
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '1.00');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
 
-    // 6. REMOVE_EXPRESSION strips data-ag-cs-sidebar-glass & CSS variables completely
+    // 6. REMOVE_EXPRESSION strips data-ag-cs-sidebar-glass, clarity & CSS variables completely
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, dom.win);
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), null);
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), null);
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
   } finally {
@@ -332,33 +338,44 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-theme'), 'light', 'data-theme resolved from body before body becomes transparent');
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'host');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
 
   hostThemeBgMode = 'dark';
   sandbox.syncHostThemeAttr('#141518');
   assert.equal(rootEl.getAttribute('data-theme'), 'dark');
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'host');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
 
   sandbox.currentConfig = { palette: 'claude', sidebarGlass: false, sidebarGlassOpacity: 72 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'off');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), null);
 
   sandbox.currentConfig = { palette: 'claude-dark', sidebarGlass: true, sidebarGlassOpacity: 55 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.55');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
+
+  sandbox.currentConfig = { palette: 'claude-dark', sidebarGlass: true, sidebarGlassOpacity: 72 };
+  sandbox.syncHostThemeAttr();
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'mid');
 
   sandbox.currentConfig = { palette: 'host', sidebarGlass: true, sidebarGlassOpacity: 0 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.00');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
 
   sandbox.currentConfig = { palette: 'claude', sidebarGlass: true, sidebarGlassOpacity: 100 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), null);
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '1.00');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
 
@@ -382,7 +399,14 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   assert.match(STUDIO_HTML, /sidebarGlassDraftOpacity/);
   assert.match(STUDIO_HTML, /if\s*\(\s*sidebarGlassDragging\s*\|\|\s*sidebarGlassDraftOpacity\s*!==\s*null/);
 
-  // 5. High-opacity floating overlays
+  // 5. Adaptive text readability & translucent card surfaces under high transparency + high-opacity floating overlays
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass="host"\]\[data-theme="light"\],\s*:root\[data-sidebar-glass="frosted"\]\[data-theme="light"\]\s*\{[\s\S]*?--card-bg:\s*rgba\(255,\s*255,\s*255,\s*0\.44\);[\s\S]*?--card-elev:\s*rgba\(255,\s*255,\s*255,\s*0\.28\);/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass="host"\]\[data-theme="dark"\],\s*:root\[data-sidebar-glass="frosted"\]\[data-theme="dark"\]\s*\{[\s\S]*?--card-bg:\s*rgba\(255,\s*255,\s*255,\s*0\.08\);[\s\S]*?--card-elev:\s*rgba\(255,\s*255,\s*255,\s*0\.05\);/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass-clarity="high"\]\[data-theme="dark"\][\s\S]*?--muted-fg:\s*rgba\(245,\s*247,\s*252,\s*0\.84\);[\s\S]*?--glass-text-shadow:\s*0 1px 2px rgba\(0,\s*0,\s*0,\s*0\.42\);/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass-clarity="high"\]\[data-theme="light"\][\s\S]*?--muted-fg:\s*rgba\(17,\s*19,\s*24,\s*0\.78\);[\s\S]*?--glass-text-shadow:\s*none;/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass-clarity="high"\] \.range-val\s*\{[^}]*background:\s*var\(--glass-chip-bg\);/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass-clarity="high"\] button\.settings-rail-btn\.is-active\s*\{[^}]*background:\s*var\(--glass-chip-bg\);/);
+  assert.match(STUDIO_HTML, /:root\[data-sidebar-glass-clarity="high"\] \.row\.is-dimmed\s*\{\s*opacity:\s*0\.66;\s*\}/);
   assert.match(STUDIO_HTML, /\.cd-env-popover\s*\{[^}]*background:\s*var\(--surface-popover-bg[^}]*\)\s*!important;/);
   assert.match(STUDIO_HTML, /\.ai-tr-picker-menu\s*\{[^}]*background:\s*var\(--surface-popover-bg\)\s*!important;/);
   assert.match(STUDIO_HTML, /\.cd-env-tooltip\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\)/);
@@ -403,6 +427,7 @@ test('style.css adds Dock transparent passthrough, inset collapsed opacity, base
   assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \[data-testid="aux-pane-split"\]\[data-ag-cs-dock-open="1"\]\[data-ag-cs-dock-inset="1"\] > \.ag-cs-pinned-dock:not\(\.is-collapsed\)/);
   assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\] \[data-testid="aux-pane-split"\]\[data-ag-cs-dock-open="1"\]\[data-ag-cs-dock-inset="1"\] > \.ag-cs-pinned-dock\.is-collapsed\s*\{[\s\S]*?color-mix\(in srgb, var\(--ag-cs-dock-glass-base[\s\S]*?--ag-cs-sidebar-glass-alpha[\s\S]*?backdrop-filter:\s*var\(--ag-cs-sidebar-glass-filter,\s*none\);/);
   assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass="frosted"\]\[data-ag-cs-palette="host"\]\[data-ag-cs-host-theme="dark"\] \.ag-cs-pinned-dock\s*\{\s*--ag-cs-dock-glass-base:\s*#141518;\s*\}/);
+  assert.match(noComments, /html\[data-ag-cs-style\]\[data-ag-cs-sidebar-glass-clarity="high"\]\[data-ag-cs-palette="claude-dark"\] \.ag-cs-dock-title[\s\S]*?text-shadow:/);
 
   assert.equal(/(?:^|[\s,}])(?:\*|div):has\(/m.test(noComments), false, 'no document-wide *:has() or div:has()');
   assert.equal(/:has\([^)]*\*/.test(noComments), false, 'no wildcard :has(... *)');

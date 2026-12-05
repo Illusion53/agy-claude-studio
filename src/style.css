@@ -5643,6 +5643,28 @@ html[data-ag-cs-style][data-ag-cs-sidebar-glass="frosted"] [data-testid="aux-pan
   backdrop-filter: var(--ag-cs-sidebar-glass-filter, none);
 }
 
+/* Adaptive readability for Dock header text & icons under high-transparency wallpaper modes */
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"] .ag-cs-dock-title {
+  color: #111318;
+  text-shadow: none;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"] .ag-cs-dock-btn {
+  color: rgba(17, 19, 24, 0.82);
+  filter: none;
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="claude-dark"] .ag-cs-dock-title,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="obsidian-dark"] .ag-cs-dock-title,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="host"][data-ag-cs-host-theme="dark"] .ag-cs-dock-title {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="claude-dark"] .ag-cs-dock-btn,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="obsidian-dark"] .ag-cs-dock-btn,
+html[data-ag-cs-style][data-ag-cs-sidebar-glass-clarity="high"][data-ag-cs-palette="host"][data-ag-cs-host-theme="dark"] .ag-cs-dock-btn {
+  color: rgba(245, 247, 252, 0.88);
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.36));
+}
+
 /* ── Thought Summary On-Demand Translation (Claude-Native Quiet Typography) ─ */
 @keyframes ag-cs-thought-spin {
   to {
