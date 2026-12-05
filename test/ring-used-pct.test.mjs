@@ -13,18 +13,16 @@ const cdp = require(path.join(ROOT, 'src', 'cdp.js'));
 const usageCore = require(path.join(ROOT, 'src', 'usage-core.js'));
 const i18nLocales = require(path.join(ROOT, 'src', 'i18n-locales.js'));
 
-test('config schema accepts 3 ringMode values (quota/quota-used/off), migrates legacy context modes, and validates hudTopBarMode', () => {
+test('config schema accepts 5 ringMode values (quota/quota-used/context/context-used/off) with quota default and validates hudTopBarMode', () => {
   assert.equal(cdp.DEFAULT_CONFIG.ringMode, 'quota');
   assert.equal(cdp.DEFAULT_CONFIG.hudTopBarMode, 'remaining');
-  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['quota', 'quota-used', 'off']);
+  assert.deepEqual(cdp.CONFIG_VALIDATORS.ringMode, ['quota', 'quota-used', 'context', 'context-used', 'off']);
   assert.deepEqual(cdp.CONFIG_VALIDATORS.hudTopBarMode, ['remaining', 'used']);
 
-  for (const mode of ['quota', 'quota-used', 'off']) {
+  for (const mode of ['quota', 'quota-used', 'context', 'context-used', 'off']) {
     assert.equal(cdp.validateConfigSetting('ringMode', mode), true);
     assert.equal(cdp.sanitizeConfig({ ringMode: mode }).ringMode, mode);
   }
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context' }).ringMode, 'quota');
-  assert.equal(cdp.sanitizeConfig({ ringMode: 'context-used' }).ringMode, 'quota-used');
   assert.equal(cdp.validateConfigSetting('ringMode', 'bad-mode'), false);
   assert.equal(cdp.sanitizeConfig({ ringMode: 'bad-mode' }).ringMode, 'quota');
 
@@ -511,15 +509,69 @@ test('ui-runtime renders ringMode (context/context-used/quota/quota-used), hudTo
     ringBtn.dispatch('click');
     let pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'quotas');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
 
-    // 3. Clicking inline stats opens 'breakdown' tab
+    // 3. Switch to ringMode='context' -> displays 93% context remaining, hides native context ring, opens 'breakdown' tab on ring click
+    sandbox.window.__agClaudeStudio.refreshConfig({
+      ...cdp.DEFAULT_CONFIG,
+      language: 'zh-CN',
+      mascot: 'off',
+      usageStatsEnabled: true,
+      inlineStats: true,
+      ringMode: 'context',
+      nativeContextRing: 'auto',
+      hudTopBar: true,
+      hudTopBarMode: 'remaining',
+      hudRimProgress: true,
+    });
+    await new Promise((r) => setTimeout(r, 90));
+
+    assert.equal(htmlEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'context');
+    assert.equal(ringBtn.getAttribute('data-ring-display'), 'remaining');
+    assert.equal(ringBtn.querySelector('span')?.textContent, '93%');
+    assert.ok(ringBtn.getAttribute('title').includes('剩余可用 475.8K / 512.0K (92.9%)'), `Unexpected title: ${ringBtn.getAttribute('title')}`);
+
+    ringBtn.dispatch('click');
+    pop = body.querySelector('.ag-cs-ctx-popover');
+    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
+    assert.ok(pop?.querySelector('button[data-ctx-act="compact"]'), 'breakdown popover must expose /compact action');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
+
+    // 4. Switch to ringMode='context-used' -> displays 7% context used, hides native context ring, keeps blue ok stroke, opens 'breakdown' tab
+    sandbox.window.__agClaudeStudio.refreshConfig({
+      ...cdp.DEFAULT_CONFIG,
+      language: 'zh-CN',
+      mascot: 'off',
+      usageStatsEnabled: true,
+      inlineStats: true,
+      ringMode: 'context-used',
+      nativeContextRing: 'auto',
+      hudTopBar: true,
+      hudTopBarMode: 'used',
+      hudRimProgress: true,
+    });
+    await new Promise((r) => setTimeout(r, 90));
+
+    assert.equal(htmlEl.getAttribute('data-ag-cs-native-ctx-ring'), 'hide');
+    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'context');
+    assert.equal(ringBtn.getAttribute('data-ring-display'), 'used');
+    assert.equal(ringBtn.querySelector('span')?.textContent, '7%');
+    assert.equal(ringBtn.querySelector('.ag-cs-ring-fill')?.getAttribute('stroke'), '#257de0');
+    assert.ok(ringBtn.getAttribute('title').includes('已用 36.2K / 512.0K (7.1%)'), `Unexpected title: ${ringBtn.getAttribute('title')}`);
+
+    ringBtn.dispatch('click');
+    pop = body.querySelector('.ag-cs-ctx-popover');
+    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
+
+    // 5. Clicking inline stats opens 'breakdown' tab
     inlineBtn.dispatch('click');
     pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    pop?.querySelector('button[data-ctx-act="close"]')?.dispatch('click');
 
-    // 4. Switch back to ringMode='quota' & hudTopBarMode='remaining' -> displays 80% remaining
+    // 6. Switch back to ringMode='quota' & hudTopBarMode='remaining' -> displays 80% remaining and restores dual-ring show
     sandbox.window.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       language: 'zh-CN',
@@ -527,12 +579,14 @@ test('ui-runtime renders ringMode (context/context-used/quota/quota-used), hudTo
       usageStatsEnabled: true,
       inlineStats: true,
       ringMode: 'quota',
+      nativeContextRing: 'auto',
       hudTopBar: true,
       hudTopBarMode: 'remaining',
       hudRimProgress: true,
     });
     await new Promise((r) => setTimeout(r, 90));
 
+    assert.equal(htmlEl.getAttribute('data-ag-cs-native-ctx-ring'), 'show');
     assert.equal(ringBtn.getAttribute('data-ring-mode'), 'quota');
     assert.equal(ringBtn.getAttribute('data-ring-display'), 'remaining');
     assert.equal(ringBtn.querySelector('span')?.textContent, '80%');
@@ -544,7 +598,7 @@ test('ui-runtime renders ringMode (context/context-used/quota/quota-used), hudTo
   }
 });
 
-test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option across all 5 languages', () => {
+test('Studio settings UI exposes 5-option ringMode, host path hint for nativeContextRing, and hudTopBarMode sub-option across all 5 languages', () => {
   const html = fs.readFileSync(path.join(ROOT, 'sidecars', 'studio', 'index.html'), 'utf8');
   const i18nStart = html.indexOf('const PALETTE_OPTS =');
   const groupEnd = html.indexOf('const ALL_SETTINGS_GROUP_IDS =');
@@ -559,13 +613,25 @@ test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option 
     { Set, Array, Object },
   );
 
+  const expectedHostPaths = {
+    'zh-CN': '设置 → 外观 → 高级 → 对话布局 → 上下文与配额指示器',
+    'zh-TW': '設定 → 外觀 → 進階 → 對話版面配置 → 上下文與配額指示器',
+    yue: '設定 → 外觀 → 進階 → 對話布局 → 上下文同配額指示器',
+    en: 'Settings → Appearance → Advanced → Chat Layout → Context and quota indicator',
+    ja: '設定 → 外観 → 詳細設定 → チャットレイアウト → コンテキストとクォータ表示',
+  };
+
   for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
     const items = api.TEXTS[lang]?.items;
     assert.ok(items, `Missing TEXTS.${lang}.items`);
     assert.deepEqual(
       Array.from(items.ringMode[2], ([v]) => v),
-      ['quota', 'quota-used', 'off'],
-      `${lang} ringMode must offer quota, quota-used, and off options`,
+      ['quota', 'quota-used', 'context', 'context-used', 'off'],
+      `${lang} ringMode must offer quota, quota-used, context, context-used, and off options`,
+    );
+    assert.ok(
+      items.nativeContextRing[1].includes(expectedHostPaths[lang]),
+      `${lang} nativeContextRing description must mention host setting path: ${expectedHostPaths[lang]}`,
     );
     assert.deepEqual(
       Array.from(items.hudTopBarMode[2], ([v]) => v),
@@ -588,6 +654,13 @@ test('Studio settings UI exposes 4-option ringMode and hudTopBarMode sub-option 
   assert.equal(api.isRowDimmed('hudTopBarMode', { usageStatsEnabled: false, hudTopBar: true }), true);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: true }), false);
   assert.equal(api.isRowDimmed('ringMode', { usageStatsEnabled: true, inlineStats: false }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota-used' }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context-used' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: false, ringMode: 'quota' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: false, inlineStats: true, ringMode: 'quota' }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('thoughtAutoExpand', { thoughtTranslate: false, thoughtAutoTranslate: false }), true);

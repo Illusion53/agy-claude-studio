@@ -1002,7 +1002,9 @@
     setHtmlAttr('data-ag-cs-fork', cfg.conversationFork === false ? 'off' : 'on');
     const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
     const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && effRingMode !== 'off';
-    const showNativeCtxRing = !studioRingActive || cfg.nativeContextRing !== 'hide';
+    const showNativeCtxRing =
+      !studioRingActive ||
+      (isQuotaRingMode(effRingMode) && cfg.nativeContextRing !== 'hide' && cfg.nativeContextRing !== false);
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', cfg.logoInk === 'host' ? 'host' : cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
@@ -2844,8 +2846,9 @@
   }
 
   function resolveEffectiveRingMode(mode) {
-    if (mode === 'off') return 'off';
-    if (mode === 'quota-used' || mode === 'context-used') return 'quota-used';
+    if (mode === 'off' || mode === 'context' || mode === 'context-used' || mode === 'quota-used' || mode === 'quota') {
+      return mode;
+    }
     return 'quota';
   }
 
@@ -2881,7 +2884,8 @@
     const remainingTokens = Math.max(0, maxTokens - usedTokens);
     const remainingPct = maxTokens > 0 ? Math.max(0, Math.min(100, (remainingTokens / maxTokens) * 100)) : 100;
     const usedPct = maxTokens > 0 ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
-    const wantUsed = resolveEffectiveRingMode(cfg.ringMode) === 'quota-used';
+    const effMode = resolveEffectiveRingMode(cfg.ringMode);
+    const wantUsed = effMode === 'context-used' || effMode === 'quota-used';
     const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
     const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
