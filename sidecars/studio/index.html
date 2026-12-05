@@ -5776,10 +5776,45 @@
         if (rgb[4] !== undefined && Number(rgb[4]) === 0) return null;
         return 0.299 * Number(rgb[1]) + 0.587 * Number(rgb[2]) + 0.114 * Number(rgb[3]);
       }
+      const oklch = s.match(/^oklch\(\s*([\d.]+)(%?)\s+[\d.]+%?\s+[\d.]+(?:deg|rad|grad|turn)?(?:\s*\/\s*([\d.]+)%?)?\s*\)$/i);
+      if (oklch) {
+        if (oklch[3] !== undefined && Number(oklch[3]) === 0) return null;
+        const l = oklch[2] === '%' ? Number(oklch[1]) / 100 : Number(oklch[1]);
+        if (Number.isFinite(l)) return Math.max(0, Math.min(1, l)) * 255;
+      }
       return null;
     }
 
     let lastHostThemeBg = '';
+    let lastHostThemeHint = '';
+
+    function isPreloadFallbackRgb(raw) {
+      const s = String(raw || '').trim().toLowerCase();
+      if (!s) return false;
+      if (s === '#fafafa') return true;
+      const m = s.match(/^rgba?\(\s*250\s*[,\s]\s*250\s*[,\s]\s*250(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+      return Boolean(m && (m[1] === undefined || Number(m[1]) > 0));
+    }
+
+    function readInjectedBackgroundVar() {
+      const rootEl = document.documentElement;
+      const bodyEl = document.body;
+      const rootInline = rootEl?.style?.getPropertyValue?.('--background')?.trim() || '';
+      if (rootInline) return rootInline;
+      const bodyInline = bodyEl?.style?.getPropertyValue?.('--background')?.trim() || '';
+      if (bodyInline) return bodyInline;
+      try {
+        const rootComp = getComputedStyle(rootEl)?.getPropertyValue?.('--background')?.trim() || '';
+        if (rootComp) return rootComp;
+      } catch {}
+      try {
+        if (bodyEl) {
+          const bodyComp = getComputedStyle(bodyEl)?.getPropertyValue?.('--background')?.trim() || '';
+          if (bodyComp) return bodyComp;
+        }
+      } catch {}
+      return '';
+    }
 
     function isExplicitDarkPalette(palette) {
       return palette === 'claude-dark' || palette === 'obsidian-dark';
@@ -5806,18 +5841,45 @@
           return;
         }
         document.documentElement.removeAttribute('data-palette');
-        const candidates = [
+        const injectedBg = readInjectedBackgroundVar();
+        const explicitBgCandidates = [
           overrideBg,
+          injectedBg,
           lastHostThemeBg,
-          getComputedStyle(document.documentElement).getPropertyValue('--background'),
-          document.body ? getComputedStyle(document.body).backgroundColor : '',
         ];
-        for (const cand of candidates) {
+        for (const cand of explicitBgCandidates) {
           const lum = parseColorLuminance(cand);
           if (lum !== null) {
             document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
             return;
           }
+        }
+        const hasInjectedBg = Boolean(
+          (typeof overrideBg === 'string' && overrideBg.trim()) ||
+          injectedBg ||
+          lastHostThemeBg
+        );
+        // Only inspect document.body's computed backgroundColor when host actually injected
+        // --background (e.g. --background: transparent paired with an explicit body color).
+        // When --background is absent, /preload.js sets body background to var(--background, #fafafa)
+        // which resolves to rgb(250, 250, 250) and would falsely lock data-theme="light" on dark hosts.
+        if (hasInjectedBg && document.body) {
+          const bodyBg = getComputedStyle(document.body)?.backgroundColor || '';
+          const bodyInlineBg = String(document.body?.style?.background || document.body?.style?.backgroundColor || '');
+          const isPreloadFallback =
+            isPreloadFallbackRgb(bodyBg) &&
+            (!injectedBg || /var\(\s*--background\b/i.test(bodyInlineBg));
+          if (!isPreloadFallback) {
+            const lum = parseColorLuminance(bodyBg);
+            if (lum !== null) {
+              document.documentElement.setAttribute('data-theme', lum < 140 ? 'dark' : 'light');
+              return;
+            }
+          }
+        }
+        if (lastHostThemeHint === 'light' || lastHostThemeHint === 'dark') {
+          document.documentElement.setAttribute('data-theme', lastHostThemeHint);
+          return;
         }
         const bCls = document.body?.className || '';
         const hCls = document.documentElement?.className || '';
@@ -5830,8 +5892,9 @@
           return;
         }
         if (typeof window.matchMedia === 'function') {
-          const isLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-          document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+          const prefersDark = Boolean(window.matchMedia('(prefers-color-scheme: dark)')?.matches);
+          const prefersLight = Boolean(window.matchMedia('(prefers-color-scheme: light)')?.matches);
+          document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : prefersLight ? 'light' : 'dark');
         }
       } finally {
         const glassMode = currentConfig?.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
@@ -8141,6 +8204,7 @@
         const data = await res.json();
         if (data.config) currentConfig = data.config;
         syncHostThemeAttr();
+        if (currentConfig?.palette === 'host') requestHostThemeFromParent();
         renderStaticChrome();
         renderForm(currentConfig, { force: true });
         const t = getT();
@@ -8163,6 +8227,7 @@
           sidebarGlassDraftOpacity = null;
         }
         syncHostThemeAttr();
+        if (key === 'palette' && currentConfig?.palette === 'host') requestHostThemeFromParent();
         renderStaticChrome();
         renderForm(currentConfig, { force: true });
         const t = getT();
@@ -8233,6 +8298,66 @@
       }
     }
 
+    const STUDIO_INTERNAL_CSS_VARS = new Set([
+      '--bg', '--bg-rgb', '--fg', '--muted-fg', '--card-bg', '--card-elev',
+      '--border-col', '--divider-col', '--control-bg', '--control-hover',
+      '--select-bg', '--tab-active-bg', '--input-bg', '--badge-bg',
+      '--switch-off', '--ok', '--ok-soft', '--warn', '--warn-bg', '--warn-border',
+      '--err', '--shadow-sm', '--radius', '--range-pct',
+    ]);
+    const bridgedHostCssVars = new Set();
+
+    function isSafeHostCssVarEntry(key, val) {
+      if (typeof key !== 'string' || typeof val !== 'string') return false;
+      if (!/^--[a-zA-Z0-9_-]{1,64}$/.test(key)) return false;
+      if (STUDIO_INTERNAL_CSS_VARS.has(key)) return false;
+      if (/^--(?:sidebar-glass|glass|toast|brand-accent|surface-popover|ag-cs)-/i.test(key)) return false;
+      const trimmed = val.trim();
+      if (!trimmed || trimmed.length > 256) return false;
+      if (/[;{}<>\\\r\n\0]|url\s*\(|expression\s*\(|@import/i.test(trimmed)) return false;
+      return true;
+    }
+
+    function applyHostCssVariables(cssVars, { trackBridged = false, clearBridgedOwnership = false } = {}) {
+      if (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars)) return 0;
+      const rootStyle = typeof document !== 'undefined' ? document.documentElement?.style : null;
+      if (!rootStyle || typeof rootStyle.setProperty !== 'function') return 0;
+      let applied = 0;
+      const nextKeys = trackBridged ? new Set() : null;
+      for (const [key, rawVal] of Object.entries(cssVars)) {
+        if (!isSafeHostCssVarEntry(key, rawVal)) continue;
+        const val = rawVal.trim();
+        if (nextKeys) nextKeys.add(key);
+        const cur = typeof rootStyle.getPropertyValue === 'function' ? rootStyle.getPropertyValue(key).trim() : '';
+        if (clearBridgedOwnership) {
+          bridgedHostCssVars.delete(key);
+        } else if (trackBridged && (!cur || bridgedHostCssVars.has(key))) {
+          bridgedHostCssVars.add(key);
+        }
+        if (cur !== val) {
+          rootStyle.setProperty(key, val);
+        }
+        applied += 1;
+      }
+      if (trackBridged && typeof rootStyle.removeProperty === 'function') {
+        for (const prevKey of Array.from(bridgedHostCssVars)) {
+          if (!nextKeys.has(prevKey)) {
+            rootStyle.removeProperty(prevKey);
+            bridgedHostCssVars.delete(prevKey);
+          }
+        }
+      }
+      return applied;
+    }
+
+    function requestHostThemeFromParent() {
+      try {
+        if (window.parent && window.parent !== window && typeof window.parent.postMessage === 'function') {
+          window.parent.postMessage({ type: 'ag-cs:request-host-theme' }, '*');
+        }
+      } catch {}
+    }
+
     window.addEventListener('message', (ev) => {
       if (ev.source !== window.parent) return;
       if (!isAllowedParentOrigin(ev.origin)) return;
@@ -8244,15 +8369,46 @@
       if (cssVars !== undefined && (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars))) return;
       const rawBg = cssVars?.['--background'];
       if (rawBg !== undefined && typeof rawBg !== 'string') return;
+      if (cssVars && typeof applyHostCssVariables === 'function') {
+        applyHostCssVariables(cssVars, { trackBridged: false, clearBridgedOwnership: true });
+      }
       const bg = typeof rawBg === 'string' ? rawBg.trim().slice(0, 64) : undefined;
       syncHostThemeAttr(bg);
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => syncHostThemeAttr());
       }
     });
+    window.addEventListener('message', (ev) => {
+      if (ev.source !== window.parent) return;
+      if (!isAllowedParentOrigin(ev.origin)) return;
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object' || msg.type !== 'ag-cs:host-theme') return;
+      const cssVars = msg.cssVariables;
+      if (cssVars !== undefined && (!cssVars || typeof cssVars !== 'object' || Array.isArray(cssVars))) return;
+      const rawHint = msg.hostTheme;
+      if (rawHint !== undefined && rawHint !== '' && rawHint !== 'dark' && rawHint !== 'light') return;
+      const rawBg = cssVars?.['--background'];
+      if (rawBg !== undefined && typeof rawBg !== 'string') return;
+      if (rawHint === 'dark' || rawHint === 'light') {
+        lastHostThemeHint = rawHint;
+      }
+      if (cssVars && typeof applyHostCssVariables === 'function') {
+        applyHostCssVariables(cssVars, { trackBridged: true });
+      }
+      const bg = typeof rawBg === 'string' ? rawBg.trim().slice(0, 64) : undefined;
+      if (!bg && (rawHint === 'dark' || rawHint === 'light')) {
+        lastHostThemeBg = '';
+      }
+      syncHostThemeAttr(bg);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => syncHostThemeAttr());
+      }
+    });
+    requestHostThemeFromParent();
     if (typeof window.matchMedia === 'function') {
       try {
         window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => syncHostThemeAttr());
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => syncHostThemeAttr());
       } catch {}
     }
 
