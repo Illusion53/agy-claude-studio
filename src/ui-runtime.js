@@ -84,7 +84,7 @@
       data-ag-cs-quota-mode data-ag-cs-quota-no-icon data-ag-cs-quota-plans-hidden data-ag-cs-quota-retry
       data-ag-cs-quota-retry-mode data-ag-cs-quota-slim-active data-ag-cs-quota-slot data-ag-cs-quota-summary
       data-ag-cs-quota-title data-ag-cs-quota-trim-turn data-ag-cs-quota-typea-hidden data-ag-cs-quota-unwrap
-      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidebar-glass data-ag-cs-sidecar-id
+      data-ag-cs-rim data-ag-cs-ring-key data-ag-cs-sidebar data-ag-cs-sidebar-compact data-ag-cs-sidebar-glass data-ag-cs-sidebar-glass-clarity data-ag-cs-sidecar-id
       data-ag-cs-smooth-caret data-ag-cs-stats-key data-ag-cs-step-body data-ag-cs-step-icon
       data-ag-cs-step-timeline data-ag-cs-style data-ag-cs-takeover data-ag-cs-thought-scroll
       data-ag-cs-top-key data-ag-cs-turn-key data-ag-cs-wf-row-summary data-ag-cs-wf-summary data-ag-cs-wf-text
@@ -1005,7 +1005,15 @@
     const sidebarGlassOpacity = Number.isInteger(cfg.sidebarGlassOpacity)
       ? Math.max(0, Math.min(100, cfg.sidebarGlassOpacity))
       : 72;
+    const sidebarGlassClarity =
+      sidebarGlassMode === 'host' || (sidebarGlassMode === 'frosted' && sidebarGlassOpacity <= 55)
+        ? 'high'
+        : sidebarGlassMode === 'frosted' && sidebarGlassOpacity < 85
+        ? 'mid'
+        : '';
     setHtmlAttr('data-ag-cs-sidebar-glass', sidebarGlassMode);
+    if (sidebarGlassClarity) setHtmlAttr('data-ag-cs-sidebar-glass-clarity', sidebarGlassClarity);
+    else removeHtmlAttr('data-ag-cs-sidebar-glass-clarity');
     if (sidebarGlassMode === 'frosted') {
       html.style?.setProperty?.('--ag-cs-sidebar-glass-alpha', (sidebarGlassOpacity / 100).toFixed(2));
       html.style?.setProperty?.(
