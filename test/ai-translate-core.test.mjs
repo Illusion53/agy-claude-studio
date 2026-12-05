@@ -758,3 +758,80 @@ test('resolveAiTranslateDataDir and getAiTranslateConfigPath reject non-string t
   }
   assert.equal(fs.existsSync(path.resolve('[object Object]')), false);
 });
+
+test('Studio thought-off clear-key row reacts to async AI config load/clear, uses keyMasked, and skips env-only keys', () => {
+  const vm = require('node:vm');
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'sidecars', 'studio', 'index.html'), 'utf8');
+  const start = html.indexOf('function buildAiTranslateClearKeyRow()');
+  const end = html.indexOf('async function loadAiTranslateConfig(');
+  assert.ok(start > 0 && end > start, 'clear-key helpers must exist in Studio HTML');
+
+  const makeEl = (tag) => ({
+    tag,
+    className: '',
+    textContent: '',
+    disabled: false,
+    attrs: {},
+    children: [],
+    parentElement: null,
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    append(...nodes) { for (const n of nodes) this.appendChild(n); },
+    appendChild(n) { n.parentElement = this; this.children.push(n); return n; },
+    replaceChild(next, old) {
+      const idx = this.children.indexOf(old);
+      if (idx >= 0) { old.parentElement = null; next.parentElement = this; this.children[idx] = next; }
+      return old;
+    },
+    removeChild(old) {
+      const idx = this.children.indexOf(old);
+      if (idx >= 0) { old.parentElement = null; this.children.splice(idx, 1); }
+      return old;
+    },
+    querySelector(sel) {
+      if (sel === '[data-row-key="aiTranslateClearKey"]') {
+        return this.children.find((c) => c.attrs['data-row-key'] === 'aiTranslateClearKey') || null;
+      }
+      return null;
+    },
+    addEventListener() {},
+  });
+
+  const thoughtBody = makeEl('div');
+  const sandbox = {
+    currentConfig: { thoughtTranslate: false },
+    aiTrState: { config: { hasKey: false, hasEnvKey: false, keyMasked: '' }, saving: false, testing: false },
+    getAiTrCopy: () => ({ keyLabel: 'AI Studio API Key', statusReady: 'Ready', btnClearKey: 'Clear Key' }),
+    saveAiTranslateConfig: () => {},
+    buildAiTranslateCard: () => makeEl('div'),
+    document: {
+      createElement: makeEl,
+      querySelector(sel) {
+        if (sel === '#sections .ai-tr-card') return null;
+        if (sel === '#sections .section[data-group-id="thought"] .section-body') return thoughtBody;
+        return null;
+      },
+    },
+  };
+  vm.runInNewContext(html.slice(start, end), sandbox);
+
+  // 1. Cold start: no key yet -> no clear row
+  sandbox.refreshAiTranslateCardInPlace();
+  assert.equal(thoughtBody.children.length, 0);
+
+  // 2. Async load resolves with local stored key -> row mounts with keyMasked
+  sandbox.aiTrState.config = { hasKey: true, hasEnvKey: false, keyMasked: 'AIzaSy••••9999' };
+  sandbox.refreshAiTranslateCardInPlace();
+  assert.equal(thoughtBody.children.length, 1);
+  assert.equal(thoughtBody.children[0].children[0].children[1].textContent, 'AIzaSy••••9999');
+
+  // 3. Clear key resolves -> row disappears immediately
+  sandbox.aiTrState.config = { hasKey: false, hasEnvKey: false, keyMasked: '' };
+  sandbox.refreshAiTranslateCardInPlace();
+  assert.equal(thoughtBody.children.length, 0);
+
+  // 4. Env-only key -> no clearable local key row
+  sandbox.aiTrState.config = { hasKey: true, hasEnvKey: true, keyMasked: 'AIzaSy••••ENV1' };
+  sandbox.refreshAiTranslateCardInPlace();
+  assert.equal(thoughtBody.children.length, 0);
+});

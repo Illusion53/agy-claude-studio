@@ -7244,11 +7244,54 @@
       return out;
     }
 
+    function buildAiTranslateClearKeyRow() {
+      const copy = getAiTrCopy();
+      const keyRow = document.createElement('div');
+      keyRow.className = 'row is-attached-sub';
+      keyRow.setAttribute('data-row-key', 'aiTranslateClearKey');
+      const keyLbl = document.createElement('div');
+      keyLbl.className = 'row-label';
+      const keyName = document.createElement('div');
+      keyName.className = 'row-name';
+      keyName.textContent = copy.keyLabel;
+      const keyDesc = document.createElement('div');
+      keyDesc.className = 'row-desc';
+      keyDesc.textContent = aiTrState.config?.keyMasked || copy.statusReady;
+      keyLbl.append(keyName, keyDesc);
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ai-tr-btn danger';
+      clearBtn.disabled = aiTrState.saving || aiTrState.testing;
+      clearBtn.textContent = copy.btnClearKey;
+      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+      keyRow.append(keyLbl, clearBtn);
+      return keyRow;
+    }
+
+    function hasClearableAiTrKey() {
+      return Boolean(aiTrState.config?.hasKey && !aiTrState.config?.hasEnvKey);
+    }
+
     function refreshAiTranslateCardInPlace() {
       const existing = document.querySelector('#sections .ai-tr-card');
-      if (!existing || !existing.parentElement) return;
-      const nextCard = buildAiTranslateCard();
-      existing.parentElement.replaceChild(nextCard, existing);
+      if (existing && existing.parentElement) {
+        const nextCard = buildAiTranslateCard();
+        existing.parentElement.replaceChild(nextCard, existing);
+        return;
+      }
+      const thoughtBody = document.querySelector('#sections .section[data-group-id="thought"] .section-body');
+      if (!thoughtBody) return;
+      const existingClearRow = thoughtBody.querySelector('[data-row-key="aiTranslateClearKey"]');
+      if (currentConfig?.thoughtTranslate === false && hasClearableAiTrKey()) {
+        const nextRow = buildAiTranslateClearKeyRow();
+        if (existingClearRow && existingClearRow.parentElement) {
+          existingClearRow.parentElement.replaceChild(nextRow, existingClearRow);
+        } else {
+          thoughtBody.appendChild(nextRow);
+        }
+      } else if (existingClearRow && existingClearRow.parentElement) {
+        existingClearRow.parentElement.removeChild(existingClearRow);
+      }
     }
 
     async function loadAiTranslateConfig({ silent = true } = {}) {
@@ -7678,7 +7721,7 @@
 
       actions.append(saveBtn, testBtn);
 
-      if (aiTrState.config.hasKey) {
+      if (hasClearableAiTrKey()) {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'ai-tr-btn danger';
@@ -8358,28 +8401,8 @@
         if (group.id === 'thought') {
           if (cfg.thoughtTranslate !== false) {
             body.appendChild(buildAiTranslateCard());
-          } else if (aiTrState.config?.hasKey) {
-            const copy = getAiTrCopy();
-            const keyRow = document.createElement('div');
-            keyRow.className = 'row is-attached-sub';
-            keyRow.setAttribute('data-row-key', 'aiTranslateClearKey');
-            const keyLbl = document.createElement('div');
-            keyLbl.className = 'row-label';
-            const keyName = document.createElement('div');
-            keyName.className = 'row-name';
-            keyName.textContent = copy.keyLabel;
-            const keyDesc = document.createElement('div');
-            keyDesc.className = 'row-desc';
-            keyDesc.textContent = aiTrState.config.maskedKey || copy.statusReady;
-            keyLbl.append(keyName, keyDesc);
-            const clearBtn = document.createElement('button');
-            clearBtn.type = 'button';
-            clearBtn.className = 'ai-tr-btn danger';
-            clearBtn.disabled = aiTrState.saving || aiTrState.testing;
-            clearBtn.textContent = copy.btnClearKey;
-            clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
-            keyRow.append(keyLbl, clearBtn);
-            body.appendChild(keyRow);
+          } else if (hasClearableAiTrKey()) {
+            body.appendChild(buildAiTranslateClearKeyRow());
           }
         }
         sec.appendChild(body);
