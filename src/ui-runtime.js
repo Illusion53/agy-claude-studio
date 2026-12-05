@@ -56,7 +56,7 @@
       cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
       cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
       cfg.effortSliderStyle === 'off' &&
-      ['glassEffect', 'sidebarGlass', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
+      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
         'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
         'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
         'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry',
@@ -1010,10 +1010,15 @@
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar-compact', cfg.sidebarCompact === true ? 'on' : 'off');
-    const sidebarGlassMode = cfg.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
     const sidebarGlassOpacity = Number.isInteger(cfg.sidebarGlassOpacity)
       ? Math.max(0, Math.min(100, cfg.sidebarGlassOpacity))
-      : 72;
+      : 100;
+    const sidebarGlassMode =
+      cfg.glassEffect !== false && sidebarGlassOpacity < 100
+        ? 'frosted'
+        : palette === 'host'
+        ? 'host'
+        : 'off';
     const sidebarGlassClarity =
       sidebarGlassMode === 'host' || (sidebarGlassMode === 'frosted' && sidebarGlassOpacity <= 55)
         ? 'high'

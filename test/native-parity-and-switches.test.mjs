@@ -20,8 +20,7 @@ const ALL_OFF_CONFIG = {
   language: 'en',
   palette: 'host',
   glassEffect: false,
-  sidebarGlass: false,
-  sidebarGlassOpacity: 72,
+  sidebarGlassOpacity: 100,
   homeLayout: 'off',
   homeRipple: false,
   composerRestyle: false,
@@ -530,7 +529,6 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   ]);
   assert.deepEqual(byId.appearance, [
     'glassEffect',
-    'sidebarGlass',
     'sidebarGlassOpacity',
     'composerRestyle',
     'sidebarRestyle',
@@ -567,7 +565,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota-used' }), false);
 
   for (const [key, parent, off, on] of [
-    ['sidebarGlassOpacity', 'sidebarGlass', false, true],
+    ['sidebarGlassOpacity', 'glassEffect', false, true],
     ['placeholderStyle', 'composerRestyle', false, true], ['homeRipple', 'homeLayout', 'off', 'studio'],
     ['pluginPageTranslate', 'language', 'en', 'ja'],
   ]) {
@@ -578,7 +576,7 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   const thoughtCfg = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
   assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '2/2 on');
   assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: false }, t, false).text, '2/2 on');
-  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/8 on');
+  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/7 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
   assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/8 on');
   assert.equal(api.getGroupBadgeInfo('thought', ALL_OFF_CONFIG, t, false).text, '0/2 on');
@@ -805,7 +803,7 @@ test('all-off owns no resources; the same controller can wake and sleep repeated
     assertIdle();
     assert.equal(dom.observerConstructions(), 0);
     assert.equal(host.hasAttribute('data-ag-cs-rim'), false);
-    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { sidebarGlass: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
+    for (const singleSwitch of [{ fileLinkContextMenu: true }, { conversationFork: true }, { glassEffect: true }, { nativeContextRing: 'hide' }, { quotaAutoRetry: true }, { thoughtTranslate: true }]) {
       ctl.refreshConfig(singleSwitch);
       const active = dom.resources();
       assert.ok(active.observers > 0 && active.timers > 0 && active.document >= 17 && active.window >= 3);
@@ -839,7 +837,7 @@ test('dormancy classification accounts for every default and config validator', 
     assert.equal(disabled({ ...ALL_OFF_CONFIG, [key]: val }), passive.includes(key), key);
   }
   assert.equal(disabled({ ...ALL_OFF_CONFIG, receivePrerelease: false, thoughtTranslate: true }), false, 'thoughtTranslate wakes runtime without receivePrerelease');
-  assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, sidebarGlass: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when both switches are off');
+  assert.equal(disabled({ ...ALL_OFF_CONFIG, conversationFork: false, glassEffect: false, sidebarGlassOpacity: 40 }), true, 'non-default sidebarGlassOpacity stays dormant when glassEffect is off');
 });
 
 test('disabled orchestrator removes its switch before any Fiber access or model persistence', () => {

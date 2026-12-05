@@ -361,8 +361,8 @@ function createDockHostSandbox() {
 
 function createStudioThemeSandbox({
   palette = 'host',
-  sidebarGlass = false,
-  sidebarGlassOpacity = 72,
+  glassEffect = true,
+  sidebarGlassOpacity = 100,
   prefersDark = true,
   initialRootVars = {},
   bodyBackgroundColor = 'rgb(250, 250, 250)',
@@ -414,7 +414,7 @@ function createStudioThemeSandbox({
 
   let curPrefersDark = prefersDark;
   const sandbox = {
-    currentConfig: { palette, sidebarGlass, sidebarGlassOpacity },
+    currentConfig: { palette, glassEffect, sidebarGlassOpacity },
     document: { documentElement: rootEl, body: bodyEl },
     getComputedStyle(el) {
       if (el === rootEl) {
@@ -592,7 +592,8 @@ test('syncHostThemeAttr ignores /preload.js #fafafa fallback when --background i
   // 1. Bug 2 regression: --background unset + body resolves /preload.js fallback rgb(250, 250, 250) + dark OS matchMedia -> dark
   const darkHost = createStudioThemeSandbox({
     palette: 'host',
-    sidebarGlass: false,
+    glassEffect: true,
+    sidebarGlassOpacity: 100,
     prefersDark: true,
     initialRootVars: {},
     bodyBackgroundColor: 'rgb(250, 250, 250)',
@@ -614,7 +615,8 @@ test('syncHostThemeAttr ignores /preload.js #fafafa fallback when --background i
   // 2. Genuine light host explicitly injects --background: #fafafa even when OS prefers dark -> light!
   const genuineLightHost = createStudioThemeSandbox({
     palette: 'host',
-    sidebarGlass: false,
+    glassEffect: true,
+    sidebarGlassOpacity: 100,
     prefersDark: true,
     initialRootVars: { '--background': '#fafafa' },
     bodyBackgroundColor: 'rgb(250, 250, 250)',
@@ -629,7 +631,7 @@ test('syncHostThemeAttr ignores /preload.js #fafafa fallback when --background i
 test('Studio ag-cs:host-theme listener validates origin/payload, applies host CSS vars safely, preserves native vars & sidebarGlass clarity, and tracks theme transitions', () => {
   const studio = createStudioThemeSandbox({
     palette: 'host',
-    sidebarGlass: true,
+    glassEffect: true,
     sidebarGlassOpacity: 72,
     prefersDark: false,
     initialRootVars: { '--card': '#native-card' },
@@ -708,7 +710,7 @@ test('Studio ag-cs:host-theme listener validates origin/payload, applies host CS
   assert.equal(studio.rootEl.getAttribute('data-theme'), 'light');
 
   // Switch host theme from light solid (#fafafa) -> dark transparent wallpaper (transparent + hostTheme: dark)
-  studio.sandbox.currentConfig = { palette: 'host', sidebarGlass: false, sidebarGlassOpacity: 72 };
+  studio.sandbox.currentConfig = { palette: 'host', glassEffect: true, sidebarGlassOpacity: 100 };
   studio.setBodyBgColor('rgba(0, 0, 0, 0)');
   studio.dispatchMessage({
     source: studio.parentWin,

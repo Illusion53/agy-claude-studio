@@ -1,10 +1,9 @@
 {
-  "configSchemaVersion": 2,
+  "configSchemaVersion": 3,
   "language": "zh-CN",
   "palette": "claude",
   "glassEffect": true,
-  "sidebarGlass": false,
-  "sidebarGlassOpacity": 72,
+  "sidebarGlassOpacity": 100,
   "homeLayout": "studio",
   "homeRipple": true,
   "composerRestyle": true,

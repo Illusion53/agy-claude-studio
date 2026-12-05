@@ -135,15 +135,14 @@ function atomicWriteFileSync(filePath, content) {
   }
 }
 
-const CURRENT_CONFIG_SCHEMA_VERSION = 2;
+const CURRENT_CONFIG_SCHEMA_VERSION = 3;
 
 const DEFAULT_CONFIG = {
   configSchemaVersion: CURRENT_CONFIG_SCHEMA_VERSION,
   language: 'zh-CN',
   palette: 'claude',
   glassEffect: true,
-  sidebarGlass: false,
-  sidebarGlassOpacity: 72,
+  sidebarGlassOpacity: 100,
   homeLayout: 'studio',
   homeRipple: true,
   composerRestyle: true,
@@ -195,7 +194,6 @@ const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
   palette: ['obsidian', 'obsidian-dark', 'claude', 'claude-dark', 'host'],
   glassEffect: 'boolean',
-  sidebarGlass: 'boolean',
   homeLayout: ['studio', 'classic', 'off'],
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
@@ -378,6 +376,15 @@ function sanitizeConfig(raw) {
   if (!Number.isInteger(out.sidebarGlassOpacity) || out.sidebarGlassOpacity < 0 || out.sidebarGlassOpacity > 100) {
     out.sidebarGlassOpacity = DEFAULT_CONFIG.sidebarGlassOpacity;
   }
+  // Legacy callers passing sidebarGlass without schema v3: preserve explicit true (defaulting to 72%),
+  // and map explicit false to 100% solid so unified glassEffect never turns solid sidebars translucent.
+  if (raw && typeof raw === 'object' && 'sidebarGlass' in raw) {
+    if (raw.sidebarGlass === true && !Number.isInteger(raw.sidebarGlassOpacity)) {
+      out.sidebarGlassOpacity = 72;
+    } else if (raw.sidebarGlass === false) {
+      out.sidebarGlassOpacity = 100;
+    }
+  }
   out.compactCustomText =
     typeof out.compactCustomText === 'string' ? out.compactCustomText.replace(/\0/g, '').slice(0, 600) : '';
   out.configSchemaVersion =
@@ -394,10 +401,26 @@ function upgradePersistedConfig(raw) {
       : 1;
   const config = sanitizeConfig(raw);
   let migrated = false;
-  if (prevSchema < CURRENT_CONFIG_SCHEMA_VERSION) {
+  if (prevSchema < 2) {
     // Schema v2: independent 3-column Claude Studio dock no longer blocks browser/files/terminal,
     // so enable pinRightPane ('studio') once when upgrading from v1 configs.
     config.pinRightPane = 'studio';
+    migrated = true;
+  }
+  if (prevSchema < 3) {
+    // Schema v3: unified glassEffect + sidebarGlassOpacity (100 = solid, <100 = frosted).
+    // Preserve translucent opacity only for users who explicitly had sidebarGlass: true.
+    if (raw && typeof raw === 'object' && raw.sidebarGlass === true) {
+      config.glassEffect = true;
+      config.sidebarGlassOpacity = Number.isInteger(raw.sidebarGlassOpacity)
+        ? Math.max(0, Math.min(100, raw.sidebarGlassOpacity))
+        : 72;
+    } else {
+      config.sidebarGlassOpacity = 100;
+    }
+    migrated = true;
+  }
+  if (migrated || prevSchema < CURRENT_CONFIG_SCHEMA_VERSION) {
     config.configSchemaVersion = CURRENT_CONFIG_SCHEMA_VERSION;
     migrated = true;
   }

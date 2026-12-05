@@ -940,6 +940,20 @@
       border-top: 1px solid var(--divider-col);
     }
     .row:first-of-type { border-top: none; padding-top: 6px; }
+    .row.is-attached-sub {
+      border-top: none;
+      padding-top: 2px;
+      padding-bottom: 12px;
+      gap: 6px;
+    }
+    .row.is-attached-sub .row-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-fg);
+    }
+    .row.is-attached-sub .row-desc {
+      font-size: 11px;
+    }
     .row.is-dimmed {
       opacity: 0.42;
       transition: opacity 150ms ease;
@@ -4438,9 +4452,8 @@
           thoughtAutoExpand: ['默认展开思考过程', '保持思考过程展开，便于连续阅读译文'],
           homeLayout: ['首页布局', '新会话首页样式：用量看板 / 经典居中 / 原生', [['studio', '用量看板'], ['classic', '经典居中'], ['off', '原生首页']]],
           palette: ['主题配色', '直接选用浅色/深色主题（跨宿主明暗生效），或选跟随宿主保留原生配色', PALETTE_OPTS['zh-CN']],
-          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框、看图悬浮胶囊及聚焦柔光环'],
-          sidebarGlass: ['侧边栏毛玻璃背景', '「跟随宿主」配色时自动透底；开启后可为 Claude / 黑曜石等主题启用半透明毛玻璃，适配壁纸插件'],
-          sidebarGlassOpacity: ['侧边栏背景不透明度', '调节毛玻璃底色浓度（0% 为纯透底，100% 为实色）；浮层菜单与弹窗始终保持高不透明清晰可读'],
+          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框及柔光环，并可调节侧边栏背景不透明度适配壁纸'],
+          sidebarGlassOpacity: ['侧边栏不透明度', '100% 为实色，调低启用半透明毛玻璃（0% 纯透底）；「跟随宿主」配色自动透底'],
           logoInk: ['Logo 颜色', '左上角应用图标与首页标志显示为主色调、文字色或原生图标', [['accent', '主题强调色'], ['foreground', '跟随文字色'], ['host', '原生图标']]],
           sidebarRestyle: ['侧边栏美化', '套用 Claude 风格侧栏行高与悬停高亮'],
           sidebarCompact: ['侧边栏紧凑模式', '同时收紧左侧列表与 Studio 面板间距，同屏显示更多内容'],
@@ -4633,9 +4646,8 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，便於連續閱讀譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接選用淺色/深色主題（跨宿主明暗生效），或選跟隨宿主保留原生配色', PALETTE_OPTS['zh-TW']],
-          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框、看圖懸浮膠囊及聚焦柔光環'],
-          sidebarGlass: ['側邊欄毛玻璃背景', '「跟隨宿主」配色時自動透底；開啟後可為 Claude / 黑曜石等主題啟用半透明毛玻璃，適配桌布外掛'],
-          sidebarGlassOpacity: ['側邊欄背景不透明度', '調整毛玻璃底色濃度（0% 為純透底，100% 為實色）；浮層選單與彈窗始終維持高不透明清晰可讀'],
+          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框及柔光環，並可調整側邊欄背景不透明度適配桌布'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 為實色，調低啟用半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示與首頁標誌顯示為主色調、文字色或原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高與懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '同時收緊左側清單與 Studio 面板間距，同屏顯示更多內容'],
@@ -4828,9 +4840,8 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，方便連續睇譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接揀淺色/深色主題（跨宿主明暗生效），或者揀跟隨宿主保留原生配色', PALETTE_OPTS.yue],
-          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框、睇圖懸浮膠囊同聚焦柔光環'],
-          sidebarGlass: ['側邊欄毛玻璃背景', '「跟隨宿主」配色時自動透底；開啟後可以為 Claude / 黑曜石等主題啟用半透明毛玻璃，適配牆紙外掛'],
-          sidebarGlassOpacity: ['側邊欄背景不透明度', '調校毛玻璃底色濃度（0% 為純透底，100% 為實色）；浮層選單同彈窗始終保持高不透明清晰易讀'],
+          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框同柔光環，仲可以調校側邊欄不透明度適配牆紙'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 係實色，調低就開啟半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示同首頁標誌顯示為主色調、文字色定原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高同懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '一齊收窄左邊列表同 Studio 面板間距，一屏睇多啲內容'],
@@ -5023,9 +5034,8 @@
           thoughtAutoExpand: ['Auto-Expand Thoughts', 'Keep thought summaries open for continuous translated reading'],
           homeLayout: ['Home Layout', 'New-chat home style: Usage Dashboard / Classic / Native', [['studio', 'Usage Dashboard'], ['classic', 'Classic'], ['off', 'Native']]],
           palette: ['Color Palette', 'Pick an explicit light or dark palette regardless of host theme, or keep Host Native', PALETTE_OPTS.en],
-          glassEffect: ['Frosted Glass Effect', 'Frosted surfaces with 1px specular borders, floating media pills & focus halos'],
-          sidebarGlass: ['Sidebar Frosted Glass', 'Auto-transparent in Host Native palette; enable to apply adjustable frosted glass to Claude, Obsidian & Host palettes for wallpaper plugins'],
-          sidebarGlassOpacity: ['Sidebar Background Opacity', 'Adjust frosted tint concentration (0% pure passthrough, 100% solid); menus and popovers stay high-opacity for readability'],
+          glassEffect: ['Frosted Glass Effect', 'Frosted borders, floating media pills & focus halos, plus adjustable sidebar opacity for wallpapers'],
+          sidebarGlassOpacity: ['Sidebar Opacity', '100% solid; lower for translucent frosted glass (0% pure passthrough). Host palette stays auto-transparent'],
           logoInk: ['Logo Color', 'Tint the top-left app icon and home mark with accent, text color, or keep the native icon', [['accent', 'Accent Color'], ['foreground', 'Text Color'], ['host', 'Native Icon']]],
           sidebarRestyle: ['Claude Sidebar Style', 'Apply Claude-style sidebar row height and hover highlight'],
           sidebarCompact: ['Compact Sidebar', 'Tighter spacing for both the chat sidebar and Studio panel'],
@@ -5218,9 +5228,8 @@
           thoughtAutoExpand: ['思考プロセスを自動展開', '思考サマリーを開いたままにし、訳文を続けて読みやすくします'],
           homeLayout: ['ホームレイアウト', '新規チャット画面：使用量ダッシュボード / クラシック / 標準', [['studio', '使用量ボード'], ['classic', 'クラシック'], ['off', '標準']]],
           palette: ['テーマ配色', 'ホストの明暗に関係なくライト／ダーク配色を直接指定、またはホスト標準を維持', PALETTE_OPTS.ja],
-          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルのすりガラス＆高光枠、画像プレビューカプセル、フォーカス光輪'],
-          sidebarGlass: ['サイドバーすりガラス背景', '「ホスト標準」配色時は自動で透過；有効にすると Claude / Obsidian 等のテーマにも半透明すりガラスを適用します'],
-          sidebarGlassOpacity: ['サイドバー背景の不透明度', 'すりガラスの濃さを調整（0% で完全透過、100% で不透明）；メニューやポップアップは高い不透明度を維持します'],
+          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルの高光枠＆フォーカス光輪と、壁紙向けのサイドバー不透明度調整'],
+          sidebarGlassOpacity: ['サイドバー不透明度', '100% で不透明、下げると半透明すりガラス（0% 完全透過）。ホスト配色は自動透過'],
           logoInk: ['ロゴの色', '左上のアプリアイコンとホームロゴをアクセント色・文字色・標準アイコンから選択', [['accent', 'アクセント色'], ['foreground', '文字色'], ['host', '標準アイコン']]],
           sidebarRestyle: ['サイドバー最適化', 'Claude 風の行高とホバーハイライトを適用'],
           sidebarCompact: ['コンパクトサイドバー', 'サイドバーと Studio パネルの余白を詰めてより多く表示'],
@@ -5365,7 +5374,7 @@
         id: 'appearance',
         iconKey: 'appearance',
         titleKey: 'grpAppearance',
-        keys: ['glassEffect', 'sidebarGlass', 'sidebarGlassOpacity', 'composerRestyle', 'sidebarRestyle', 'placeholderStyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        keys: ['glassEffect', 'sidebarGlassOpacity', 'composerRestyle', 'sidebarRestyle', 'placeholderStyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
         subgroups: [
           { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
           { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
@@ -5982,13 +5991,18 @@
           document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : prefersLight ? 'light' : 'dark');
         }
       } finally {
-        const glassMode = currentConfig?.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
         const previewOpacity =
           typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity)
             ? sidebarGlassDraftOpacity
             : currentConfig?.sidebarGlassOpacity;
         const rawOpacity = Number(previewOpacity);
-        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 72;
+        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 100;
+        const glassMode =
+          currentConfig?.glassEffect !== false && glassOpacity < 100
+            ? 'frosted'
+            : palette === 'host'
+            ? 'host'
+            : 'off';
         document.documentElement.setAttribute('data-sidebar-glass', glassMode);
         const glassClarity =
           glassMode === 'host' || (glassMode === 'frosted' && glassOpacity <= 55)
@@ -6828,7 +6842,7 @@
     }
 
     function isRowDimmed(key, cfg) {
-      if (key === 'sidebarGlassOpacity' && !cfg?.sidebarGlass) return true;
+      if (key === 'sidebarGlassOpacity' && cfg?.glassEffect === false) return true;
       if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
       if (key === 'homeRipple' && cfg?.homeLayout === 'off') return true;
       if (key === 'pluginPageTranslate' && cfg?.language === 'en') return true;
@@ -6870,7 +6884,6 @@
       if (groupId === 'appearance') {
         const flags = [
           cfg.glassEffect !== false,
-          Boolean(cfg.sidebarGlass),
           Boolean(cfg.composerRestyle),
           Boolean(cfg.sidebarRestyle),
           cfg.placeholderStyle !== 'host',
@@ -7926,10 +7939,11 @@
           }
 
           if (key === 'sidebarGlassOpacity') {
+            if (cfg.glassEffect === false) continue;
             const rawOp = Number(cfg.sidebarGlassOpacity);
-            const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 72;
+            const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 100;
             const rangeRow = document.createElement('div');
-            rangeRow.className = 'row is-stacked' + (dimmed ? ' is-dimmed' : '');
+            rangeRow.className = 'row is-stacked is-attached-sub';
             rangeRow.setAttribute('data-row-key', key);
 
             const rangeLabel = document.createElement('div');
@@ -7957,7 +7971,6 @@
             slider.max = '100';
             slider.step = '1';
             slider.value = String(curOpacity);
-            slider.disabled = dimmed;
             slider.setAttribute('aria-label', labelText);
             slider.style.setProperty('--range-pct', `${curOpacity}%`);
             slider.addEventListener('pointerdown', () => {
@@ -7984,16 +7997,7 @@
               sidebarGlassDraftOpacity = v;
               valBadge.textContent = `${v}%`;
               slider.style.setProperty('--range-pct', `${v}%`);
-              if (currentConfig?.sidebarGlass) {
-                document.documentElement.style?.setProperty?.('--sidebar-glass-alpha', (v / 100).toFixed(2));
-                document.documentElement.style?.setProperty?.(
-                  '--sidebar-glass-filter',
-                  v > 0 && v < 100 ? 'blur(16px) saturate(1.12)' : 'none'
-                );
-                const clarity = v <= 55 ? 'high' : v < 85 ? 'mid' : '';
-                if (clarity) document.documentElement.setAttribute('data-sidebar-glass-clarity', clarity);
-                else document.documentElement.removeAttribute('data-sidebar-glass-clarity');
-              }
+              syncHostThemeAttr();
             });
             slider.addEventListener('change', () => {
               sidebarGlassDragging = false;
