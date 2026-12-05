@@ -3069,9 +3069,12 @@ html[data-ag-cs-style] #ag-cs-settings-sec [data-ag-cs-row="palette"] [role="gro
   box-sizing: border-box;
   padding: 5px 9px;
   border-radius: 9px;
-  background: #242424;
-  color: #fff;
-  box-shadow: 0 2px 8px #0004;
+  border: 1px solid var(--ag-cs-border-2, var(--border, rgba(128, 128, 128, 0.25)));
+  background: color-mix(in srgb, var(--ag-cs-popover-bg, var(--popover, var(--background, #ffffff))) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--foreground, #141413);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   text-align: start;
   white-space: pre;
   font-size: 11px;

@@ -4777,7 +4777,7 @@
                           <span style="color:${qCol};font-weight:600">${escapeHtml(ui.remShort || 'Rem')} ${qPct.toFixed(1)}%</span>
                         </div>
                         ${windows.isDual
-                          ? `<div class="ag-cs-ctx-quota-buckets">${quotaBucketBar(windows.inner, ui.quota5hTag, lang)}${quotaBucketBar(windows.outer, ui.weeklyLabel, lang)}</div>`
+                          ? `<div class="ag-cs-ctx-quota-buckets">${quotaBucketBar(windows.inner, ui.quota5hTag, lang)}${quotaBucketBar(windows.outer, ui.weeklyLabel, lang)}</div>${membersBadge ? `<div class="ag-cs-ctx-quota-sub">${membersBadge}</div>` : ''}`
                           : `<div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
                         <div class="ag-cs-ctx-quota-sub">
                           <span>${typeof single?.remainingPct === 'number' ? `${escapeHtml(singleLabel)}: ${single.remainingPct.toFixed(1)}%${reset ? ` (${escapeHtml(reset)})` : ''}` : ''}</span>${membersBadge}
