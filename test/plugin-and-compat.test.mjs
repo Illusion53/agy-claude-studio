@@ -5371,7 +5371,7 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
       querySelector: (sel) => (sel === '.section-head' ? head : null),
     };
   };
-  const groupIds = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs'];
+  const groupIds = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'thought', 'notify', 'updates', 'labs'];
   const secMap = new Map(groupIds.map((id) => [id, makeSectionEl(id)]));
   const ovNotifySec = makeSectionEl('ovNotify');
   const panelSettings = { querySelectorAll: () => Array.from(secMap.values()) };
@@ -5406,15 +5406,20 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   `;
   const api = vm.runInNewContext(script, sandbox);
 
-  // 1. Verify 9-rail setting item placements (including Labs below Updates)
+  // 1. Verify 10-rail setting item placements (standalone thought translation + Labs preserved below Updates)
   assert.deepEqual(Array.from(api.ALL_SETTINGS_GROUP_IDS), groupIds);
   assert.equal(api.SETTINGS_RAIL_DIVIDER_BEFORE.has('telemetry'), true);
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.keys]));
+  const subById = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.subgroups || []]));
   assert.deepEqual(Array.from(byId.translation), ['language', 'pluginPageTranslate']);
-  assert.deepEqual(Array.from(byId.labs), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
+  assert.deepEqual(Array.from(byId.thought), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
+  assert.deepEqual(Array.from(byId.labs), []);
+  assert.deepEqual(Array.from(byId.basics), ['pinRightPane', 'palette', 'homeLayout', 'sidebarCompact']);
   assert.equal(byId.basics[0], 'pinRightPane', 'pinRightPane must be the first item in basics');
   assert.ok(!byId.telemetry.includes('pinRightPane'), 'pinRightPane must no longer be in telemetry');
   assert.ok(byId.appearance.includes('composerRestyle'), 'composerRestyle must be in appearance');
+  assert.ok(!byId.appearance.includes('stepTimelineStyle'), 'stepTimelineStyle must be in efficiency reading clarity');
+  assert.ok(!byId.appearance.includes('sidebarCompact'), 'sidebarCompact must be in basics');
   assert.ok(!byId.efficiency.includes('composerRestyle'), 'composerRestyle must no longer be in efficiency');
   for (const k of ['mascot', 'smoothCaret', 'homeRipple', 'geminiLoader']) {
     assert.ok(byId.motion.includes(k), `${k} must be in motion`);
@@ -5425,9 +5430,23 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
     assert.ok(byId.appearance.includes(k), `${k} must be in appearance`);
     assert.ok(!byId.efficiency.includes(k), `${k} must no longer be in efficiency`);
   }
-  for (const k of ['orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'quotaAutoRetry', 'compactEnhance', 'compactPreset']) {
+  for (const k of ['stepTimelineStyle', 'workedForSummary', 'orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'quotaAutoRetry', 'compactEnhance', 'compactPreset']) {
     assert.ok(byId.efficiency.includes(k), `${k} must be in efficiency`);
   }
+  assert.deepEqual(
+    Array.from(subById.appearance).map((s) => ({ beforeKey: s.beforeKey, titleKey: s.titleKey })),
+    [
+      { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
+      { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
+    ]
+  );
+  assert.deepEqual(
+    Array.from(subById.efficiency).map((s) => ({ beforeKey: s.beforeKey, titleKey: s.titleKey })),
+    [
+      { beforeKey: 'stepTimelineStyle', titleKey: 'subReadingClarity' },
+      { beforeKey: 'orchestratorSwitch', titleKey: 'subWorkflowTools' },
+    ]
+  );
 
   const getOpenSettings = () => groupIds.filter((id) => !secMap.get(id).classList.contains('is-collapsed'));
 
@@ -5480,6 +5499,15 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify']));
   const migratedUpdates = api.loadCollapsedGroups();
   assert.deepEqual(groupIds.filter((id) => !migratedUpdates.has(id)), ['updates']);
+
+  // 11. 9-rail -> 10-rail upgrade preserves existing open tab ('updates' / 'notify' / 'labs') without hijacking to new 'thought'
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'labs']));
+  const migrated9To10 = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !migrated9To10.has(id)), ['updates']);
+  // Explicit 'thought' open state is preserved cleanly
+  storage.set('agCsStudioCollapsedGroups', JSON.stringify(['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs']));
+  const explicitThought = api.loadCollapsedGroups();
+  assert.deepEqual(groupIds.filter((id) => !explicitThought.has(id)), ['thought']);
 });
 
 test('configSchemaVersion v2 enables pinRightPane once on upgrade while respecting later manual off, and 5-lang /compact presets stay synced & <=600 chars', () => {

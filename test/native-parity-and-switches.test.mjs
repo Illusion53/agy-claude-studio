@@ -522,14 +522,18 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   }
 
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, Array.from(g.keys)]));
+  assert.deepEqual(byId.basics, [
+    'pinRightPane',
+    'palette',
+    'homeLayout',
+    'sidebarCompact',
+  ]);
   assert.deepEqual(byId.appearance, [
     'glassEffect',
     'sidebarGlass',
     'sidebarGlassOpacity',
     'composerRestyle',
-    'stepTimelineStyle',
     'sidebarRestyle',
-    'sidebarCompact',
     'placeholderStyle',
     'logoInk',
     'periodicSelector',
@@ -537,15 +541,22 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     'effortAccent',
   ]);
   assert.deepEqual(byId.efficiency, [
+    'stepTimelineStyle',
+    'workedForSummary',
     'orchestratorSwitch',
     'toolbarPluginPin',
     'fileLinkContextMenu',
-    'workedForSummary',
     'conversationFork',
     'quotaAutoRetry',
     'compactEnhance',
     'compactPreset',
   ]);
+  assert.deepEqual(byId.thought, [
+    'thoughtTranslate',
+    'thoughtAutoTranslate',
+    'thoughtAutoExpand',
+  ]);
+  assert.deepEqual(byId.labs, []);
   assert.equal(api.SUB_ROW_KEYS.size, 0, 'all dependent rows use flat full-width Claude style');
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
@@ -564,13 +575,22 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
     assert.equal(api.isRowDimmed(key, { [parent]: on }), false);
   }
   const t = api.TEXTS.en;
-  const labs = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
-  assert.equal(api.getGroupBadgeInfo('labs', labs, t, false).text, '0/2 on');
-  assert.equal(api.getGroupBadgeInfo('labs', { ...labs, receivePrerelease: true }, t, false).text, '2/2 on');
-  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/10 on');
+  const thoughtCfg = { thoughtTranslate: true, thoughtAutoTranslate: true, thoughtAutoExpand: true };
+  assert.equal(api.getGroupBadgeInfo('thought', thoughtCfg, t, false).text, '0/2 on');
+  assert.equal(api.getGroupBadgeInfo('thought', { ...thoughtCfg, receivePrerelease: true }, t, false).text, '2/2 on');
+  assert.equal(api.getGroupBadgeInfo('appearance', ALL_OFF_CONFIG, t, false).text, '0/8 on');
   assert.equal(api.getGroupBadgeInfo('motion', ALL_OFF_CONFIG, t, false).text, '0/4 on');
-  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/7 on');
-  assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0/2 on');
+  assert.equal(api.getGroupBadgeInfo('efficiency', ALL_OFF_CONFIG, t, false).text, '0/8 on');
+  assert.equal(api.getGroupBadgeInfo('thought', ALL_OFF_CONFIG, t, false).text, '0/2 on');
+  assert.equal(api.getGroupBadgeInfo('labs', ALL_OFF_CONFIG, t, false).text, '0');
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const loc = api.TEXTS[lang];
+    assert.ok(loc.grpThought, `${lang} must define grpThought`);
+    assert.ok(loc.thoughtGateDesc, `${lang} must define thoughtGateDesc`);
+    for (const sk of ['subSurfaceSkin', 'subModelWidgets', 'subReadingClarity', 'subWorkflowTools']) {
+      assert.ok(loc[sk], `${lang} must define ${sk}`);
+    }
+  }
 });
 
 test('all-switches-off runtime leaves zero quota retry widget, zero compact hint, zero glyph/home-sheet tags, zero titleBarOverlay calls, and zero planner mutations', async () => {
