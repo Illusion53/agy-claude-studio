@@ -561,6 +561,7 @@
     return {
       svc,
       router,
+      store,
       cascadeId,
       nativeForkEnabled,
       isBattleConversation,
@@ -654,6 +655,125 @@
     return false;
   }
 
+  function getConversationDisplayTitle(summary) {
+    if (!summary || typeof summary !== 'object') return '';
+    const annTitle = typeof summary.annotations?.title === 'string' ? summary.annotations.title.trim() : '';
+    if (annTitle) return annTitle;
+    const rawSummary = typeof summary.summary === 'string' ? summary.summary.trim() : '';
+    return rawSummary;
+  }
+
+  function collectAllSummariesFromStoreState(state) {
+    const out = {};
+    if (!state || typeof state !== 'object') return out;
+    const ts = state.trajectorySummaries;
+    if (!ts || typeof ts !== 'object') return out;
+    const sources = [ts.externalSummaries, ts.summaries];
+    for (let i = 0; i < sources.length; i += 1) {
+      const src = sources[i];
+      if (!src || typeof src !== 'object') continue;
+      for (const k of Object.keys(src)) {
+        const val = src[k];
+        if (val && typeof val === 'object') out[k] = val;
+      }
+    }
+    return out;
+  }
+
+  function buildForkedTitle(sourceTitle, existingTitles = []) {
+    const raw = String(sourceTitle || '').trim();
+    if (!raw) return '';
+    const suffixMatch = raw.match(/^(.*?)\s*\(Fork(?:\s+(\d+))?\)$/i);
+    const base = suffixMatch && suffixMatch[1].trim() ? suffixMatch[1].trim() : raw;
+    let nextNum = 1;
+    if (suffixMatch && suffixMatch[1].trim()) {
+      const parsed = suffixMatch[2] ? parseInt(suffixMatch[2], 10) : 1;
+      nextNum = Number.isInteger(parsed) && parsed >= 1 ? parsed + 1 : 2;
+    }
+
+    const taken = new Set();
+    if (Array.isArray(existingTitles) || existingTitles instanceof Set) {
+      for (const t of existingTitles) {
+        const norm = String(t || '').trim().toLowerCase();
+        if (norm) taken.add(norm);
+      }
+    }
+
+    const formatCandidate = (n) => (n <= 1 ? `${base} (Fork)` : `${base} (Fork ${n})`);
+    let candidate = formatCandidate(nextNum);
+    let guard = 0;
+    while (taken.has(candidate.toLowerCase()) && guard < 99) {
+      nextNum += 1;
+      guard += 1;
+      candidate = formatCandidate(nextNum);
+    }
+    return candidate;
+  }
+
+  async function renameForkedConversation({
+    svc,
+    newCascadeId,
+    sourceTitle,
+    existingTitles = [],
+    retryDelayMs = 250,
+  } = {}) {
+    const cid = String(newCascadeId || '').trim();
+    if (!cid || !svc || typeof svc.updateConversationAnnotations !== 'function') {
+      return { ok: false, title: '' };
+    }
+    const nextTitle = buildForkedTitle(sourceTitle, existingTitles);
+    if (!nextTitle) return { ok: false, title: '' };
+
+    const attempt = async () => {
+      await svc.updateConversationAnnotations(cid, { title: nextTitle }, true);
+      return true;
+    };
+
+    try {
+      await attempt();
+      return { ok: true, title: nextTitle };
+    } catch {}
+
+    if (retryDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+    try {
+      await attempt();
+      return { ok: true, title: nextTitle };
+    } catch {
+      return { ok: false, title: nextTitle };
+    }
+  }
+
+  function extractForkLineageMap(storeState) {
+    const lineage = new Map();
+    const all = collectAllSummariesFromStoreState(storeState);
+    for (const cid of Object.keys(all)) {
+      const summary = all[cid];
+      if (!summary || typeof summary !== 'object') continue;
+      if (summary.trajectoryMetadata?.isBattleModeFork === true) continue;
+      const parentId =
+        typeof summary.forkParentConversationId === 'string'
+          ? summary.forkParentConversationId.trim()
+          : '';
+      if (!parentId) continue;
+      const parentSummary = all[parentId] || null;
+      const parentTitle = getConversationDisplayTitle(parentSummary);
+      lineage.set(cid, { parentId, parentTitle });
+    }
+    return lineage;
+  }
+
+  function formatForkParentTooltip(parentTitle, ui = {}) {
+    const clean = String(parentTitle || '').trim();
+    if (clean) {
+      if (typeof ui.forkedFromTitle === 'function') return ui.forkedFromTitle(clean);
+      const prefix = typeof ui.forkedFromPrefix === 'string' && ui.forkedFromPrefix ? ui.forkedFromPrefix : 'Forked from: ';
+      return prefix + clean;
+    }
+    return (typeof ui.forkedBadgeTooltip === 'string' && ui.forkedBadgeTooltip) || 'Forked conversation';
+  }
+
   return {
     isNativeForkFlagEnabled,
     hasNativeForkButton,
@@ -666,5 +786,11 @@
     extractNewCascadeId,
     classifyForkError,
     navigateToForkedConversation,
+    getConversationDisplayTitle,
+    collectAllSummariesFromStoreState,
+    buildForkedTitle,
+    renameForkedConversation,
+    extractForkLineageMap,
+    formatForkParentTooltip,
   };
 });
