@@ -399,6 +399,9 @@ function createSimulatedRuntimeEnv({
         this.children.push(child);
         return child;
       },
+      append(...nodes) {
+        for (const n of nodes) this.appendChild(n);
+      },
       insertBefore(child, ref) {
         if (!ref) return this.appendChild(child);
         if (child.parentElement) {

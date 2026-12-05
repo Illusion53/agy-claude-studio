@@ -173,17 +173,16 @@ function createHostSandbox() {
   };
 }
 
-test('cdp schema, validateConfigSetting, sanitizeConfig, and config.example.json support sidebarGlass & sidebarGlassOpacity', () => {
-  assert.equal(cdp.DEFAULT_CONFIG.sidebarGlass, false);
-  assert.equal(cdp.DEFAULT_CONFIG.sidebarGlassOpacity, 72);
-  assert.equal(cdp.CONFIG_VALIDATORS.sidebarGlass, 'boolean');
+test('cdp schema, validateConfigSetting, sanitizeConfig, v2->v3 migration, and config.example.json support unified glassEffect & sidebarGlassOpacity', () => {
+  assert.equal(cdp.DEFAULT_CONFIG.glassEffect, true);
+  assert.equal(cdp.DEFAULT_CONFIG.sidebarGlass, undefined);
+  assert.equal(cdp.DEFAULT_CONFIG.sidebarGlassOpacity, 100);
+  assert.equal(cdp.CONFIG_VALIDATORS.glassEffect, 'boolean');
+  assert.equal(cdp.CONFIG_VALIDATORS.sidebarGlass, undefined);
 
-  assert.equal(CONFIG_EXAMPLE.sidebarGlass, false);
-  assert.equal(CONFIG_EXAMPLE.sidebarGlassOpacity, 72);
-
-  assert.equal(cdp.validateConfigSetting('sidebarGlass', true), true);
-  assert.equal(cdp.validateConfigSetting('sidebarGlass', false), true);
-  assert.equal(cdp.validateConfigSetting('sidebarGlass', 'yes'), false);
+  assert.equal(CONFIG_EXAMPLE.glassEffect, true);
+  assert.equal(CONFIG_EXAMPLE.sidebarGlass, undefined);
+  assert.equal(CONFIG_EXAMPLE.sidebarGlassOpacity, 100);
 
   for (const valid of [0, 5, 72, 100]) {
     assert.equal(cdp.validateConfigSetting('sidebarGlassOpacity', valid), true, `accepts ${valid}`);
@@ -191,19 +190,55 @@ test('cdp schema, validateConfigSetting, sanitizeConfig, and config.example.json
   }
   for (const invalid of [-1, 101, 50.5, '72', null, NaN]) {
     assert.equal(cdp.validateConfigSetting('sidebarGlassOpacity', invalid), false, `rejects ${String(invalid)}`);
-    assert.equal(cdp.sanitizeConfig({ sidebarGlassOpacity: invalid }).sidebarGlassOpacity, 72);
+    assert.equal(cdp.sanitizeConfig({ sidebarGlassOpacity: invalid }).sidebarGlassOpacity, 100);
   }
+
+  // Legacy schema v2 -> v3 migration:
+  // 1) sidebarGlass: true preserves user opacity (e.g. 0 or 72) and keeps glassEffect on
+  const kept = cdp.upgradePersistedConfig({ configSchemaVersion: 2, pinRightPane: 'off', sidebarGlass: true, sidebarGlassOpacity: 35 });
+  assert.equal(kept.migrated, true);
+  assert.equal(kept.config.configSchemaVersion, 3);
+  assert.equal(kept.config.pinRightPane, 'off', 'v2 -> v3 must not overwrite manual pinRightPane:off');
+  assert.equal(kept.config.glassEffect, true);
+  assert.equal(kept.config.sidebarGlassOpacity, 35);
+
+  // 2) sidebarGlass: false resets legacy default 72 -> 100 solid so non-wallpaper users stay opaque
+  const solid = cdp.upgradePersistedConfig({ configSchemaVersion: 2, sidebarGlass: false, sidebarGlassOpacity: 72 });
+  assert.equal(solid.migrated, true);
+  assert.equal(solid.config.configSchemaVersion, 3);
+  assert.equal(solid.config.sidebarGlassOpacity, 100);
+
+  // 3) 100% solid edge case: legacy glassEffect:false + sidebarGlass:true + 100% must not force glassEffect:true
+  const solidEdge = cdp.upgradePersistedConfig({
+    configSchemaVersion: 2,
+    glassEffect: false,
+    sidebarGlass: true,
+    sidebarGlassOpacity: 100,
+  });
+  assert.equal(solidEdge.config.glassEffect, false);
+  assert.equal(solidEdge.config.sidebarGlassOpacity, 100);
+
+  // 4) Cross-version round-trip: stale sidebarGlass:false written onto a v3 config by an older running Sidecar
+  // must NOT clobber v3 sidebarGlassOpacity!
+  const crossVer = cdp.sanitizeConfig({
+    configSchemaVersion: 3,
+    glassEffect: true,
+    sidebarGlassOpacity: 35,
+    sidebarGlass: false,
+  });
+  assert.equal(crossVer.sidebarGlassOpacity, 35, 'v3 config must ignore stale sidebarGlass field');
 });
 
 test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/frosted modes and cleans up via REMOVE_EXPRESSION', () => {
   const dom = createHostSandbox();
   try {
-    // 1. palette: 'host' + sidebarGlass: false (with another switch active so runtime is awake) -> 'host'
+    // 1. palette: 'host' + sidebarGlassOpacity: 100 (solid default) -> 'host' auto-passthrough
     const res = vm.runInNewContext(
       cdp.buildInjectExpression({
         ...cdp.DEFAULT_CONFIG,
         palette: 'host',
-        sidebarGlass: false,
+        glassEffect: true,
+        sidebarGlassOpacity: 100,
         pinRightPane: 'studio',
         homeRipple: false,
         mascot: 'off',
@@ -216,11 +251,12 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
-    // 2. palette: 'claude' + sidebarGlass: false -> 'off'
+    // 2. palette: 'claude' + sidebarGlassOpacity: 100 -> 'off' (solid)
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude',
-      sidebarGlass: false,
+      glassEffect: true,
+      sidebarGlassOpacity: 100,
       pinRightPane: 'studio',
       homeRipple: false,
       mascot: 'off',
@@ -230,11 +266,11 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
-    // 3. palette: 'claude-dark' + sidebarGlass: true, opacity: 60 -> 'frosted', clarity 'mid', alpha 0.60
+    // 3. palette: 'claude-dark' + glassEffect: true, opacity: 60 -> 'frosted', clarity 'mid', alpha 0.60
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
-      sidebarGlass: true,
+      glassEffect: true,
       sidebarGlassOpacity: 60,
       pinRightPane: 'studio',
       homeRipple: false,
@@ -249,7 +285,7 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'claude-dark',
-      sidebarGlass: true,
+      glassEffect: true,
       sidebarGlassOpacity: 0,
       pinRightPane: 'studio',
       homeRipple: false,
@@ -259,19 +295,20 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '0.00');
     assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
 
-    // 5. opacity: 100 -> solid filter 'none', alpha 1.00, clarity cleared
+    // 5. glassEffect: false with opacity: 40 -> 'off', clarity & CSS vars cleared
     dom.win.__agClaudeStudio.refreshConfig({
       ...cdp.DEFAULT_CONFIG,
       palette: 'obsidian',
-      sidebarGlass: true,
-      sidebarGlassOpacity: 100,
+      glassEffect: false,
+      sidebarGlassOpacity: 40,
       pinRightPane: 'studio',
       homeRipple: false,
       mascot: 'off',
     });
+    assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass'), 'off');
     assert.equal(dom.html.getAttribute('data-ag-cs-sidebar-glass-clarity'), null);
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '1.00');
-    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), 'none');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-alpha'), '');
+    assert.equal(dom.html.style.getPropertyValue('--ag-cs-sidebar-glass-filter'), '');
 
     // 6. REMOVE_EXPRESSION strips data-ag-cs-sidebar-glass, clarity & CSS variables completely
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, dom.win);
@@ -285,7 +322,7 @@ test('host runtime sets data-ag-cs-sidebar-glass and CSS vars across host/off/fr
 });
 
 test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts frosted layer on body::before, and keeps overlays high-opacity', () => {
-  // 1. Check 5-locale entries for sidebarGlass & sidebarGlassOpacity
+  // 1. Check 5-locale entries for unified glassEffect & collapsible sidebarGlassOpacity
   const i18nStart = STUDIO_HTML.indexOf('const PALETTE_OPTS = {');
   const groupEnd = STUDIO_HTML.indexOf('const ALL_SETTINGS_GROUP_IDS =');
   assert.ok(i18nStart > 0 && groupEnd > i18nStart);
@@ -295,7 +332,8 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   );
   for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
     const items = uiApi.TEXTS[lang]?.items;
-    assert.ok(items?.sidebarGlass?.[0] && items?.sidebarGlass?.[1], `${lang} defines sidebarGlass`);
+    assert.ok(items?.glassEffect?.[0] && items?.glassEffect?.[1], `${lang} defines glassEffect`);
+    assert.equal(items?.sidebarGlass, undefined, `${lang} no longer has duplicate sidebarGlass entry`);
     assert.ok(items?.sidebarGlassOpacity?.[0] && items?.sidebarGlassOpacity?.[1], `${lang} defines sidebarGlassOpacity`);
   }
 
@@ -321,7 +359,7 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   const bodyEl = { className: '' };
   let hostThemeBgMode = 'transparent-light';
   const sandbox = {
-    currentConfig: { palette: 'host', sidebarGlass: false, sidebarGlassOpacity: 72 },
+    currentConfig: { palette: 'host', glassEffect: true, sidebarGlassOpacity: 100 },
     document: { documentElement: rootEl, body: bodyEl },
     getComputedStyle(el) {
       if (el === rootEl) return { getPropertyValue: () => (hostThemeBgMode === 'transparent-light' ? 'transparent' : '#141518') };
@@ -348,36 +386,41 @@ test('Studio sidecar HTML syncs data-sidebar-glass, covers all 5 locales, mounts
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
 
-  sandbox.currentConfig = { palette: 'claude', sidebarGlass: false, sidebarGlassOpacity: 72 };
+  sandbox.currentConfig = { palette: 'claude', glassEffect: true, sidebarGlassOpacity: 100 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'off');
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), null);
 
-  sandbox.currentConfig = { palette: 'claude-dark', sidebarGlass: true, sidebarGlassOpacity: 55 };
+  sandbox.currentConfig = { palette: 'claude-dark', glassEffect: true, sidebarGlassOpacity: 55 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.55');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'blur(16px) saturate(1.12)');
 
-  sandbox.currentConfig = { palette: 'claude-dark', sidebarGlass: true, sidebarGlassOpacity: 72 };
+  // Legacy v2 config from pre-restart Sidecar with sidebarGlass:false + 72 must stay solid ('off')
+  sandbox.currentConfig = { configSchemaVersion: 2, palette: 'claude', glassEffect: true, sidebarGlass: false, sidebarGlassOpacity: 72 };
+  sandbox.syncHostThemeAttr();
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'off');
+
+  sandbox.currentConfig = { palette: 'claude-dark', glassEffect: true, sidebarGlassOpacity: 72 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'mid');
 
-  sandbox.currentConfig = { palette: 'host', sidebarGlass: true, sidebarGlassOpacity: 0 };
+  sandbox.currentConfig = { palette: 'host', glassEffect: true, sidebarGlassOpacity: 0 };
   sandbox.syncHostThemeAttr();
   assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), 'high');
   assert.equal(styleProps.get('--sidebar-glass-alpha'), '0.00');
   assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
 
-  sandbox.currentConfig = { palette: 'claude', sidebarGlass: true, sidebarGlassOpacity: 100 };
+  sandbox.currentConfig = { palette: 'claude', glassEffect: false, sidebarGlassOpacity: 30 };
   sandbox.syncHostThemeAttr();
-  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'frosted');
+  assert.equal(rootEl.getAttribute('data-sidebar-glass'), 'off');
   assert.equal(rootEl.getAttribute('data-sidebar-glass-clarity'), null);
-  assert.equal(styleProps.get('--sidebar-glass-alpha'), '1.00');
-  assert.equal(styleProps.get('--sidebar-glass-filter'), 'none');
+  assert.equal(styleProps.has('--sidebar-glass-alpha'), false);
+  assert.equal(styleProps.has('--sidebar-glass-filter'), false);
 
   // 3. Verify P0-1: body never carries non-none backdrop-filter; frosted tint & filter live on fixed body::before
   const paletteBodyIdx = STUDIO_HTML.indexOf(':root[data-palette="claude"] body,');

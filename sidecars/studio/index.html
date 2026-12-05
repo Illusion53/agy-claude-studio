@@ -940,6 +940,23 @@
       border-top: 1px solid var(--divider-col);
     }
     .row:first-of-type { border-top: none; padding-top: 6px; }
+    .row.is-attached-sub {
+      border-top: none;
+      padding-top: 2px;
+      padding-bottom: 11px;
+      gap: 6px;
+    }
+    .row.is-attached-sub + .row.is-attached-sub {
+      padding-top: 5px;
+    }
+    .row.is-attached-sub .row-name {
+      font-size: 12px;
+      font-weight: 500;
+      color: color-mix(in srgb, var(--fg) 80%, var(--muted-fg));
+    }
+    .row.is-attached-sub .row-desc {
+      font-size: 11px;
+    }
     .row.is-dimmed {
       opacity: 0.42;
       transition: opacity 150ms ease;
@@ -1610,11 +1627,17 @@
       top: 4px;
       width: 45px;
       flex: 0 0 45px;
+      max-height: calc(100vh - 108px);
+      overflow-y: auto;
+      scrollbar-width: none;
       display: flex;
       flex-direction: column;
       gap: 2px;
       padding: 6px 5px 10px 0;
       border-right: 1px solid var(--divider-col);
+    }
+    .settings-rail::-webkit-scrollbar {
+      display: none;
     }
     .settings-rail-sep {
       width: 20px;
@@ -1705,6 +1728,33 @@
       flex: 1 1 auto;
       min-width: 0;
       padding: 2px 0 8px 11px;
+    }
+    .settings-subhead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 18px 0 2px;
+      padding: 0;
+      border-top: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      line-height: 1.35;
+      color: color-mix(in srgb, var(--brand-accent) 88%, var(--fg));
+      white-space: nowrap;
+    }
+    .settings-subhead::after {
+      content: '';
+      flex: 1 1 auto;
+      height: 1px;
+      background: color-mix(in srgb, var(--brand-accent) 24%, var(--divider-col));
+    }
+    .settings-subhead:first-child {
+      margin-top: 2px;
+    }
+    .settings-subhead + .row {
+      border-top: none;
+      padding-top: 8px;
     }
     .labs-intro {
       margin: 2px 0 4px;
@@ -1799,10 +1849,10 @@
     }
     #panel-settings button.section-head {
       width: 100%;
-      margin: 0 0 6px;
-      padding: 5px 0 8px;
+      margin: 0 0 8px;
+      padding: 4px 0 9px;
       border-radius: 0;
-      border-bottom: 1px solid var(--divider-col);
+      border-bottom: 1px solid var(--border-col);
       cursor: default;
       pointer-events: none;
     }
@@ -1815,8 +1865,11 @@
       display: none;
     }
     #panel-settings .section-title {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+      color: var(--fg);
     }
     #panel-settings .section-body,
     #panel-settings .update-card-body {
@@ -3617,6 +3670,9 @@
     :root[data-sidebar-compact] .settings-rail-sep {
       margin: 3px auto;
     }
+    :root[data-sidebar-compact] #panel-settings .section-title {
+      font-size: 14px;
+    }
     :root[data-sidebar-compact] .header-card {
       padding: 0;
       margin-bottom: 2px;
@@ -4329,8 +4385,13 @@
         grpTranslation: '语言与翻译',
         pageTranslateOnShort: '市场翻译',
         grpTelemetry: '用量统计',
+        grpThought: '思考摘要翻译',
         grpNotify: '手机推送',
         grpLabs: '实验室',
+        subSurfaceSkin: '页面质感与皮肤',
+        subModelWidgets: '模型控件样式',
+        subReadingClarity: '阅读与清晰度',
+        subWorkflowTools: '快捷与工作流',
         labsIntro: '实验功能持续打磨中，稳定后会迁入正式分组。',
         labsGateTitle: '请先开启测试版本推送',
         labsGateDesc: '实验室功能仅面向测试通道开放，\n开启「接受测试版本推送」后即可体验。',
@@ -4406,9 +4467,8 @@
           thoughtAutoExpand: ['默认展开思考过程', '保持思考过程展开，便于连续阅读译文'],
           homeLayout: ['首页布局', '新会话首页样式：用量看板 / 经典居中 / 原生', [['studio', '用量看板'], ['classic', '经典居中'], ['off', '原生首页']]],
           palette: ['主题配色', '直接选用浅色/深色主题（跨宿主明暗生效），或选跟随宿主保留原生配色', PALETTE_OPTS['zh-CN']],
-          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框、看图悬浮胶囊及聚焦柔光环'],
-          sidebarGlass: ['侧边栏毛玻璃背景', '「跟随宿主」配色时自动透底；开启后可为 Claude / 黑曜石等主题启用半透明毛玻璃，适配壁纸插件'],
-          sidebarGlassOpacity: ['侧边栏背景不透明度', '调节毛玻璃底色浓度（0% 为纯透底，100% 为实色）；浮层菜单与弹窗始终保持高不透明清晰可读'],
+          glassEffect: ['毛玻璃质感', '为输入框与浮层添加磨砂高光边框及柔光环，并可调节侧边栏背景不透明度适配壁纸'],
+          sidebarGlassOpacity: ['侧边栏不透明度', '100% 为实色，调低启用半透明毛玻璃（0% 纯透底）；「跟随宿主」配色自动透底'],
           logoInk: ['Logo 颜色', '左上角应用图标与首页标志显示为主色调、文字色或原生图标', [['accent', '主题强调色'], ['foreground', '跟随文字色'], ['host', '原生图标']]],
           sidebarRestyle: ['侧边栏美化', '套用 Claude 风格侧栏行高与悬停高亮'],
           sidebarCompact: ['侧边栏紧凑模式', '同时收紧左侧列表与 Studio 面板间距，同屏显示更多内容'],
@@ -4519,8 +4579,13 @@
         grpTranslation: '語言與翻譯',
         pageTranslateOnShort: '市場翻譯',
         grpTelemetry: '用量統計',
+        grpThought: '思考摘要翻譯',
         grpNotify: '手機推播',
         grpLabs: '實驗室',
+        subSurfaceSkin: '頁面質感與外觀',
+        subModelWidgets: '模型控制項樣式',
+        subReadingClarity: '閱讀與清晰度',
+        subWorkflowTools: '捷徑與工作流',
         labsIntro: '實驗功能持續打磨中，穩定後會遷入正式分組。',
         labsGateTitle: '請先開啟測試版本推送',
         labsGateDesc: '實驗室功能僅面向測試通道開放，\n開啟「接受測試版本推送」後即可體驗。',
@@ -4596,9 +4661,8 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，便於連續閱讀譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接選用淺色/深色主題（跨宿主明暗生效），或選跟隨宿主保留原生配色', PALETTE_OPTS['zh-TW']],
-          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框、看圖懸浮膠囊及聚焦柔光環'],
-          sidebarGlass: ['側邊欄毛玻璃背景', '「跟隨宿主」配色時自動透底；開啟後可為 Claude / 黑曜石等主題啟用半透明毛玻璃，適配桌布外掛'],
-          sidebarGlassOpacity: ['側邊欄背景不透明度', '調整毛玻璃底色濃度（0% 為純透底，100% 為實色）；浮層選單與彈窗始終維持高不透明清晰可讀'],
+          glassEffect: ['毛玻璃質感', '為輸入框與浮層加上磨砂高光邊框及柔光環，並可調整側邊欄背景不透明度適配桌布'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 為實色，調低啟用半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示與首頁標誌顯示為主色調、文字色或原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高與懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '同時收緊左側清單與 Studio 面板間距，同屏顯示更多內容'],
@@ -4709,8 +4773,13 @@
         grpTranslation: '語言與翻譯',
         pageTranslateOnShort: '市場翻譯',
         grpTelemetry: '用量統計',
+        grpThought: '思考摘要翻譯',
         grpNotify: '手機推送',
         grpLabs: '實驗室',
+        subSurfaceSkin: '頁面質感同皮膚',
+        subModelWidgets: '模型控件樣式',
+        subReadingClarity: '閱讀同清晰度',
+        subWorkflowTools: '快捷同工作流',
         labsIntro: '實驗功能持續打磨緊，穩定之後會搬去正式分組。',
         labsGateTitle: '請先開啟測試版本推送',
         labsGateDesc: '實驗室功能只對測試通道開放，\n開咗「接收測試版本推送」即可體驗。',
@@ -4786,9 +4855,8 @@
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，方便連續睇譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
           palette: ['主題配色', '直接揀淺色/深色主題（跨宿主明暗生效），或者揀跟隨宿主保留原生配色', PALETTE_OPTS.yue],
-          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框、睇圖懸浮膠囊同聚焦柔光環'],
-          sidebarGlass: ['側邊欄毛玻璃背景', '「跟隨宿主」配色時自動透底；開啟後可以為 Claude / 黑曜石等主題啟用半透明毛玻璃，適配牆紙外掛'],
-          sidebarGlassOpacity: ['側邊欄背景不透明度', '調校毛玻璃底色濃度（0% 為純透底，100% 為實色）；浮層選單同彈窗始終保持高不透明清晰易讀'],
+          glassEffect: ['毛玻璃質感', '幫輸入框同浮層加磨砂高光邊框同柔光環，仲可以調校側邊欄不透明度適配牆紙'],
+          sidebarGlassOpacity: ['側邊欄不透明度', '100% 係實色，調低就開啟半透明毛玻璃（0% 純透底）；「跟隨宿主」配色自動透底'],
           logoInk: ['Logo 顏色', '左上角應用圖示同首頁標誌顯示為主色調、文字色定原生圖示', [['accent', '主題強調色'], ['foreground', '跟隨文字色'], ['host', '原生圖示']]],
           sidebarRestyle: ['側邊欄美化', '套用 Claude 風格側欄行高同懸停高亮'],
           sidebarCompact: ['側邊欄緊湊模式', '一齊收窄左邊列表同 Studio 面板間距，一屏睇多啲內容'],
@@ -4899,8 +4967,13 @@
         grpTranslation: 'Language & Translation',
         pageTranslateOnShort: 'Market Translate',
         grpTelemetry: 'Usage Stats',
+        grpThought: 'Thought Translation',
         grpNotify: 'Mobile Push',
         grpLabs: 'Labs',
+        subSurfaceSkin: 'Surfaces & Styling',
+        subModelWidgets: 'Model Controls',
+        subReadingClarity: 'Reading & Clarity',
+        subWorkflowTools: 'Workflow & Shortcuts',
         labsIntro: 'Experimental features in testing. Behavior may change before graduating to a standard section.',
         labsGateTitle: 'Enable Pre-release Updates First',
         labsGateDesc: 'Labs features require the beta channel.\nEnable pre-release updates to unlock.',
@@ -4976,9 +5049,8 @@
           thoughtAutoExpand: ['Auto-Expand Thoughts', 'Keep thought summaries open for continuous translated reading'],
           homeLayout: ['Home Layout', 'New-chat home style: Usage Dashboard / Classic / Native', [['studio', 'Usage Dashboard'], ['classic', 'Classic'], ['off', 'Native']]],
           palette: ['Color Palette', 'Pick an explicit light or dark palette regardless of host theme, or keep Host Native', PALETTE_OPTS.en],
-          glassEffect: ['Frosted Glass Effect', 'Frosted surfaces with 1px specular borders, floating media pills & focus halos'],
-          sidebarGlass: ['Sidebar Frosted Glass', 'Auto-transparent in Host Native palette; enable to apply adjustable frosted glass to Claude, Obsidian & Host palettes for wallpaper plugins'],
-          sidebarGlassOpacity: ['Sidebar Background Opacity', 'Adjust frosted tint concentration (0% pure passthrough, 100% solid); menus and popovers stay high-opacity for readability'],
+          glassEffect: ['Frosted Glass Effect', 'Frosted borders, floating media pills & focus halos, plus adjustable sidebar opacity for wallpapers'],
+          sidebarGlassOpacity: ['Sidebar Opacity', '100% solid; lower for translucent frosted glass (0% pure passthrough). Host palette stays auto-transparent'],
           logoInk: ['Logo Color', 'Tint the top-left app icon and home mark with accent, text color, or keep the native icon', [['accent', 'Accent Color'], ['foreground', 'Text Color'], ['host', 'Native Icon']]],
           sidebarRestyle: ['Claude Sidebar Style', 'Apply Claude-style sidebar row height and hover highlight'],
           sidebarCompact: ['Compact Sidebar', 'Tighter spacing for both the chat sidebar and Studio panel'],
@@ -5089,8 +5161,13 @@
         grpTranslation: '言語と翻訳',
         pageTranslateOnShort: '市場翻訳',
         grpTelemetry: '使用量統計',
+        grpThought: '思考サマリー翻訳',
         grpNotify: 'スマホ通知',
         grpLabs: 'ラボ',
+        subSurfaceSkin: 'サーフェス＆装飾',
+        subModelWidgets: 'モデル操作スタイル',
+        subReadingClarity: '視認性＆リーディング',
+        subWorkflowTools: 'ワークフロー＆操作',
         labsIntro: '検証中の実験的機能です。仕様は変更される場合があり、安定後に通常カテゴリへ移行されます。',
         labsGateTitle: 'テスト版配信を有効にしてください',
         labsGateDesc: 'ラボ機能はテスト版チャネル向けです。\nテスト版配信を有効にすると利用できます。',
@@ -5166,9 +5243,8 @@
           thoughtAutoExpand: ['思考プロセスを自動展開', '思考サマリーを開いたままにし、訳文を続けて読みやすくします'],
           homeLayout: ['ホームレイアウト', '新規チャット画面：使用量ダッシュボード / クラシック / 標準', [['studio', '使用量ボード'], ['classic', 'クラシック'], ['off', '標準']]],
           palette: ['テーマ配色', 'ホストの明暗に関係なくライト／ダーク配色を直接指定、またはホスト標準を維持', PALETTE_OPTS.ja],
-          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルのすりガラス＆高光枠、画像プレビューカプセル、フォーカス光輪'],
-          sidebarGlass: ['サイドバーすりガラス背景', '「ホスト標準」配色時は自動で透過；有効にすると Claude / Obsidian 等のテーマにも半透明すりガラスを適用します'],
-          sidebarGlassOpacity: ['サイドバー背景の不透明度', 'すりガラスの濃さを調整（0% で完全透過、100% で不透明）；メニューやポップアップは高い不透明度を維持します'],
+          glassEffect: ['すりガラス質感', '入力欄・浮遊パネルの高光枠＆フォーカス光輪と、壁紙向けのサイドバー不透明度調整'],
+          sidebarGlassOpacity: ['サイドバー不透明度', '100% で不透明、下げると半透明すりガラス（0% 完全透過）。ホスト配色は自動透過'],
           logoInk: ['ロゴの色', '左上のアプリアイコンとホームロゴをアクセント色・文字色・標準アイコンから選択', [['accent', 'アクセント色'], ['foreground', '文字色'], ['host', '標準アイコン']]],
           sidebarRestyle: ['サイドバー最適化', 'Claude 風の行高とホバーハイライトを適用'],
           sidebarCompact: ['コンパクトサイドバー', 'サイドバーと Studio パネルの余白を詰めてより多く表示'],
@@ -5279,6 +5355,7 @@
       efficiency: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4.5 14h6.5L10 21l9.5-11H13z"/></svg>',
       translation: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18 13.5 13.5 0 0 1 0-18"/></svg>',
       telemetry: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19v-5"/><path d="M12 19V5"/><path d="M19 19v-9"/></svg>',
+      thought: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>',
       notify: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9a5.5 5.5 0 0 1 11 0c0 5.5 2.5 7.5 2.5 7.5H4s2.5-2 2.5-7.5"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
       scripts: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5"/><path d="M12 17h7"/></svg>',
       updates: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/></svg>',
@@ -5306,13 +5383,17 @@
         id: 'basics',
         iconKey: 'basics',
         titleKey: 'grpBasics',
-        keys: ['pinRightPane', 'palette', 'homeLayout'],
+        keys: ['pinRightPane', 'palette', 'homeLayout', 'sidebarCompact'],
       },
       {
         id: 'appearance',
         iconKey: 'appearance',
         titleKey: 'grpAppearance',
-        keys: ['glassEffect', 'sidebarGlass', 'sidebarGlassOpacity', 'composerRestyle', 'stepTimelineStyle', 'sidebarRestyle', 'sidebarCompact', 'placeholderStyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        keys: ['glassEffect', 'sidebarGlassOpacity', 'composerRestyle', 'placeholderStyle', 'sidebarRestyle', 'logoInk', 'periodicSelector', 'effortSliderStyle', 'effortAccent'],
+        subgroups: [
+          { beforeKey: 'glassEffect', titleKey: 'subSurfaceSkin' },
+          { beforeKey: 'periodicSelector', titleKey: 'subModelWidgets' },
+        ],
       },
       {
         id: 'motion',
@@ -5324,7 +5405,11 @@
         id: 'efficiency',
         iconKey: 'efficiency',
         titleKey: 'grpEfficiency',
-        keys: ['orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'workedForSummary', 'conversationFork', 'quotaAutoRetry', 'compactEnhance', 'compactPreset'],
+        keys: ['stepTimelineStyle', 'workedForSummary', 'orchestratorSwitch', 'toolbarPluginPin', 'fileLinkContextMenu', 'conversationFork', 'quotaAutoRetry', 'compactEnhance', 'compactPreset'],
+        subgroups: [
+          { beforeKey: 'stepTimelineStyle', titleKey: 'subReadingClarity' },
+          { beforeKey: 'orchestratorSwitch', titleKey: 'subWorkflowTools' },
+        ],
       },
       {
         id: 'translation',
@@ -5339,14 +5424,20 @@
         keys: ['usageStatsEnabled', 'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress'],
       },
       {
+        id: 'thought',
+        iconKey: 'thought',
+        titleKey: 'grpThought',
+        keys: ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'],
+      },
+      {
         id: 'labs',
         iconKey: 'labs',
         titleKey: 'grpLabs',
-        keys: ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand'],
+        keys: [],
       },
     ];
 
-    const ALL_SETTINGS_GROUP_IDS = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'notify', 'updates', 'labs'];
+    const ALL_SETTINGS_GROUP_IDS = ['basics', 'appearance', 'motion', 'efficiency', 'translation', 'telemetry', 'thought', 'notify', 'updates', 'labs'];
     const SETTINGS_RAIL_DIVIDER_BEFORE = new Set(['telemetry']);
     const LEGACY_SETTINGS_GROUP_IDS = ['basics', 'translation', 'layout', 'advanced', 'telemetry', 'notify', 'updates'];
     const LEGACY_GROUP_MAP = { layout: 'appearance', advanced: 'efficiency' };
@@ -5532,6 +5623,13 @@
           } catch {}
           return set;
         }
+        if (!set.has('thought')) {
+          const hasOtherClosed = ALL_SETTINGS_GROUP_IDS.some((id) => id !== 'thought' && set.has(id));
+          const hasOtherOpen = ALL_SETTINGS_GROUP_IDS.some((id) => id !== 'thought' && !set.has(id));
+          if (hasOtherClosed && hasOtherOpen) {
+            set.add('thought');
+          }
+        }
         return enforceSettingsAccordion(set);
       } catch {
         return new Set(defaultCollapsedSettingsIds());
@@ -5633,6 +5731,7 @@
         efficiency: '效率',
         translation: '语言',
         telemetry: '用量',
+        thought: '翻译',
         notify: '推送',
         updates: '更新',
         labs: '实验',
@@ -5644,6 +5743,7 @@
         efficiency: '效率',
         translation: '語言',
         telemetry: '用量',
+        thought: '翻譯',
         notify: '推播',
         updates: '更新',
         labs: '實驗',
@@ -5655,6 +5755,7 @@
         efficiency: '效率',
         translation: '語言',
         telemetry: '用量',
+        thought: '翻譯',
         notify: '推送',
         updates: '更新',
         labs: '實驗',
@@ -5666,6 +5767,7 @@
         efficiency: 'Tools',
         translation: 'Lang',
         telemetry: 'Stats',
+        thought: 'Trans',
         notify: 'Push',
         updates: 'Update',
         labs: 'Labs',
@@ -5677,6 +5779,7 @@
         efficiency: '効率',
         translation: '言語',
         telemetry: '統計',
+        thought: '翻訳',
         notify: '通知',
         updates: '更新',
         labs: '実験',
@@ -5696,6 +5799,7 @@
         efficiency: t.grpEfficiency,
         translation: t.grpTranslation,
         telemetry: t.grpTelemetry,
+        thought: t.grpThought,
         notify: t.grpNotify || t.notifyTitle,
         updates: lang === 'ja' ? 'アップデート' : lang === 'en' ? 'Updates & Sync' : '版本更新',
         labs: t.grpLabs,
@@ -5730,6 +5834,11 @@
         btn.append(ico, lbl);
 
         if (gid === 'notify' && notifyConfig?.enabled) {
+          const dot = document.createElement('span');
+          dot.className = 'settings-rail-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.appendChild(dot);
+        } else if (gid === 'thought' && currentConfig?.thoughtTranslate !== false) {
           const dot = document.createElement('span');
           dot.className = 'settings-rail-dot';
           dot.setAttribute('aria-hidden', 'true');
@@ -5897,13 +6006,23 @@
           document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : prefersLight ? 'light' : 'dark');
         }
       } finally {
-        const glassMode = currentConfig?.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
-        const previewOpacity =
-          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity)
-            ? sidebarGlassDraftOpacity
-            : currentConfig?.sidebarGlassOpacity;
-        const rawOpacity = Number(previewOpacity);
-        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 72;
+        const hasGlassDraft =
+          typeof sidebarGlassDraftOpacity === 'number' && Number.isFinite(sidebarGlassDraftOpacity);
+        const previewOpacity = hasGlassDraft
+          ? sidebarGlassDraftOpacity
+          : currentConfig?.sidebarGlassOpacity;
+        const isLegacyV2Solid =
+          !hasGlassDraft &&
+          currentConfig?.sidebarGlass === false &&
+          (!Number.isInteger(currentConfig?.configSchemaVersion) || currentConfig.configSchemaVersion < 3);
+        const rawOpacity = isLegacyV2Solid ? 100 : Number(previewOpacity);
+        const glassOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(100, Math.round(rawOpacity))) : 100;
+        const glassMode =
+          currentConfig?.glassEffect !== false && glassOpacity < 100
+            ? 'frosted'
+            : palette === 'host'
+            ? 'host'
+            : 'off';
         document.documentElement.setAttribute('data-sidebar-glass', glassMode);
         const glassClarity =
           glassMode === 'host' || (glassMode === 'frosted' && glassOpacity <= 55)
@@ -6742,8 +6861,39 @@
       return 'studio';
     }
 
+    const ATTACHED_SUB_KEYS = new Set([
+      'sidebarGlassOpacity',
+      'placeholderStyle',
+      'effortAccent',
+      'compactPreset',
+      'ringMode',
+      'nativeContextRing',
+      'hudTopBarMode',
+      'hudTopBarQuota',
+      'thoughtAutoExpand',
+    ]);
+
+    function isRowCollapsedByParent(key, cfg) {
+      if (key === 'sidebarGlassOpacity') return cfg?.glassEffect === false;
+      if (key === 'placeholderStyle') return cfg?.composerRestyle === false;
+      if (key === 'effortAccent') return cfg?.effortSliderStyle !== 'claude';
+      if (key === 'compactPreset') return cfg?.compactEnhance === false;
+      if (key === 'pluginPageTranslate') return cfg?.language === 'en';
+      if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
+      if (key === 'ringMode') return cfg?.inlineStats === false;
+      if (key === 'nativeContextRing') {
+        return cfg?.inlineStats === false
+          || cfg?.ringMode === 'off'
+          || cfg?.ringMode === 'context'
+          || cfg?.ringMode === 'context-used';
+      }
+      if (key === 'hudTopBarMode' || key === 'hudTopBarQuota') return cfg?.hudTopBar !== true;
+      if (key === 'thoughtAutoExpand') return cfg?.thoughtTranslate === false || !cfg?.thoughtAutoTranslate;
+      return false;
+    }
+
     function isRowDimmed(key, cfg) {
-      if (key === 'sidebarGlassOpacity' && !cfg?.sidebarGlass) return true;
+      if (key === 'sidebarGlassOpacity' && cfg?.glassEffect === false) return true;
       if (key === 'placeholderStyle' && cfg?.composerRestyle === false) return true;
       if (key === 'homeRipple' && cfg?.homeLayout === 'off') return true;
       if (key === 'pluginPageTranslate' && cfg?.language === 'en') return true;
@@ -6785,15 +6935,12 @@
       if (groupId === 'appearance') {
         const flags = [
           cfg.glassEffect !== false,
-          Boolean(cfg.sidebarGlass),
           Boolean(cfg.composerRestyle),
-          cfg.stepTimelineStyle !== 'off',
           Boolean(cfg.sidebarRestyle),
-          Boolean(cfg.sidebarCompact),
-          cfg.placeholderStyle !== 'host',
+          Boolean(cfg.composerRestyle) && cfg.placeholderStyle !== 'host',
           cfg.logoInk !== 'host',
           Boolean(cfg.periodicSelector),
-          cfg.effortSliderStyle === 'off' ? false : cfg.effortSliderStyle === 'claude' ? Boolean(cfg.effortAccent) : true,
+          cfg.effortSliderStyle !== 'off',
         ];
         const on = flags.filter(Boolean).length;
         return { text: t.activeRatioBadge(on, flags.length), cls: '' };
@@ -6802,7 +6949,7 @@
         const flags = [
           cfg.mascot === 'crab',
           Boolean(cfg.smoothCaret),
-          Boolean(cfg.homeRipple),
+          cfg.homeLayout !== 'off' && Boolean(cfg.homeRipple),
           cfg.geminiLoader !== false,
         ];
         const on = flags.filter(Boolean).length;
@@ -6810,10 +6957,11 @@
       }
       if (groupId === 'efficiency') {
         const flags = [
+          cfg.stepTimelineStyle !== 'off',
+          cfg.workedForSummary !== false,
           cfg.orchestratorSwitch !== false,
           cfg.toolbarPluginPin !== false,
           cfg.fileLinkContextMenu !== false,
-          cfg.workedForSummary !== false,
           cfg.conversationFork !== false,
           cfg.quotaAutoRetry !== false,
           cfg.compactEnhance !== false,
@@ -6826,17 +6974,20 @@
           ? { text: t.statsOnBadge, cls: 'is-compat' }
           : { text: t.statsOffBadge, cls: '' };
       }
+      if (groupId === 'thought') {
+        const flags = [
+          cfg.thoughtTranslate !== false,
+          cfg.thoughtTranslate !== false && Boolean(cfg.thoughtAutoTranslate) && Boolean(cfg.thoughtAutoExpand),
+        ];
+        const on = flags.filter(Boolean).length;
+        return { text: t.activeRatioBadge(on, flags.length), cls: '' };
+      }
       if (groupId === 'labs') {
         const labsDef = GROUP_DEFS.find((g) => g.id === 'labs');
         if (!labsDef || labsDef.keys.length === 0) {
           return { text: t.countBadge(0), cls: '' };
         }
-        const flags = [
-          cfg.thoughtTranslate !== false,
-          cfg.thoughtTranslate !== false && Boolean(cfg.thoughtAutoTranslate) && Boolean(cfg.thoughtAutoExpand),
-        ];
-        const on = cfg?.receivePrerelease ? flags.filter(Boolean).length : 0;
-        return { text: t.activeRatioBadge(on, flags.length), cls: '' };
+        return { text: t.countBadge(labsDef.keys.length), cls: '' };
       }
       return { text: t.countBadge(0), cls: '' };
     }
@@ -7093,11 +7244,54 @@
       return out;
     }
 
+    function buildAiTranslateClearKeyRow() {
+      const copy = getAiTrCopy();
+      const keyRow = document.createElement('div');
+      keyRow.className = 'row is-attached-sub';
+      keyRow.setAttribute('data-row-key', 'aiTranslateClearKey');
+      const keyLbl = document.createElement('div');
+      keyLbl.className = 'row-label';
+      const keyName = document.createElement('div');
+      keyName.className = 'row-name';
+      keyName.textContent = copy.keyLabel;
+      const keyDesc = document.createElement('div');
+      keyDesc.className = 'row-desc';
+      keyDesc.textContent = aiTrState.config?.keyMasked || copy.statusReady;
+      keyLbl.append(keyName, keyDesc);
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ai-tr-btn danger';
+      clearBtn.disabled = aiTrState.saving || aiTrState.testing;
+      clearBtn.textContent = copy.btnClearKey;
+      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+      keyRow.append(keyLbl, clearBtn);
+      return keyRow;
+    }
+
+    function hasClearableAiTrKey() {
+      return Boolean(aiTrState.config?.hasKey && !aiTrState.config?.hasEnvKey);
+    }
+
     function refreshAiTranslateCardInPlace() {
       const existing = document.querySelector('#sections .ai-tr-card');
-      if (!existing || !existing.parentElement) return;
-      const nextCard = buildAiTranslateCard();
-      existing.parentElement.replaceChild(nextCard, existing);
+      if (existing && existing.parentElement) {
+        const nextCard = buildAiTranslateCard();
+        existing.parentElement.replaceChild(nextCard, existing);
+        return;
+      }
+      const thoughtBody = document.querySelector('#sections .section[data-group-id="thought"] .section-body');
+      if (!thoughtBody) return;
+      const existingClearRow = thoughtBody.querySelector('[data-row-key="aiTranslateClearKey"]');
+      if (currentConfig?.thoughtTranslate === false && hasClearableAiTrKey()) {
+        const nextRow = buildAiTranslateClearKeyRow();
+        if (existingClearRow && existingClearRow.parentElement) {
+          existingClearRow.parentElement.replaceChild(nextRow, existingClearRow);
+        } else {
+          thoughtBody.appendChild(nextRow);
+        }
+      } else if (existingClearRow && existingClearRow.parentElement) {
+        existingClearRow.parentElement.removeChild(existingClearRow);
+      }
     }
 
     async function loadAiTranslateConfig({ silent = true } = {}) {
@@ -7527,7 +7721,7 @@
 
       actions.append(saveBtn, testBtn);
 
-      if (aiTrState.config.hasKey) {
+      if (hasClearableAiTrKey()) {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'ai-tr-btn danger';
@@ -7703,10 +7897,25 @@
           }
         }
 
+        const subgroupMap = new Map(
+          Array.isArray(group.subgroups)
+            ? group.subgroups.map((s) => [s.beforeKey, s.titleKey])
+            : []
+        );
+
         for (const key of renderKeys) {
           if (key === 'thoughtAutoTranslate') continue;
           const itemDef = t.items[key];
           if (!itemDef) continue;
+          const subTitleKey = subgroupMap.get(key);
+          if (subTitleKey && t[subTitleKey]) {
+            const subEl = document.createElement('div');
+            subEl.className = 'settings-subhead';
+            subEl.setAttribute('data-subgroup', subTitleKey);
+            subEl.textContent = t[subTitleKey];
+            body.appendChild(subEl);
+          }
+          if (isRowCollapsedByParent(key, cfg)) continue;
           const [labelText, rawDescText, options] = itemDef;
           const descText = rawDescText;
           const dimmed = isRowDimmed(key, cfg);
@@ -7716,7 +7925,7 @@
             const mode = cfg.thoughtTranslate === false ? 'off' : (cfg.thoughtAutoTranslate ? 'auto' : 'manual');
             const segMeta = uiLang === 'en'
               ? {
-                  title: 'Thought Translation',
+                  title: 'Translation Mode',
                   descs: {
                     off: 'Keep original text and hide translate controls',
                     manual: 'Click the button beside a thought header to translate',
@@ -7727,7 +7936,7 @@
                 }
               : uiLang === 'ja'
               ? {
-                  title: '思考サマリー翻訳',
+                  title: '翻訳モード',
                   descs: {
                     off: '原文のみを表示し、翻訳ボタンを隠します',
                     manual: '思考見出し横のボタンを押したときに翻訳します',
@@ -7738,7 +7947,7 @@
                 }
               : uiLang === 'zh-TW'
               ? {
-                  title: '思考摘要翻譯',
+                  title: '翻譯模式',
                   descs: {
                     off: '僅保留原文，不顯示翻譯入口',
                     manual: '點擊思考標題旁的按鈕後再翻譯',
@@ -7749,7 +7958,7 @@
                 }
               : uiLang === 'yue'
               ? {
-                  title: '思考摘要翻譯',
+                  title: '翻譯模式',
                   descs: {
                     off: '只保留原文，唔顯示翻譯掣',
                     manual: '撳思考標題隔籬個掣先至翻譯',
@@ -7759,7 +7968,7 @@
                   warn: '自動模式請求比較密，建議配置下方 AI Studio Key 以免觸發限流',
                 }
               : {
-                  title: '思考摘要翻译',
+                  title: '翻译模式',
                   descs: {
                     off: '仅保留原文，不显示翻译入口',
                     manual: '点击思考标题旁的按钮后再翻译',
@@ -7825,10 +8034,14 @@
           }
 
           if (key === 'sidebarGlassOpacity') {
-            const rawOp = Number(cfg.sidebarGlassOpacity);
-            const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 72;
+            if (cfg.glassEffect === false) continue;
+            const isLegacyV2Solid =
+              cfg.sidebarGlass === false &&
+              (!Number.isInteger(cfg.configSchemaVersion) || cfg.configSchemaVersion < 3);
+            const rawOp = isLegacyV2Solid ? 100 : Number(cfg.sidebarGlassOpacity);
+            const curOpacity = Number.isInteger(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 100;
             const rangeRow = document.createElement('div');
-            rangeRow.className = 'row is-stacked' + (dimmed ? ' is-dimmed' : '');
+            rangeRow.className = 'row is-stacked is-attached-sub';
             rangeRow.setAttribute('data-row-key', key);
 
             const rangeLabel = document.createElement('div');
@@ -7856,7 +8069,6 @@
             slider.max = '100';
             slider.step = '1';
             slider.value = String(curOpacity);
-            slider.disabled = dimmed;
             slider.setAttribute('aria-label', labelText);
             slider.style.setProperty('--range-pct', `${curOpacity}%`);
             slider.addEventListener('pointerdown', () => {
@@ -7871,6 +8083,9 @@
             slider.addEventListener('pointercancel', () => {
               sidebarGlassDragging = false;
               sidebarGlassDraftOpacity = null;
+              valBadge.textContent = `${curOpacity}%`;
+              slider.value = String(curOpacity);
+              slider.style.setProperty('--range-pct', `${curOpacity}%`);
               syncHostThemeAttr();
             });
             slider.addEventListener('blur', () => {
@@ -7883,16 +8098,7 @@
               sidebarGlassDraftOpacity = v;
               valBadge.textContent = `${v}%`;
               slider.style.setProperty('--range-pct', `${v}%`);
-              if (currentConfig?.sidebarGlass) {
-                document.documentElement.style?.setProperty?.('--sidebar-glass-alpha', (v / 100).toFixed(2));
-                document.documentElement.style?.setProperty?.(
-                  '--sidebar-glass-filter',
-                  v > 0 && v < 100 ? 'blur(16px) saturate(1.12)' : 'none'
-                );
-                const clarity = v <= 55 ? 'high' : v < 85 ? 'mid' : '';
-                if (clarity) document.documentElement.setAttribute('data-sidebar-glass-clarity', clarity);
-                else document.documentElement.removeAttribute('data-sidebar-glass-clarity');
-              }
+              syncHostThemeAttr();
             });
             slider.addEventListener('change', () => {
               sidebarGlassDragging = false;
@@ -7910,6 +8116,7 @@
           row.className = 'row';
           row.setAttribute('data-row-key', key);
           if (SUB_ROW_KEYS.has(key)) row.classList.add('is-sub-row');
+          if (ATTACHED_SUB_KEYS.has(key)) row.classList.add('is-attached-sub');
           if (dimmed) row.classList.add('is-dimmed');
 
           const label = document.createElement('div');
@@ -7991,10 +8198,6 @@
             row.appendChild(sel);
           }
           body.appendChild(row);
-
-          if (key === 'thoughtAutoExpand') {
-            body.appendChild(buildAiTranslateCard());
-          }
 
           if (key === 'language' && Array.isArray(lastStatus?.i18nPack?.packs) && lastStatus.i18nPack.packs.length) {
             const uiLang = currentConfig.language || 'zh-CN';
@@ -8195,6 +8398,13 @@
             }
           }
         }
+        if (group.id === 'thought') {
+          if (cfg.thoughtTranslate !== false) {
+            body.appendChild(buildAiTranslateCard());
+          } else if (hasClearableAiTrKey()) {
+            body.appendChild(buildAiTranslateClearKeyRow());
+          }
+        }
         sec.appendChild(body);
         container.appendChild(sec);
       }
@@ -8244,6 +8454,7 @@
           sidebarGlassDragging = false;
           sidebarGlassDraftOpacity = null;
           syncHostThemeAttr();
+          renderForm(currentConfig, { force: true });
         }
         showToast(getT().saveErrToast(err.message), 'err');
       }

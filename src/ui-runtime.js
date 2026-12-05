@@ -49,18 +49,17 @@
   }
 
   function isAllFeaturesDisabled(cfg) {
-    // Child settings (ripple, placeholder, page translation, effort accent, HUD mode,
-    // compact preset/text and pinned IDs) have no independent renderer lifecycle.
-    // Schema/launcher/channel/polling settings alone likewise need no renderer hooks.
+    // Child settings (ripple, placeholder, page translation, effort accent, HUD children under
+    // usageStatsEnabled, compact preset/text and pinned IDs) have no independent renderer lifecycle
+    // when their parent toggle is off. Schema/launcher/channel/polling settings alone likewise need
+    // no renderer hooks.
     return cfg.language === 'en' && cfg.palette === 'host' && cfg.homeLayout === 'off' &&
       cfg.stepTimelineStyle === 'off' && cfg.mascot === 'off' && cfg.logoInk === 'host' &&
-      cfg.pinRightPane === 'off' && cfg.ringMode === 'off' && cfg.nativeContextRing !== 'hide' &&
-      cfg.effortSliderStyle === 'off' &&
-      ['glassEffect', 'sidebarGlass', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'inlineStats',
-        'turnBadges', 'hudTopBar', 'hudBottomBar', 'hudRimProgress', 'smoothCaret', 'sidebarRestyle',
-        'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
-        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry'].every(key => cfg[key] === false) &&
-      !(cfg.receivePrerelease === true && cfg.thoughtTranslate !== false);
+      cfg.pinRightPane === 'off' && cfg.effortSliderStyle === 'off' &&
+      ['glassEffect', 'composerRestyle', 'workedForSummary', 'usageStatsEnabled', 'smoothCaret',
+        'sidebarRestyle', 'sidebarCompact', 'compactEnhance', 'periodicSelector', 'orchestratorSwitch',
+        'fileLinkContextMenu', 'conversationFork', 'toolbarPluginPin', 'geminiLoader', 'quotaAutoRetry',
+        'thoughtTranslate'].every(key => cfg[key] === false);
   }
 
   // Self-contained: cdp.js embeds this same sweep when no live controller survives.
@@ -1010,10 +1009,15 @@
     setHtmlAttr('data-ag-cs-gemini-loader', cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', cfg.sidebarRestyle === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar-compact', cfg.sidebarCompact === true ? 'on' : 'off');
-    const sidebarGlassMode = cfg.sidebarGlass === true ? 'frosted' : palette === 'host' ? 'host' : 'off';
     const sidebarGlassOpacity = Number.isInteger(cfg.sidebarGlassOpacity)
       ? Math.max(0, Math.min(100, cfg.sidebarGlassOpacity))
-      : 72;
+      : 100;
+    const sidebarGlassMode =
+      cfg.glassEffect !== false && sidebarGlassOpacity < 100
+        ? 'frosted'
+        : palette === 'host'
+        ? 'host'
+        : 'off';
     const sidebarGlassClarity =
       sidebarGlassMode === 'host' || (sidebarGlassMode === 'frosted' && sidebarGlassOpacity <= 55)
         ? 'high'
@@ -13063,7 +13067,7 @@
   }
 
   function isThoughtTranslateEnabled() {
-    return cfg.receivePrerelease === true && cfg.thoughtTranslate !== false;
+    return cfg.thoughtTranslate !== false;
   }
 
   function isThoughtAutoExpandEnabled() {
@@ -20228,10 +20232,10 @@
       pendingFileActions.clear();
       clearFileLinkToast();
     }
-    if ((cfg.receivePrerelease !== true || cfg.thoughtTranslate === false) && typeof teardownThoughtTranslate === 'function') {
+    if (cfg.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function') {
       if (typeof hasActiveThoughtTranslateState !== 'function' || hasActiveThoughtTranslateState()) teardownThoughtTranslate();
     }
-    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.receivePrerelease === true && cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
+    if (typeof teardownThoughtAutoExpand === 'function' && !(cfg.thoughtAutoExpand === true && cfg.thoughtTranslate !== false && cfg.thoughtAutoTranslate === true)) {
       if (typeof thoughtAutoExpandMounted !== 'boolean' || thoughtAutoExpandMounted) teardownThoughtAutoExpand();
     }
     if (cfg.toolbarPluginPin === false && typeof teardownToolbarPinnedPlugins === 'function') {

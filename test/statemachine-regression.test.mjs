@@ -763,12 +763,12 @@ test('B1: ai-translate-core inFlightRequests.delete verifies === task under conc
 });
 
 test('B1: teardown or hot-disable during pending bridge request cancels silently without Google GTX fallback, cache write, or DOM mount', async () => {
-  for (const mode of ['disable-thought', 'disable-prerelease', 'destroy', 'backend-disabled']) {
+  for (const mode of ['disable-thought', 'destroy', 'backend-disabled']) {
     let fetchCalls = 0;
     const bridgeRequests = [];
     const env = createSimulatedRuntimeEnv({
       language: 'zh-CN',
-      extraConfig: { receivePrerelease: true, thoughtTranslate: true, thoughtAutoTranslate: false },
+      extraConfig: { receivePrerelease: false, thoughtTranslate: true, thoughtAutoTranslate: false },
       fetchImpl: async () => {
         fetchCalls += 1;
         return {
@@ -797,8 +797,6 @@ test('B1: teardown or hot-disable during pending bridge request cancels silently
 
     if (mode === 'disable-thought') {
       env.sandbox.window.__agClaudeStudio.refreshConfig({ thoughtTranslate: false });
-    } else if (mode === 'disable-prerelease') {
-      env.sandbox.window.__agClaudeStudio.refreshConfig({ receivePrerelease: false });
     } else if (mode === 'destroy') {
       env.sandbox.window.__agClaudeStudio.destroy();
     } else if (mode === 'backend-disabled') {
