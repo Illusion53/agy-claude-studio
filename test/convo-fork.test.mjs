@@ -1329,4 +1329,248 @@ test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, MutationObser
 
   const uiRuntime = fs.readFileSync(path.join(ROOT_DIR, 'src/ui-runtime.js'), 'utf8');
   assert.match(uiRuntime, /attributeFilter:\s*\[[^\]]*'disabled'[^\]]*\]/, 'observer attributeFilter must include disabled');
+  assert.ok(styleCss.includes('[data-ag-cs-forked-title="1"]::before'));
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const ui = locales.getUiStrings(lang);
+    assert.ok(typeof ui.forkedBadgeTooltip === 'string' && ui.forkedBadgeTooltip.length > 0);
+    assert.ok(typeof ui.forkedFromTitle === 'function' && ui.forkedFromTitle('Demo').includes('Demo'));
+  }
+});
+
+test('fork-core: buildForkedTitle & renameForkedConversation deduplicate and retry cleanly', async () => {
+  assert.equal(forkCore.buildForkedTitle(''), '');
+  assert.equal(forkCore.buildForkedTitle('   '), '');
+  assert.equal(forkCore.buildForkedTitle('build'), 'build (Fork)');
+  assert.equal(forkCore.buildForkedTitle('build (Fork)'), 'build (Fork 2)');
+  assert.equal(forkCore.buildForkedTitle('build (Fork 2)'), 'build (Fork 3)');
+  assert.equal(
+    forkCore.buildForkedTitle('build', ['build', 'build (Fork)', 'build (Fork 2)']),
+    'build (Fork 3)'
+  );
+  assert.equal(
+    forkCore.buildForkedTitle('Build', ['build (fork)']),
+    'Build (Fork 2)'
+  );
+
+  // Success on first attempt
+  const calls = [];
+  const svcOk = {
+    async updateConversationAnnotations(cid, ann, merge) {
+      calls.push({ cid, ann, merge });
+    },
+  };
+  const r1 = await forkCore.renameForkedConversation({
+    svc: svcOk,
+    newCascadeId: 'cid-new-1',
+    sourceTitle: 'build',
+    existingTitles: ['build'],
+    retryDelayMs: 0,
+  });
+  assert.deepEqual(r1, { ok: true, title: 'build (Fork)' });
+  assert.deepEqual(calls, [{ cid: 'cid-new-1', ann: { title: 'build (Fork)' }, merge: true }]);
+
+  // Transient error then retry succeeds
+  let attempt = 0;
+  const svcRetry = {
+    async updateConversationAnnotations() {
+      attempt += 1;
+      if (attempt === 1) throw new Error('not indexed yet');
+    },
+  };
+  const r2 = await forkCore.renameForkedConversation({
+    svc: svcRetry,
+    newCascadeId: 'cid-new-2',
+    sourceTitle: 'build (Fork)',
+    retryDelayMs: 1,
+  });
+  assert.deepEqual(r2, { ok: true, title: 'build (Fork 2)' });
+  assert.equal(attempt, 2);
+
+  // Permanent failure never throws
+  const svcFail = {
+    async updateConversationAnnotations() {
+      throw new Error('rpc down');
+    },
+  };
+  const r3 = await forkCore.renameForkedConversation({
+    svc: svcFail,
+    newCascadeId: 'cid-new-3',
+    sourceTitle: 'build',
+    retryDelayMs: 0,
+  });
+  assert.deepEqual(r3, { ok: false, title: 'build (Fork)' });
+});
+
+test('fork-core: extractForkLineageMap & formatForkParentTooltip resolve lineage and skip battle forks', () => {
+  const storeState = {
+    trajectorySummaries: {
+      summaries: {
+        'cid-root': { summary: '安装器减负', annotations: {} },
+        'cid-child': {
+          summary: 'build',
+          annotations: { title: 'build (Fork)' },
+          forkParentConversationId: 'cid-root',
+        },
+        'cid-orphan': {
+          summary: 'orphan',
+          forkParentConversationId: 'cid-deleted',
+        },
+        'cid-battle': {
+          summary: 'battle branch',
+          forkParentConversationId: 'cid-root',
+          trajectoryMetadata: { isBattleModeFork: true },
+        },
+      },
+      externalSummaries: {
+        'cid-ext-child': {
+          summary: 'ext fork',
+          forkParentConversationId: 'cid-child',
+        },
+      },
+    },
+  };
+
+  const lineage = forkCore.extractForkLineageMap(storeState);
+  assert.equal(lineage.has('cid-root'), false);
+  assert.equal(lineage.has('cid-battle'), false);
+  assert.deepEqual(lineage.get('cid-child'), { parentId: 'cid-root', parentTitle: '安装器减负' });
+  assert.deepEqual(lineage.get('cid-orphan'), { parentId: 'cid-deleted', parentTitle: '' });
+  assert.deepEqual(lineage.get('cid-ext-child'), { parentId: 'cid-child', parentTitle: 'build (Fork)' });
+
+  const zhUi = locales.getUiStrings('zh-CN');
+  const enUi = locales.getUiStrings('en');
+  assert.equal(forkCore.formatForkParentTooltip('安装器减负', zhUi), '分支自：安装器减负');
+  assert.equal(forkCore.formatForkParentTooltip('', zhUi), '分支会话');
+  assert.equal(forkCore.formatForkParentTooltip('build', enUi), 'Forked from: build');
+  assert.equal(forkCore.formatForkParentTooltip('', enUi), 'Forked conversation');
+});
+
+test('runtime: fork click auto-renames new conversation and sidebar rows display fork badges with clean teardown', async () => {
+  const dom = createDomSandbox();
+  const renameCalls = [];
+  const navCalls = [];
+  const store = {
+    dispatch() {},
+    getState() {
+      return {
+        trajectorySummaries: {
+          summaries: {
+            'cid-source-001': { summary: 'build', annotations: { title: 'build' } },
+            'cid-existing-fork': {
+              summary: 'build',
+              annotations: { title: 'build (Fork)' },
+              forkParentConversationId: 'cid-source-001',
+            },
+            'cid-orphan-fork': {
+              summary: 'orphan',
+              forkParentConversationId: 'cid-missing',
+            },
+          },
+        },
+      };
+    },
+  };
+  const svc = {
+    async forkConversation() {
+      return { newCascadeId: 'cid-fresh-fork' };
+    },
+    async updateConversationAnnotations(cid, ann, merge) {
+      renameCalls.push({ cid, ann, merge });
+    },
+  };
+  const router = {
+    routesByPath: {},
+    async navigate(opts) {
+      navCalls.push(opts);
+    },
+  };
+
+  // Build sidebar rows
+  const makeSidebarRow = (cid, text, nativeTitle = null) => {
+    const row = dom.makeEl('div', {
+      attrs: { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': cid },
+    });
+    const a = dom.makeEl('a', { attrs: { href: '/c/' + cid } });
+    if (nativeTitle) a.setAttribute('title', nativeTitle);
+    const titleWrap = dom.makeEl('div', { className: 'flex items-center gap-1.5 min-w-0 w-full' });
+    const titleSpan = dom.makeEl('span', { className: 'truncate inline-block text-left w-full', text });
+    titleWrap.appendChild(titleSpan);
+    row.appendChild(a);
+    row.appendChild(titleWrap);
+    return { row, a, titleWrap };
+  };
+
+  const rowRoot = makeSidebarRow('cid-source-001', 'build');
+  const rowFork = makeSidebarRow('cid-existing-fork', 'build (Fork)');
+  const rowOrphan = makeSidebarRow('cid-orphan-fork', 'orphan', 'Native Custom Tip');
+  dom.rootEl.appendChild(rowRoot.row);
+  dom.rootEl.appendChild(rowFork.row);
+  dom.rootEl.appendChild(rowOrphan.row);
+
+  const cv = dom.makeEl('div', {
+    attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'cid-source-001' },
+  });
+  dom.sandbox.window.__TSR_ROUTER__ = router;
+  cv.__reactFiber$test = {
+    memoizedProps: { value: svc, store },
+    return: null,
+  };
+  dom.rootEl.__reactFiber$test = {
+    memoizedProps: { value: { store } },
+    return: null,
+  };
+  const turn = buildConversationTurn(dom, {
+    responseText: 'Done!',
+    steps: [{ metadata: { sourceTrajectoryStepInfo: { stepIndex: 5 } } }],
+  });
+  cv.appendChild(turn.wrap);
+  dom.rootEl.appendChild(cv);
+
+  try {
+    vm.runInNewContext(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN' }), dom.sandbox);
+
+    // 1. Sidebar badge checks
+    assert.equal(rowRoot.row.getAttribute('data-ag-cs-forked'), null, 'root conversation must not get fork badge');
+    assert.equal(rowRoot.titleWrap.getAttribute('data-ag-cs-forked-title'), null);
+    assert.equal(rowFork.row.getAttribute('data-ag-cs-forked'), '1', 'forked conversation must get data-ag-cs-forked');
+    assert.equal(rowFork.titleWrap.getAttribute('data-ag-cs-forked-title'), '1', 'title wrapper must get badge marker');
+    assert.equal(rowFork.a.getAttribute('data-ag-cs-fork-tip-owned'), '1');
+    assert.equal(rowFork.a.getAttribute('title'), '分支自：build');
+    // Pre-existing foreign title must not be overwritten
+    assert.equal(rowOrphan.row.getAttribute('data-ag-cs-forked'), '1');
+    assert.equal(rowOrphan.a.getAttribute('title'), 'Native Custom Tip');
+    assert.equal(rowOrphan.a.getAttribute('data-ag-cs-fork-tip-owned'), null);
+
+    // 2. Clicking Fork auto-renames with deduplication ("build (Fork 2)") and navigates
+    const btn = turn.btnRow.querySelector('.ag-cs-fork-btn');
+    assert.ok(btn);
+    btn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(navCalls.length, 1);
+    assert.equal(navCalls[0].params.cascadeId, 'cid-fresh-fork');
+    assert.deepEqual(JSON.parse(JSON.stringify(renameCalls)), [
+      { cid: 'cid-fresh-fork', ann: { title: 'build (Fork 2)' }, merge: true },
+    ]);
+
+    // 3. Disabling conversationFork removes sidebar markers and owned tooltip while preserving foreign title
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, conversationFork: false });
+    assert.equal(rowFork.row.getAttribute('data-ag-cs-forked'), null);
+    assert.equal(rowFork.titleWrap.getAttribute('data-ag-cs-forked-title'), null);
+    assert.equal(rowFork.a.getAttribute('title'), null);
+    assert.equal(rowFork.a.getAttribute('data-ag-cs-fork-tip-owned'), null);
+    assert.equal(rowOrphan.a.getAttribute('title'), 'Native Custom Tip', 'foreign title must stay intact');
+
+    // 4. Re-enabling restores badges, and REMOVE_EXPRESSION cleans everything cleanly
+    dom.sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, conversationFork: true, language: 'en' });
+    assert.equal(rowFork.row.getAttribute('data-ag-cs-forked'), '1');
+    assert.equal(rowFork.a.getAttribute('title'), 'Forked from: build');
+
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, dom.sandbox);
+    assert.equal(rowFork.row.getAttribute('data-ag-cs-forked'), null);
+    assert.equal(rowFork.titleWrap.getAttribute('data-ag-cs-forked-title'), null);
+    assert.equal(rowFork.a.getAttribute('title'), null);
+    assert.equal(rowFork.a.getAttribute('data-ag-cs-fork-tip-owned'), null);
+  } finally {
+    dom.cleanup();
+  }
 });

@@ -483,6 +483,13 @@
       'Failed to fork conversation',
       '会話の分岐に失敗しました',
     ],
+    forkedBadgeTooltip: [
+      '分支会话',
+      '分支對話',
+      '分支對話',
+      'Forked conversation',
+      '分岐会話',
+    ],
   };
 
   function getUiStrings(lang) {
@@ -490,6 +497,12 @@
     for (const key in UI_TABLE) {
       out[key] = pick(lang, UI_TABLE[key]);
     }
+    out.forkedFromTitle = (title) =>
+      lang === 'zh-CN' || lang === 'zh-TW' || lang === 'yue'
+        ? `分支自：${title}`
+        : lang === 'ja'
+        ? `分岐元：${title}`
+        : `Forked from: ${title}`;
     out.quotaAutoRetryArmed = (countdown) =>
       lang === 'zh-CN'
         ? `将于 ${countdown} 后自动重试`

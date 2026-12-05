@@ -71,6 +71,7 @@
       data-ag-cs-crab-lifted data-ag-cs-crab-tucked data-ag-cs-dock-aux-max data-ag-cs-dock-dragging
       data-ag-cs-dock-hidden data-ag-cs-dock-inset data-ag-cs-dock-open data-ag-cs-dock-solo
       data-ag-cs-docked-slot data-ag-cs-effort data-ag-cs-effort-accent data-ag-cs-effort-slider
+      data-ag-cs-fork data-ag-cs-fork-tip-owned data-ag-cs-forked data-ag-cs-forked-title
       data-ag-cs-fx-glass data-ag-cs-fx-glow data-ag-cs-fx-media data-ag-cs-fx-scrollbar data-ag-cs-fx-terminal
       data-ag-cs-fx-voice data-ag-cs-gemini-loader data-ag-cs-gemini-loader-host data-ag-cs-glass
       data-ag-cs-glass-search data-ag-cs-has-effort data-ag-cs-has-glyph data-ag-cs-has-hud-widgets
@@ -95,6 +96,10 @@
         if (name.startsWith('data-ag-cs-') && el.hasAttribute?.(name)) el.removeAttribute(name);
       }
     };
+    document.querySelectorAll('[data-ag-cs-fork-tip-owned="1"]').forEach(el => {
+      el.removeAttribute('title');
+      el.removeAttribute('data-ag-cs-fork-tip-owned');
+    });
     document.querySelectorAll('[data-ag-cs-docked-slot], [data-ag-cs-dock-hidden]').forEach(slot => {
       for (const edge of ['left', 'top', 'width', 'height']) {
         slot.parentElement?.style?.removeProperty?.('--ag-cs-dock-slot-' + edge);
@@ -631,6 +636,7 @@
     refreshOpenPeriodicSelector();
     syncComposers();
     syncWorkedForSummaries();
+    syncForkedSidebarRows();
     syncPluginDetailTranslateButton();
     ensureSettingsSection();
   }
@@ -993,6 +999,7 @@
       cfg.stepTimelineStyle === 'guide' ? 'guide' : cfg.stepTimelineStyle === 'off' ? 'off' : 'card'
     );
     setHtmlAttr('data-ag-cs-wf-summary', cfg.workedForSummary === false ? 'off' : 'on');
+    setHtmlAttr('data-ag-cs-fork', cfg.conversationFork === false ? 'off' : 'on');
     const effRingMode = resolveEffectiveRingMode(cfg.ringMode);
     const studioRingActive = isUsageStatsEnabled() && cfg.inlineStats !== false && effRingMode !== 'off';
     const showNativeCtxRing = !studioRingActive || cfg.nativeContextRing !== 'hide';
@@ -18072,11 +18079,99 @@
     });
   }
 
+  function clearForkedSidebarRows(scope = document) {
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    scope.querySelectorAll('[data-ag-cs-forked]').forEach((el) => {
+      try {
+        el.removeAttribute('data-ag-cs-forked');
+      } catch {}
+    });
+    scope.querySelectorAll('[data-ag-cs-forked-title]').forEach((el) => {
+      try {
+        el.removeAttribute('data-ag-cs-forked-title');
+      } catch {}
+    });
+    scope.querySelectorAll('[data-ag-cs-fork-tip-owned="1"]').forEach((el) => {
+      try {
+        el.removeAttribute('title');
+        el.removeAttribute('data-ag-cs-fork-tip-owned');
+      } catch {}
+    });
+  }
+
+  function syncForkedSidebarRows() {
+    if (destroyed || cfg.conversationFork === false || !forkCore) {
+      clearForkedSidebarRows(document);
+      return;
+    }
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    if (!rows || rows.length === 0) return;
+
+    const store = findHostReduxStore();
+    let storeState = null;
+    try {
+      storeState = store && typeof store.getState === 'function' ? store.getState() : null;
+    } catch {}
+    if (!storeState) return;
+
+    const lineage = forkCore.extractForkLineageMap(storeState);
+    const ui = uiText(getLang());
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      if (!row) continue;
+      const cid = String(row.getAttribute('data-cascade-id') || '').trim();
+      const info = cid ? lineage.get(cid) : null;
+      const titleSpan = row.querySelector?.('span.truncate') || null;
+      const titleWrap = titleSpan?.parentElement || null;
+      const tipTarget = row.querySelector?.('a[href]') || row;
+
+      if (info) {
+        if (row.getAttribute('data-ag-cs-forked') !== '1') {
+          row.setAttribute('data-ag-cs-forked', '1');
+        }
+        if (titleWrap && titleWrap.getAttribute('data-ag-cs-forked-title') !== '1') {
+          titleWrap.setAttribute('data-ag-cs-forked-title', '1');
+        }
+        if (tipTarget) {
+          const tip = forkCore.formatForkParentTooltip(info.parentTitle, ui);
+          const hasNativeForeignTitle =
+            tipTarget.hasAttribute?.('title') && tipTarget.getAttribute?.('data-ag-cs-fork-tip-owned') !== '1';
+          if (!hasNativeForeignTitle) {
+            if (tipTarget.getAttribute('data-ag-cs-fork-tip-owned') !== '1') {
+              tipTarget.setAttribute('data-ag-cs-fork-tip-owned', '1');
+            }
+            if (tipTarget.getAttribute('title') !== tip) {
+              tipTarget.setAttribute('title', tip);
+            }
+          }
+        }
+      } else {
+        if (row.hasAttribute('data-ag-cs-forked')) {
+          row.removeAttribute('data-ag-cs-forked');
+        }
+        if (titleWrap && titleWrap.hasAttribute('data-ag-cs-forked-title')) {
+          titleWrap.removeAttribute('data-ag-cs-forked-title');
+        }
+        row.querySelectorAll?.('[data-ag-cs-forked-title]').forEach((el) => {
+          try {
+            el.removeAttribute('data-ag-cs-forked-title');
+          } catch {}
+        });
+        if (tipTarget && tipTarget.getAttribute?.('data-ag-cs-fork-tip-owned') === '1') {
+          tipTarget.removeAttribute('title');
+          tipTarget.removeAttribute('data-ag-cs-fork-tip-owned');
+        }
+      }
+    }
+  }
+
   function teardownConversationFork() {
     forkRequestGen += 1;
     forkInFlight = false;
     clearForkToast();
     removeAllForkButtons(document);
+    clearForkedSidebarRows(document);
   }
 
   function readFiberLatestStatus(el) {
@@ -18284,6 +18379,28 @@
         return;
       }
 
+      const storeForRename = postCheck.ctx.store || preCheck.ctx.store || findHostReduxStore();
+      let sourceTitle = '';
+      const existingTitles = [];
+      try {
+        const st = storeForRename && typeof storeForRename.getState === 'function' ? storeForRename.getState() : null;
+        const allSummaries = st ? forkCore.collectAllSummariesFromStoreState(st) : {};
+        if (allSummaries[cascadeId]) {
+          sourceTitle = forkCore.getConversationDisplayTitle(allSummaries[cascadeId]);
+        }
+        for (const k of Object.keys(allSummaries)) {
+          const t = forkCore.getConversationDisplayTitle(allSummaries[k]);
+          if (t) existingTitles.push(t);
+        }
+      } catch {}
+      if (!sourceTitle) {
+        try {
+          const safeCid = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(cascadeId) : cascadeId.replace(/"/g, '\\"');
+          const rowSpan = document.querySelector(`[data-testid="conversation-row-sidebar"][data-cascade-id="${safeCid}"] span.truncate`);
+          sourceTitle = String(rowSpan?.textContent || '').trim();
+        } catch {}
+      }
+
       const payload = forkCore.buildForkPayload(cascadeId, stepIndex, 1);
       const res = await postCheck.ctx.svc.forkConversation(payload);
       if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
@@ -18297,12 +18414,27 @@
 
       const freshUi = uiText(getLang());
       showForkToast(freshUi.forkCreated || 'Forked conversation created', false, 2600);
-      await forkCore.navigateToForkedConversation({
+      const renamePromise =
+        typeof forkCore.renameForkedConversation === 'function'
+          ? forkCore
+              .renameForkedConversation({
+                svc: postCheck.ctx.svc || preCheck.ctx.svc,
+                newCascadeId,
+                sourceTitle,
+                existingTitles,
+              })
+              .catch(() => ({ ok: false, title: '' }))
+          : Promise.resolve({ ok: false, title: '' });
+      const navPromise = forkCore.navigateToForkedConversation({
         router: postCheck.ctx.router || preCheck.ctx.router,
         newCascadeId,
         newProjectId: res?.newProjectId || '',
         win: window,
       });
+      await Promise.allSettled([navPromise, renamePromise]);
+      if (reqGen === forkRequestGen && !destroyed && cfg.conversationFork !== false) {
+        syncForkedSidebarRows();
+      }
     } catch (err) {
       if (reqGen !== forkRequestGen || destroyed || cfg.conversationFork === false) return;
       const errUi = uiText(getLang());
@@ -18628,6 +18760,7 @@
     syncPluginDetailTranslateButton();
     syncThoughtTranslateButtons();
     syncConversationForkButtons();
+    syncForkedSidebarRows();
     ensureSettingsSection();
   }
 
