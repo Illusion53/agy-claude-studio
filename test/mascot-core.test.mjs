@@ -58,3 +58,24 @@ test('levelFromActiveInfo maps Antigravity trajectory states accurately', () => 
   assert.equal(mascotCore.levelFromActiveInfo({ isRunning: true, isThinking: false }).animation, 'typing');
   assert.equal(mascotCore.levelFromActiveInfo({ hasError: true, isRunning: true }).animation, 'error');
 });
+
+test('resolveEffectiveActiveInfo falls back to DOM running signal only when trajectory state lags', () => {
+  assert.equal(mascotCore.resolveEffectiveActiveInfo(null, false), null);
+
+  const fromNull = mascotCore.resolveEffectiveActiveInfo(null, true);
+  assert.deepEqual(fromNull, { isRunning: true, isThinking: true, hasError: false });
+  assert.equal(mascotCore.levelFromActiveInfo(fromNull).animation, 'thinking');
+
+  const staleError = { cascadeId: 'c1', isRunning: false, isThinking: false, hasError: true };
+  const resumed = mascotCore.resolveEffectiveActiveInfo(staleError, true);
+  assert.equal(resumed.cascadeId, 'c1');
+  assert.equal(resumed.isRunning, true);
+  assert.equal(resumed.isThinking, true);
+  assert.equal(resumed.hasError, false);
+  assert.equal(mascotCore.levelFromActiveInfo(resumed).animation, 'thinking');
+  assert.equal(mascotCore.levelFromActiveInfo(mascotCore.resolveEffectiveActiveInfo(staleError, false)).animation, 'error');
+
+  const liveTyping = { isRunning: true, isThinking: false, hasError: false };
+  assert.equal(mascotCore.resolveEffectiveActiveInfo(liveTyping, true), liveTyping);
+  assert.equal(mascotCore.levelFromActiveInfo(mascotCore.resolveEffectiveActiveInfo(liveTyping, true)).animation, 'typing');
+});

@@ -296,13 +296,31 @@
       needsStep = true;
     }
     const now = Date.now();
-    const isRunning = Boolean(activeInfo?.isRunning);
+    const convoView =
+      activeCard && typeof activeCard.closest === 'function'
+        ? activeCard.closest('[data-testid="conversation-view"]')
+        : null;
+    const isHomeCard = Boolean(activeCard?.closest?.('.agy-home') && !convoView);
+    const scopeRoot = isHomeCard
+      ? null
+      : convoView || activeCard?.closest?.('[data-testid="agent-input-box"]') || null;
+    const domRunning =
+      !activeInfo?.isRunning && !activeInfo?.isThinking && scopeRoot
+        ? Boolean(
+            getDomConvoSignal(
+              activeInfo?.cascadeId || convoView?.getAttribute?.('data-cascade-id') || null,
+              scopeRoot
+            )?.domRunning
+          )
+        : false;
+    const effectiveInfo = mascotCore.resolveEffectiveActiveInfo(activeInfo, domRunning);
+    const isRunning = Boolean(effectiveInfo?.isRunning);
     if (crabState.wasRunning && !isRunning) {
-      mascotCore.takeMoment(crabState.stage, activeInfo?.hasError ? 'error' : 'attention', now);
+      mascotCore.takeMoment(crabState.stage, effectiveInfo?.hasError ? 'error' : 'attention', now);
       needsStep = true;
     }
     crabState.wasRunning = isRunning;
-    const nextLevel = mascotCore.levelFromActiveInfo(activeInfo);
+    const nextLevel = mascotCore.levelFromActiveInfo(effectiveInfo);
     if (!crabState.stage.level || crabState.stage.level.state !== nextLevel.state) {
       crabState.stage.level = nextLevel;
       needsStep = true;

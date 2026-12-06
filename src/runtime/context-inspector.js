@@ -661,9 +661,11 @@
 
   let lastUserSubmitAt = 0;
 
-  function getDomConvoSignal(cascadeId) {
+  function getDomConvoSignal(cascadeId, scopeRoot = null) {
     let cv = null;
-    if (cascadeId) {
+    if (scopeRoot && scopeRoot.getAttribute?.('data-testid') === 'conversation-view') {
+      cv = scopeRoot;
+    } else if (cascadeId) {
       const views = document.querySelectorAll('[data-testid="conversation-view"]');
       for (const v of views) {
         if (v.getAttribute('data-cascade-id') === cascadeId) {
@@ -671,8 +673,8 @@
           break;
         }
       }
-      if (!cv && views.length > 0) cv = views[0];
-    } else {
+      if (!cv && !scopeRoot && views.length > 0) cv = views[0];
+    } else if (!scopeRoot) {
       cv = document.querySelector('[data-testid="conversation-view"]');
     }
     const resps = cv ? cv.querySelectorAll('[data-testid="agent-response"]') : [];
@@ -692,9 +694,10 @@
         }
       }
     }
+    const queryRoot = scopeRoot || document;
     let domRunning = fiberRunning;
     if (!domRunning) {
-      const panels = document.querySelectorAll('[data-testid="running-items-panel"]');
+      const panels = queryRoot.querySelectorAll('[data-testid="running-items-panel"]');
       for (const p of panels) {
         if (String(p.className || '').includes('grid-rows-[1fr]')) {
           domRunning = true;
@@ -703,7 +706,10 @@
       }
     }
     if (!domRunning) {
-      const inputBoxes = document.querySelectorAll('[data-testid="agent-input-box"]');
+      const inputBoxes =
+        scopeRoot && scopeRoot.getAttribute?.('data-testid') === 'agent-input-box'
+          ? [scopeRoot]
+          : queryRoot.querySelectorAll('[data-testid="agent-input-box"]');
       for (const ib of inputBoxes) {
         if (ib.querySelector('[data-testid="stop-button"], [data-testid="cancel-button"]')) {
           domRunning = true;
