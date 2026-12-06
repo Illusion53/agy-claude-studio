@@ -409,6 +409,6 @@
   }
 
   return {
-    syncComposers,
+    isCardStillInCascade, syncComposers,
   };
 });

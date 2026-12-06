@@ -1548,6 +1548,9 @@ test('Slash draft protection, Dock multi-view & unbound sync, and multi-window c
   const iframe = makeEl('iframe', {
     src: `http://127.0.0.1:4332/agy-claude-studio--studio?token=t&conversationId=${cid2}`,
   });
+  const iframeLoadHandlers = new Set();
+  iframe.addEventListener = (type, handler) => { if (type === 'load') iframeLoadHandlers.add(handler); };
+  iframe.removeEventListener = (type, handler) => { if (type === 'load') iframeLoadHandlers.delete(handler); };
   iframe.contentWindow = {
     postMessage(msg, targetOrigin) {
       postedMsgs.push({ msg, targetOrigin });
@@ -1575,7 +1578,9 @@ test('Slash draft protection, Dock multi-view & unbound sync, and multi-window c
   };
   body.appendChild(rootEl);
 
+  let hostFocused = false;
   const doc = {
+    hasFocus: () => hostFocused,
     documentElement: docEl,
     head,
     body,
@@ -1626,6 +1631,17 @@ test('Slash draft protection, Dock multi-view & unbound sync, and multi-window c
       false,
       'Dock must never treat hidden cached conversation-view cid1 as active'
     );
+
+    const focusPosts = () => postedMsgs.filter(({ msg }) => msg.type === 'ag-cs:host-focus');
+    assert.equal(focusPosts().at(-1)?.msg.focused, false, 'A background host initializes its Studio frame as unfocused');
+    for (const focused of [true, false]) {
+      hostFocused = focused;
+      const countBeforeLoad = focusPosts().length;
+      for (const handler of iframeLoadHandlers) handler();
+      assert.equal(focusPosts().length, countBeforeLoad + 1, 'Each reload replays one fresh focus state');
+      assert.equal(focusPosts().at(-1).msg.focused, focused);
+      assert.equal(focusPosts().at(-1).targetOrigin, 'http://127.0.0.1:4332');
+    }
 
     // 2. Switching to new empty conversation without conversationId sends explicit unbound: true message
     cvActive.removeAttribute('data-cascade-id');
@@ -1889,6 +1905,8 @@ test('Slash draft protection, Dock multi-view & unbound sync, and multi-window c
       'Empty active visible view without input box must send unbound: true even when stale route/store still has cid2'
     );
     cvActive.appendChild(box);
+    vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
+    assert.equal(iframeLoadHandlers.size, 0, 'Teardown removes the host focus and conversation load listeners');
   } finally {
     for (const id of timers) clearTimeout(id);
   }

@@ -3,7 +3,7 @@
   else (globalThis.__agCsRuntimeParts ||= []).push(factory);
 })(function createContextInspector(runtime) {
   const {
-    usageCore, setTimeout, clearTimeout, getLang, uiText, fmtBucketReset, cloudOnlyCascadeIds,
+    usageCore, setTimeout, clearTimeout, getLang, uiText, fmtBucketReset, cloudOnlyCascadeIds, MAX_HOME_FULL_STEPS,
     ensureHooks, findCascadeAgentStateProvider, watchAgentStateProvider,
     resolveTrajectoryPayload, resolveCascadeId, usageRecords, saveUsageCache,
     MAX_ACTIVE_TRAJ_CACHE, MAX_SUBAGENT_TRAJ_CACHE, activeTrajCache, subagentTrajCache,
@@ -721,13 +721,50 @@
       }
     }
     return {
+      // Running-items panels and stop buttons may describe a child or another pane.
+      parentDomSig: `${resps.length}:${fiberStepsLen}:${fiberRunning ? 1 : 0}`,
       domSig: `${resps.length}:${fiberStepsLen}:${domRunning ? 1 : 0}`,
       domRunning,
     };
   }
 
+  // The same two slots cover every open inspector (including cloud snapshot streams).
+  // Keep the original display order and 12-child presentation cap.
+  const LARGE_PARENT_REUSE_MS = 120000;
+  let childReads = 0;
+  const childWaiters = [];
+  async function readChild(cm, h, isCurrent) {
+    if (childReads >= 2) await new Promise((resolve) => childWaiters.push(resolve));
+    else childReads++;
+    try {
+      if (!isCurrent()) return cm;
+      const cached = subagentTrajCache.get(cm.id);
+      const cloud = cm.summaryObj?.cloud === true || cloudOnlyCascadeIds.has(cm.id);
+      if (!cloud && cached?.version === cm.version && cached.status === 1 && cm.status === 1) {
+        return { ...cm, analysis: cached.analysis };
+      }
+      const res = await resolveTrajectoryPayload(cm.id, cm.summaryObj, h, { allowTempStream: true, timeoutMs: 2500 });
+      if (!res || !isCurrent()) return cm;
+      const analysis = usageCore.analyzeActiveConversation(res, { cascadeId: cm.id });
+      subagentTrajCache.delete(cm.id);
+      subagentTrajCache.set(cm.id, { version: cm.version, stepCount: cm.stepCount, status: cm.status, analysis });
+      pruneMapCache(subagentTrajCache, MAX_SUBAGENT_TRAJ_CACHE, null);
+      return { ...cm, analysis };
+    } catch {
+      return cm;
+    } finally {
+      const next = childWaiters.shift();
+      if (next) next();
+      else childReads--;
+    }
+  }
+
+  function modifiedKey(ts) {
+    return ts && typeof ts === 'object' && ts.seconds != null ? `${ts.seconds}:${ts.nanos || 0}` : String(ts || '');
+  }
+
   async function fetchActiveConvo(cascadeId, force = false, scopeEl = null) {
-    if (!cascadeId) return null;
+    if (!cascadeId || runtime.destroyed) return null;
     const h = ensureHooks(true);
     const liveProv = findCascadeAgentStateProvider(cascadeId, scopeEl);
     if (!h && !liveProv) return null;
@@ -737,7 +774,7 @@
     const rawFallback = st.cascadeTrajectorySummaries || {};
     const allSummaries = { ...rawFallback, ...rawPrimary };
     const sumEntry = rawPrimary[cascadeId] || rawFallback[cascadeId] || allSummaries[cascadeId];
-    const sum = sumEntry?.summary || sumEntry || {};
+    const sum = typeof sumEntry?.summary === 'object' && sumEntry.summary ? sumEntry.summary : sumEntry || {};
     const isCloud = Boolean(sum?.cloud === true || cloudOnlyCascadeIds.has(cascadeId));
     const liveState = liveProv ? liveProv.getState?.() || null : null;
     if (liveProv && isCloud) {
@@ -757,22 +794,21 @@
     const lastMod = Math.floor(
       typeof usageCore?.tsSec === 'function' ? usageCore.tsSec(sum?.lastModifiedTime) : Number(sum?.lastModifiedTime?.seconds || 0)
     );
-    const { domSig, domRunning } = getDomConvoSignal(cascadeId);
-    const running = !!(
+    const { domSig, domRunning, parentDomSig } = getDomConvoSignal(cascadeId);
+    const parentRunning = !!(
       sum?.notFullyIdle ||
       sum?.hasActivity ||
       sum?.status === 2 ||
-      sum?.hasRunningSubagents ||
       liveState?.status === 2 ||
-      (liveState && liveState.fullyIdle === false) ||
-      domRunning
+      (liveState && liveState.fullyIdle === false)
     );
+    const running = parentRunning || !!sum?.hasRunningSubagents || domRunning;
 
     // Discover child subagents belonging to this conversation
     const childMetaList = [];
     for (const [subId, rawEntry] of Object.entries(allSummaries)) {
       if (subId === cascadeId) continue;
-      const s = rawEntry?.summary || rawEntry || {};
+      const s = typeof rawEntry?.summary === 'object' && rawEntry.summary ? rawEntry.summary : rawEntry || {};
       const meta = s.trajectoryMetadata || {};
       if (meta.parentConversationId === cascadeId || meta.rootConversationId === cascadeId) {
         childMetaList.push({
@@ -783,6 +819,7 @@
           summaryObj: s,
           stepCount: Number(s.stepCount || 0),
           status: Number(s.status || 1),
+          version: `${s.stepCount || 0}:${modifiedKey(s.lastModifiedTime)}:${s.status || 1}`,
           createdAt: meta.createdAt || s.createdTime,
         });
       }
@@ -821,15 +858,22 @@
       );
     }
     const now = Date.now();
-    const reqSig = `${stepCount}|${lastMod}|${childMetaList.length}|${running ? 1 : 0}|${domSig}|${liveSig}`;
+    const childSig = childMetaList.slice(0, 12).map((cm) => cm.id + ':' + cm.version).join(',');
+    const parentSig = `${stepCount}|${modifiedKey(sum.lastModifiedTime)}|${parentRunning ? 1 : 0}|${parentDomSig}|${liveSig}`;
+    const reqSig = `${parentSig}|${running ? 1 : 0}|${domSig}|${childSig}`;
     const sigChanged = entry.lastSig !== reqSig;
     const runningChanged = Boolean(entry.data) && Boolean(running) !== Boolean(entry.lastRunning);
     const changed = !entry.data || sigChanged || Boolean(entry.dirty);
 
     if (entry.promise) {
       // Only queue a follow-up refetch if inputs actually changed from the in-flight request (never just because entry.data is still null).
-      if (force || (entry.inFlightSig && entry.inFlightSig !== reqSig)) {
+      if (entry.inFlightSig !== reqSig) {
+        entry.inFlightSig = ''; // Superseded: skip queued children and discard late responses.
         entry.needsRefetch = true;
+      }
+      if (force) {
+        entry.needsRefetch = true;
+        entry.forceRefetch = true;
       }
       return entry.promise;
     }
@@ -851,8 +895,13 @@
       : entry.lastFetchMs >= 80
       ? 2000
       : 1000;
-    const ttlMs = isHot ? hotTtlMs : idleTtlMs;
-    if (!force && !changed && entry.data && now - entry.lastAt < ttlMs) {
+    // Large active locals still need exact history for per-turn badges. Reuse the
+    // analysis (not the raw trajectory) on unchanged idle renders; force or changes win.
+    const massive = !isCloud && Math.max(stepCount, entry.data?.totalSteps || 0) > MAX_HOME_FULL_STEPS;
+    const ttlMs = isHot ? hotTtlMs : massive ? Math.max(idleTtlMs, LARGE_PARENT_REUSE_MS) : idleTtlMs;
+    const parentAt = entry.parentAnalysis?.at ?? entry.lastAt;
+    if (!force && !changed && entry.data && now - entry.lastAt < ttlMs &&
+        (!entry.parentAnalysis || now - parentAt < LARGE_PARENT_REUSE_MS)) {
       return entry.data;
     }
     const computeHeavyCooldownMs = (fetchMs) =>
@@ -878,21 +927,25 @@
       clearTimeout(entry.refetchTimer);
       entry.refetchTimer = null;
     }
+    const reusableParent = massive && !force && !entry.dirty && entry.parentAnalysis?.sig === parentSig &&
+      now - parentAt < LARGE_PARENT_REUSE_MS ? entry.parentAnalysis.data : null;
     entry.dirty = false;
     entry.fetching = true;
     entry.inFlightSig = reqSig;
+    const isCurrent = () => !runtime.destroyed && entry.inFlightSig === reqSig &&
+      activeTrajCache.get(cascadeId) === entry && (!scopeEl || runtime.isCardStillInCascade(scopeEl, cascadeId));
     const fetchStartedAt = Date.now();
     entry.promise = (async () => {
       try {
-        const res = await resolveTrajectoryPayload(cascadeId, sum, h, {
+        const res = await (reusableParent ? null : resolveTrajectoryPayload(cascadeId, sum, h, {
           scopeEl,
           allowTempStream: !liveProv,
-          watchLive: isCloud,
+          watchLive: true,
           timeoutMs: 3500,
-        });
-        if (!res) return entry.data;
+        }));
+        if (!isCurrent() || (!res && !reusableParent)) return entry.data;
         const knownMax = getKnownMaxContextForCard(null, entry.data);
-        const analyzed = usageCore.analyzeActiveConversation(res, {
+        const analyzed = reusableParent ? structuredClone(reusableParent) : usageCore.analyzeActiveConversation(res, {
           cascadeId,
           knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : undefined,
         });
@@ -909,7 +962,7 @@
           const mKey = normalizeModelCtxKey(analyzed.lastModel);
           if (mKey) knownModelMaxCtx.set(mKey, analyzed.maxContextTokens);
         }
-        if (analyzed && analyzed.calls > 0 && typeof usageCore.analyzeTrajectoryForUsage === 'function') {
+        if (res && analyzed && analyzed.calls > 0 && typeof usageCore.analyzeTrajectoryForUsage === 'function') {
           try {
             const rec = usageCore.analyzeTrajectoryForUsage(res, sum, cascadeId);
             if (rec) {
@@ -919,34 +972,23 @@
           } catch {}
         }
 
+        if (!reusableParent) {
+          entry.parentAnalysis = null;
+          if (!isCloud && Math.max(stepCount, analyzed?.totalSteps || 0) > MAX_HOME_FULL_STEPS &&
+              typeof structuredClone === 'function') {
+            // Child aggregation mutates its input. Cache the unaggregated analysis,
+            // not the trajectory, so child-only changes don't re-open a giant parent.
+            try {
+              // Before the first child exists the published analysis is read-only;
+              // share it rather than retaining a second copy for childless parents.
+              const data = childMetaList.length ? structuredClone(analyzed) : analyzed;
+              entry.parentAnalysis = { data, sig: parentSig, at: Date.now() };
+            } catch {}
+          }
+        }
         if (childMetaList.length > 0 && typeof usageCore.attachSubagentSummaries === 'function') {
-          const subItems = await Promise.all(
-            childMetaList.slice(0, 12).map(async (cm) => {
-              const cachedSub = subagentTrajCache.get(cm.id);
-              const subIsCloud = Boolean(cm.summaryObj?.cloud === true || cloudOnlyCascadeIds.has(cm.id));
-              if (!subIsCloud && cachedSub && cachedSub.stepCount === cm.stepCount && cachedSub.status === 1 && cm.status === 1) {
-                return { ...cm, analysis: cachedSub.analysis };
-              }
-              try {
-                const subRes = await resolveTrajectoryPayload(cm.id, cm.summaryObj, h, {
-                  allowTempStream: true,
-                  timeoutMs: 2500,
-                });
-                if (!subRes) return cm;
-                const subAnalysis = usageCore.analyzeActiveConversation(subRes, { cascadeId: cm.id });
-                subagentTrajCache.delete(cm.id);
-                subagentTrajCache.set(cm.id, {
-                  stepCount: Math.max(cm.stepCount, subAnalysis?.totalSteps || 0),
-                  status: cm.status,
-                  analysis: subAnalysis,
-                });
-                pruneMapCache(subagentTrajCache, MAX_SUBAGENT_TRAJ_CACHE, null);
-                return { ...cm, analysis: subAnalysis };
-              } catch {
-                return cm;
-              }
-            })
-          );
+          const subItems = await Promise.all(childMetaList.slice(0, 12).map((cm) => readChild(cm, h, isCurrent)));
+          if (!isCurrent()) return entry.data;
           usageCore.attachSubagentSummaries(analyzed, subItems);
         }
 
@@ -967,7 +1009,8 @@
         entry.promise = null;
         if (entry.needsRefetch && !runtime.destroyed) {
           entry.needsRefetch = false;
-          entry.dirty = true;
+          if (entry.forceRefetch) entry.dirty = true;
+          entry.forceRefetch = false;
           if (entry.lastFetchMs >= 200) {
             const cooldownMs = Math.min(20000, Math.max(2500, Math.round(entry.lastFetchMs * 6)));
             const remainMs = Math.max(150, cooldownMs - (Date.now() - (entry.lastFetchAt || entry.lastAt)) + 50);

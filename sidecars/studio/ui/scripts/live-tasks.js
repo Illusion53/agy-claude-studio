@@ -653,25 +653,15 @@
       block.appendChild(list);
     }
 
-    let liveTasksReqSeq = 0;
+    const readLiveTasks = createChatLoader('/api/live-tasks',
+      () => ({ conversationId: activeConversationId || '', unbound: isConversationUnbound }),
+      (data) => {
+        liveTasksState = data;
+        renderLiveTasksCard();
+      });
 
     async function loadLiveTasks() {
-      const reqConvoId = activeConversationId || '';
-      const reqUnbound = isConversationUnbound;
-      const reqSeq = ++liveTasksReqSeq;
-      try {
-        const res = await apiFetch('/api/live-tasks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ conversationId: reqConvoId, unbound: reqUnbound }),
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (reqSeq !== liveTasksReqSeq || reqConvoId !== (activeConversationId || '') || reqUnbound !== isConversationUnbound) return;
-        if (data && data.ok) {
-          liveTasksState = data;
-          renderLiveTasksCard();
-        }
-      } catch {}
+      await readLiveTasks();
+      scheduleChatPoll();
     }
 

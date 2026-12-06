@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import cdp from '../src/cdp.js';
+import usageCore from '../src/usage-core.js';
 import { matchesElement } from './helpers/mock-dom.mjs';
 
 test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and popover via live agentStateProvider when getCascadeTrajectory is unimplemented', async () => {
@@ -1201,4 +1203,324 @@ test('stale async fetchActiveConvo response is discarded when reused composer ca
   } finally {
     for (const id of timers) clearTimeout(id);
   }
+});
+
+// Isolated renderer factory tests: real runtime parts, deterministic host/service doubles.
+function rendererHarness({ svc, summaries = {}, states = {}, usage = {}, home = null }) {
+  let now = Date.UTC(2026, 11, 6, 12, 30);
+  const store = { getState: () => ({ trajectorySummaries: { summaries } }) };
+  const ctx = { peek: (id) => states[id] && { getState: () => states[id] }, getAgentStates: () => new Map() };
+  const anchor = { __reactFiber$test: { memoizedProps: { store },
+    dependencies: { firstContext: { memoizedValue: svc, next: { memoizedValue: ctx } } } } };
+  const document = { hidden: false, querySelector: (sel) => sel === '.agy-home' ? home : null,
+    querySelectorAll: (sel) => sel.includes(',') ? [anchor] : [] };
+  const sandbox = { document, structuredClone, localStorage: { getItem() {}, setItem() {} }, Date: class extends Date { static now() { return now; } } };
+  const runtime = {
+    cfg: { homeLayout: 'studio' }, setTimeout, clearTimeout, snapshotWaiters: new Set(), scheduleSync() {},
+    activeTrajCache: new Map(), subagentTrajCache: new Map(), pruneMapCache() {}, getKnownMaxContextForCard: () => 0,
+    usageCore: {
+      createHomeModelColours: () => () => ({}),
+      tsSec: (ts) => Number(ts?.seconds) || (Date.parse(ts) / 1000 || 0),
+      analyzeTrajectoryForUsage: (payload, sum, id) => {
+        const t = payload.trajectory || payload;
+        const calls = t.generatorMetadata.filter((gm) => gm.metadata?.value?.usage).length;
+        return { cascadeId: id, calls, days: calls ? { observed: calls } : {}, stepCount: t.steps.length,
+          summaryStepCount: sum.stepCount, lastModifiedSec: sum.lastModifiedTime?.seconds || 0 };
+      },
+      analyzeActiveConversation: (payload) => ({ totalSteps: payload.trajectory.steps.length }),
+      attachSubagentSummaries: (data, items) => { data.children = items; },
+      ...usage,
+    },
+  };
+  for (const part of ['host-and-home', 'context-inspector']) {
+    const source = readFileSync(new URL('../src/runtime/' + part + '.js', import.meta.url), 'utf8');
+    sandbox.module = { exports: {} };
+    vm.runInNewContext(source, sandbox);
+    Object.assign(runtime, sandbox.module.exports(runtime));
+  }
+  return { runtime, hooks: runtime.ensureHooks(), advance: (ms) => { now += ms; }, sec: now / 1000 };
+}
+
+const perfGM = () => ({ stepIndices: [1], metadata: { value: { usage: { inputTokens: '50' } } } });
+const perfSteps = () => [{ step: { case: 'userInput' } }, { step: { case: 'plannerResponse' } }];
+
+test('renderer resolution prefers complete current local data, not windowed, stale or metadata-only HUD data', async () => {
+  const rpc = { trajectory: { steps: perfSteps(), generatorMetadata: [perfGM()] } };
+  let full = 0, light = 0;
+  const svc = { async getCascadeTrajectory() { full++; return rpc; }, async getCascadeTrajectoryGeneratorMetadata() { light++; } };
+  const states = {};
+  const { runtime, hooks } = rendererHarness({ svc, states });
+  const sum = { stepCount: 2, lastModifiedTime: { seconds: 1000 }, status: 'CASCADE_STATUS_IDLE' };
+  const fresh = () => ({ conversationId: 'id', lastModifiedTime: sum.lastModifiedTime, status: sum.status,
+    contextWindowUsage: { estimatedTokensUsed: 2500 }, trajectorySlice: { totalStepsLength: 2, stepsSlice: { startIndex: 0 },
+      stepsInSlice: perfSteps(), generatorMetadatasInSlice: [perfGM()], executorMetadatasInSlice: [{ marker: 'executor' }] } });
+  states.id = fresh();
+  const fast = await runtime.resolveTrajectoryPayload('id', sum, hooks);
+  assert.equal(full, 0);
+  assert.equal(fast.trajectory.steps.length, 2);
+  assert.equal(fast.trajectory.executorMetadatas[0].marker, 'executor');
+  assert.equal(fast.trajectory.contextWindowUsage.estimatedTokensUsed, 2500);
+  for (const change of [
+    (s) => { s.trajectorySlice.stepsSlice.startIndex = 1; },
+    (s) => { s.trajectorySlice.stepOffset = 1; },
+    (s) => { s.trajectorySlice.totalStepsLength = 3; },
+    (s) => { s.trajectorySlice.generatorMetadataOffset = 1; },
+    (s) => { s.trajectorySlice.totalGeneratorMetadatasLength = 2; },
+    (s) => { s.trajectorySlice.generatorMetadatasInSlice = []; },
+    (s) => { s.lastModifiedTime = { seconds: 999 }; },
+    (s) => { s.conversationId = 'other'; },
+  ]) {
+    states.id = fresh();
+    change(states.id);
+    assert.equal(await runtime.resolveTrajectoryPayload('id', sum, hooks), rpc);
+  }
+  assert.equal(full, 8);
+  assert.equal(light, 0);
+  // A massive active conversation can still get exact turn/executor/step detail.
+  assert.equal(await runtime.resolveTrajectoryPayload('id', { ...sum, stepCount: 10000 }, hooks), rpc);
+});
+
+test('renderer known-cloud skips full RPC; unknown-cloud discovery probes once and reuses provider fallback', async () => {
+  let full = 0, temp = 0;
+  const svc = {
+    async getCascadeTrajectory() { full++; throw Error('[unimplemented] cloudproxy: GetConversation'); },
+    createAgentStateProviderForConvo(id) { temp++; return { getState: () => ({ conversationId: id, steps: perfSteps() }), dispose() {} }; },
+  };
+  const { runtime, hooks } = rendererHarness({ svc });
+  for (const [id, sum] of [['known', { cloud: true }], ['unknown', {}], ['unknown', {}]]) {
+    assert.equal((await runtime.resolveTrajectoryPayload(id, sum, hooks, { allowTempStream: true })).trajectory.steps.length, 2);
+  }
+  assert.equal(full, 1);
+  assert.equal(temp, 3);
+});
+
+test('Home skips archived, large and old full reads, preserves prior usage and safely falls back from unusable metadata', async () => {
+  const full = [], light = [], summaries = {};
+  const svc = {
+    async getCascadeTrajectory({ cascadeId }) {
+      full.push(cascadeId);
+      return { trajectory: { steps: perfSteps(), generatorMetadata: [perfGM()] } };
+    },
+    async getCascadeTrajectoryGeneratorMetadata({ cascadeId }) {
+      light.push(cascadeId);
+      return { response: { generatorMetadata: cascadeId === 'light' ? [perfGM()] : [] } };
+    },
+  };
+  const { runtime, sec, advance } = rendererHarness({ svc, summaries });
+  const sameHour = { createdTime: { seconds: sec - 100 }, lastModifiedTime: { seconds: sec }, stepCount: 2 };
+  Object.assign(summaries, {
+    archived: { summary: { ...sameHour, annotations: { archived: true } } },
+    light: sameHour, small: sameHour, large: { ...sameHour, stepCount: 5000 },
+    crossDay: { ...sameHour, createdTime: { seconds: sec - 86400 }, stepCount: 5000 },
+    old: { stepCount: 3, lastModifiedTime: { seconds: sec - 40 * 86400 } },
+  });
+  const existing = { calls: 5, days: { yesterday: 5 }, stepCount: 8, lastModifiedSec: 10, deleted: true };
+  runtime.usageRecords.set('archived', existing);
+  runtime.usageRecords.set('large', { calls: 8, days: { yesterday: 8 } });
+  await runtime.refreshUsageRollup();
+  assert.deepEqual(full, ['small']);
+  assert.deepEqual(light.sort(), ['large', 'light', 'small']);
+  assert.equal(runtime.usageRecords.get('light').calls, 1);
+  assert.equal(runtime.usageRecords.get('large').calls, 8);
+  assert.equal(runtime.usageRecords.get('archived'), existing);
+  assert.equal(existing.deleted, undefined, 'an archived summary is still present, not deleted');
+  assert.equal(runtime.usageRecords.has('crossDay'), false, 'no invented day or zero record');
+  advance(16000);
+  await runtime.refreshUsageRollup();
+  assert.equal(light.length, 3, 'unchanged, deferred large histories are not repeatedly probed');
+  assert.equal(full.length, 1);
+});
+
+test('Home fork metadata cannot move inherited calls to the fork day (real usage-core)', async () => {
+  const summaries = {}, light = [], full = [];
+  let inherited;
+  const svc = {
+    async getCascadeTrajectoryGeneratorMetadata({ cascadeId }) {
+      light.push(cascadeId);
+      return { generatorMetadata: [perfGM()] };
+    },
+    async getCascadeTrajectory({ cascadeId }) {
+      full.push(cascadeId);
+      const steps = perfSteps();
+      steps[1].metadata = { createdAt: { seconds: inherited } };
+      return { response: { trajectory: { steps, generatorMetadata: [perfGM()] } } };
+    },
+  };
+  const { runtime, sec } = rendererHarness({ svc, summaries, usage: usageCore });
+  inherited = sec - 3 * 86400;
+  const sum = { createdTime: { seconds: sec }, lastModifiedTime: { seconds: sec }, stepCount: 2 };
+  Object.assign(summaries, { top: { ...sum, forkParentConversationId: 'origin' },
+    nested: { ...sum, trajectoryMetadata: { forkParentConversationId: 'origin' } }, ordinary: sum });
+  await runtime.refreshUsageRollup();
+  assert.deepEqual(light, ['ordinary']);
+  assert.deepEqual(full.sort(), ['nested', 'top']);
+  const originalDay = usageCore.homeDayKey(new Date(inherited * 1000));
+  const forkDay = usageCore.homeDayKey(new Date(sec * 1000));
+  for (const id of ['nested', 'top']) {
+    const rec = runtime.usageRecords.get(id);
+    assert.equal(rec.calls, 1);
+    assert.equal(rec.days[originalDay].calls, 1);
+    assert.equal(rec.days[forkDay], undefined);
+  }
+  assert.equal(runtime.usageRecords.get('ordinary').days[forkDay].calls, 1);
+});
+
+test('Home preserves historical usage and never pins an empty full response', async () => {
+  const summaries = {};
+  const svc = { async getCascadeTrajectory({ cascadeId }) {
+    if (cascadeId === 'analyzable') return { trajectory: { steps: perfSteps() } };
+    return cascadeId === 'cached' ? {} : { response: { trajectory: { steps: [], generatorMetadata: [] } } };
+  } };
+  const { runtime, sec } = rendererHarness({ svc, summaries, usage: usageCore });
+  const previous = { calls: 8, days: { yesterday: { calls: 8 } }, homeVersion: 'old' };
+  for (const id of ['cached', 'analyzable', 'new']) {
+    summaries[id] = { stepCount: 2, lastModifiedTime: { seconds: sec } };
+    if (id !== 'new') runtime.usageRecords.set(id, previous);
+  }
+  await runtime.refreshUsageRollup();
+  assert.equal(runtime.usageRecords.get('cached'), previous);
+  assert.equal(runtime.usageRecords.get('analyzable'), previous);
+  assert.equal(previous.homeVersion, 'old');
+  assert.equal(runtime.usageRecords.has('new'), false);
+});
+
+test('Home and HUD reject shifted local steps even when lengths and advertised slice offsets match', async () => {
+  const states = {}, summaries = {}, full = [], light = [];
+  const rpc = { trajectory: { steps: perfSteps(), generatorMetadata: [perfGM()] } };
+  const svc = {
+    async getCascadeTrajectory({ cascadeId }) { full.push(cascadeId); return rpc; },
+    async getCascadeTrajectoryGeneratorMetadata({ cascadeId }) { light.push(cascadeId); return { generatorMetadata: [perfGM()] }; },
+  };
+  const { runtime, hooks, sec } = rendererHarness({ svc, summaries, states, usage: usageCore });
+  const stamp = { seconds: sec };
+  const sum = { stepCount: 2, lastModifiedTime: stamp, createdTime: stamp, forkParentConversationId: 'origin' };
+  const steps = perfSteps();
+  steps[0].metadata = { createdAt: stamp, sourceTrajectoryStepInfo: { stepIndex: 10 } };
+  steps[1].metadata = { createdAt: stamp };
+  const snapshot = { lastModifiedTime: stamp, trajectorySlice: { totalStepsLength: 2, stepsInSlice: steps,
+    generatorMetadatasInSlice: [perfGM()], executorMetadatasInSlice: [] } };
+  states.raw = { ...snapshot, conversationId: 'raw' };
+  summaries.raw = sum;
+  await runtime.refreshUsageRollup();
+  assert.deepEqual(light, [], 'offset steps must not supply timestamps for the Home metadata route');
+  assert.deepEqual(full, ['raw']);
+  // usage-core also accepts pre-normalized envelopes. Verify the final payload, not only the original slice.
+  states.envelope = structuredClone({ ...snapshot, conversationId: 'envelope' });
+  delete states.envelope.trajectorySlice.stepsInSlice[0].metadata.sourceTrajectoryStepInfo;
+  states.envelope.trajectory = { ...rpc.trajectory, stepOffset: 10 };
+  assert.equal(await runtime.resolveTrajectoryPayload('envelope', sum, hooks), rpc);
+  assert.deepEqual(full, ['raw', 'envelope']);
+});
+
+test('Home retries a failed lightweight read after five minutes even when full reads are disallowed', async () => {
+  const summaries = {}, full = [], light = [];
+  let offline = true;
+  const svc = {
+    async getCascadeTrajectory({ cascadeId }) { full.push(cascadeId); },
+    async getCascadeTrajectoryGeneratorMetadata({ cascadeId }) {
+      light.push(cascadeId);
+      if (offline) throw new Error('temporarily unavailable');
+      return { response: { generatorMetadata: [perfGM()] } };
+    },
+  };
+  const { runtime, sec, advance } = rendererHarness({ svc, summaries, usage: usageCore });
+  for (const [id, stepCount, age] of [['large', 1000, 0], ['old', 2, 60 * 86400]]) {
+    const stamp = { seconds: sec - age };
+    summaries[id] = { createdTime: stamp, lastModifiedTime: stamp, stepCount };
+  }
+  await runtime.refreshUsageRollup();
+  assert.deepEqual(light, ['large', 'old']);
+  assert.equal(runtime.usageRecords.size, 0);
+  offline = false;
+  advance(285000);
+  await runtime.refreshUsageRollup();
+  assert.equal(light.length, 2);
+  advance(15000);
+  await runtime.refreshUsageRollup();
+  assert.deepEqual(light, ['large', 'old', 'large', 'old']);
+  assert.equal(runtime.usageRecords.size, 2);
+  assert.deepEqual(full, []);
+});
+
+test('Home spends six candidates per visit, not per poll; re-entry and force grant fresh budgets', async () => {
+  let peak = 0, active = 0;
+  const calls = [], summaries = {};
+  const svc = { async getCascadeTrajectory({ cascadeId }) {
+    calls.push(cascadeId); peak = Math.max(peak, ++active);
+    await new Promise((resolve) => setImmediate(resolve)); active--;
+    return { trajectory: { steps: perfSteps(), generatorMetadata: [perfGM()] } };
+  } };
+  const { runtime, sec, advance } = rendererHarness({ svc, summaries, home: { isConnected: true, querySelector: () => null } });
+  for (let i = 0; i < 17; i++) summaries['id' + i] = { stepCount: 2, lastModifiedTime: { seconds: sec - i } };
+  async function drainVisit(want) {
+    for (let i = 0; i < 20 && runtime.usageRecords.size < want; i++) await new Promise((r) => setImmediate(r));
+    assert.equal(runtime.usageRecords.size, want);
+    assert.equal(calls.length, want);
+  }
+  await runtime.refreshUsageRollup(); // shell is present but its greeting hasn't mounted
+  assert.deepEqual(calls, []);
+  runtime.syncGreeting(true);
+  await runtime.refreshUsageRollup(); // overlapping poll does not consume a second budget
+  await drainVisit(6);
+  for (let i = 0; i < 3; i++) {
+    advance(16000);
+    runtime.syncGreeting(true);
+    await runtime.refreshUsageRollup();
+    assert.equal(calls.length, 6);
+  }
+  runtime.syncGreeting(false);
+  runtime.syncGreeting(true);
+  await drainVisit(12);
+  await runtime.refreshUsageRollup(true);
+  await drainVisit(17);
+  assert.equal(new Set(calls).size, 17);
+  assert.equal(peak, 2);
+});
+
+test('HUD bounds child reads, preserves order/turn payloads, and reuses unchanged massive analysis', async () => {
+  let childActive = 0, peak = 0, main = 0;
+  const reads = [], summaries = { main: { stepCount: 5000, status: 1 } };
+  for (let i = 0; i < 14; i++) summaries['c' + i] = { summary: 'child ' + i, stepCount: 2, status: 1,
+    lastModifiedTime: { seconds: 1, nanos: 1 }, trajectoryMetadata: { parentConversationId: 'main' } };
+  const svc = { async getCascadeTrajectory({ cascadeId }) {
+    if (cascadeId === 'main') main++;
+    else {
+      reads.push(cascadeId); peak = Math.max(peak, ++childActive);
+      await new Promise((resolve) => setImmediate(resolve)); childActive--;
+    }
+    return { trajectory: { steps: perfSteps(), generatorMetadata: [perfGM()] } };
+  } };
+  const { runtime, advance } = rendererHarness({ svc, summaries });
+  const data = await runtime.fetchActiveConvo('main');
+  assert.equal(peak, 2);
+  assert.equal(reads.length, 12);
+  assert.equal(Array.from(data.children, (c) => c.id).join(','), reads.join(','));
+  assert.ok(data.children.every((c) => c.analysis.totalSteps === 2));
+  advance(30000);
+  assert.equal(await runtime.fetchActiveConvo('main'), data);
+  assert.equal(main, 1, 'unchanged large idle analyses last beyond the normal TTL');
+  summaries.c5.lastModifiedTime.nanos++;
+  await runtime.fetchActiveConvo('main');
+  assert.equal(main, 1, 'a child-only change must not cause an unchanged large parent to deserialize');
+  assert.equal(reads.length, 13);
+  assert.equal(reads.at(-1), 'c5');
+  advance(100000);
+  await runtime.fetchActiveConvo('main');
+  assert.equal(main, 2, 'child-only updates do not extend the absolute parent lifetime');
+});
+
+test('overlapping full trajectory reads share only within a host service and release on error', async () => {
+  let first = 0, second = 0;
+  const svc = { async getCascadeTrajectory() {
+    first++; await new Promise((r) => setImmediate(r)); throw Error('temporarily unavailable');
+  } };
+  const other = { async getCascadeTrajectory() { second++; return { trajectory: { steps: perfSteps() } }; } };
+  const { runtime, hooks } = rendererHarness({ svc });
+  const read = (h) => runtime.resolveTrajectoryPayload('same', {}, h, { allowTempStream: false });
+  const [a, b, c] = await Promise.all([read(hooks), read(hooks), read({ svc: other })]);
+  assert.equal(a, null); assert.equal(b, null);
+  assert.equal(c.trajectory.steps.length, 2);
+  assert.equal(first, 1); assert.equal(second, 1);
+  await read(hooks);
+  assert.equal(first, 2);
 });
