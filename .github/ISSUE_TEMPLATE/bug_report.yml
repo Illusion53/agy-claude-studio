@@ -1,4 +1,4 @@
-name: 缺陷反馈 / Bug Report
+name: （表单）缺陷反馈 / Bug Report
 description: 报告插件异常、界面错位、卡顿或兼容性问题 / Report a bug, UI glitch, freeze, or compatibility issue
 title: "bug: "
 labels: ["bug"]
