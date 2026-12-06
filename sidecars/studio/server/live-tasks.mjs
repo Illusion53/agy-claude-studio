@@ -1,5 +1,5 @@
 import { queryHostSideQuestions, getLiveTasksCdpFallback } from './cdp-bridge.mjs';
-import { callConversationService, callLanguageServer } from './host-services.mjs';
+import { callConversationService, callLanguageServer, createHostReadCache, snapshotHostEnv, summaryCachePolicy } from './host-services.mjs';
 
 function extractShortBaseName(rawUri) {
   if (!rawUri || typeof rawUri !== 'string') return '';
@@ -496,6 +496,9 @@ function mergeSideQuestionItems(cdpItems, activeConvoId, summaries) {
   return list;
 }
 
+// Retain only the small display value, never the (potentially large) tail steps.
+const readActivity = createHostReadCache(32);
+
 async function getLiveTasksApi({
   env = process.env,
   fetchFn = typeof fetch === 'function' ? fetch : null,
@@ -503,6 +506,7 @@ async function getLiveTasksApi({
   conversationId = '',
   unbound = false,
 } = {}) {
+  env = snapshotHostEnv(env);
   const reqConvoId = String(conversationId || '').trim();
   const isUnbound = Boolean(unbound);
   const sideQPromise =
@@ -672,16 +676,16 @@ async function getLiveTasksApi({
             );
         const stepCount = Number(summaries?.[item.id]?.stepCount || item.stepCount || 0);
         item.stepCount = stepCount;
-        const stepPromise =
-          isRunningItem && stepCount > 0
-            ? callLanguageServer(
-                'GetCascadeTrajectorySteps',
-                { cascadeId: item.id, stepOffset: Math.max(0, stepCount - 16) },
-                { env, fetchFn, timeoutMs: 2500 }
-              )
-            : Promise.resolve({ ok: false });
+        const req = { cascadeId: item.id, stepOffset: Math.max(0, stepCount - 16) };
+        const activityPromise = isRunningItem && stepCount > 0
+          ? readActivity({ env, fetchFn }, req, { ...summaryCachePolicy(summaries[item.id]), usable: Boolean }, async () => {
+              const res = await callLanguageServer('GetCascadeTrajectorySteps', req, { env, fetchFn, timeoutMs: 2500 });
+              return res.ok && Array.isArray(res.data?.steps) && res.data.steps.some(Boolean)
+                ? classifyLiveStepActivity(res.data.steps) : null;
+            })
+          : null;
 
-        const [subRes, stepsRes] = await Promise.all([subPromise, stepPromise]);
+        const [subRes, activity] = await Promise.all([subPromise, activityPromise]);
         if (subRes.ok && Array.isArray(subRes.data?.conversations)) {
           const subs = subRes.data.conversations;
           const mapped = subs
@@ -693,9 +697,7 @@ async function getLiveTasksApi({
             (s) => s.state === 'running' || s.state === 'cancelling'
           ).length;
         }
-        if (stepsRes.ok && Array.isArray(stepsRes.data?.steps)) {
-          item.activity = classifyLiveStepActivity(stepsRes.data.steps);
-        }
+        item.activity = activity;
       })
     );
   }

@@ -19,6 +19,11 @@
       }
     })();
     let isConversationUnbound = false;
+    let chatSelectionVersion = 0;
+    let chatPollTimer = null;
+    // A newly mounted dock may not own the keyboard (the host editor does).
+    // Do not mistake that for a blurred window until an actual host blur event.
+    let chatFrameFocused = window.parent !== window || document.hasFocus?.() !== false;
 
     function isAllowedParentOrigin(origin) {
       if (!origin || origin === 'null') return true;
@@ -30,7 +35,15 @@
       if (ev.source !== window.parent) return;
       if (!isAllowedParentOrigin(ev.origin)) return;
       const msg = ev.data;
-      if (!msg || typeof msg !== 'object' || msg.type !== 'ag-cs:active-conversation') return;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'ag-cs:host-focus' && typeof msg.focused === 'boolean') {
+        if (msg.focused === chatFrameFocused) return;
+        chatFrameFocused = msg.focused;
+        if (chatFrameFocused) refreshChatData();
+        else scheduleChatPoll();
+        return;
+      }
+      if (msg.type !== 'ag-cs:active-conversation') return;
       if (typeof msg.conversationId !== 'string') return;
       const nextCid = msg.conversationId.trim();
       const nextUnbound = Boolean(msg.unbound) || nextCid === '';
@@ -44,8 +57,7 @@
         activeConversationId = nextCid;
         isConversationUnbound = false;
       }
-      liveTasksReqSeq += 1;
-      inspectorReqSeq += 1;
+      chatSelectionVersion += 1;
       closeEnvPopover();
       hideBranchTooltip();
       inspectorState = null;
@@ -56,10 +68,7 @@
         sideQuestions: [],
       };
       renderLiveTasksCard();
-      void loadLiveTasks();
-      if (!nextUnbound) {
-        void loadConversationInspector();
-      }
+      refreshChatData();
     });
 
     let inspectorState = null;
@@ -809,43 +818,41 @@
       }
     }
 
-    let inspectorReqSeq = 0;
-    let inspectorInFlight = null;
-
-    async function loadConversationInspector() {
-      if (isConversationUnbound) return;
-      const reqConvoId = activeConversationId;
-      if (inspectorInFlight && inspectorInFlight.convoId === reqConvoId) {
-        return inspectorInFlight.promise;
-      }
-      const reqSeq = ++inspectorReqSeq;
-      const run = (async () => {
-        try {
-          const res = await apiFetch('/api/conversation-inspector', {
-            body: JSON.stringify({ conversationId: reqConvoId }),
+    // One read per endpoint at a time. If the host switches conversations during
+    // a slow read, discard its result and read the newest selection, not every
+    // intermediate one. The version also handles A -> B -> A and unbinding.
+    function createChatLoader(path, makeBody, accept, boundOnly = false) {
+      let pending = null;
+      return function () {
+        if (!pending) {
+          pending = Promise.resolve().then(async () => {
+            try {
+              while (isChatVisible() && !(boundOnly && isConversationUnbound)) {
+                const version = chatSelectionVersion;
+                try {
+                  const res = await apiFetch(path, { body: JSON.stringify(makeBody()) });
+                  const data = res.ok ? await res.json() : null;
+                  if (version === chatSelectionVersion && data?.ok) accept(data);
+                } catch {}
+                if (version === chatSelectionVersion) break;
+              }
+            } finally {
+              pending = null;
+            }
           });
-          if (!res.ok) return;
-          const data = await res.json();
-          if (reqSeq !== inspectorReqSeq || reqConvoId !== activeConversationId || isConversationUnbound) return;
-          if (data?.ok) {
-            inspectorState = data;
-            renderConversationInspector();
-          }
-        } catch {}
-      })();
-      const entry = { convoId: reqConvoId, promise: run };
-      inspectorInFlight = entry;
-      try {
-        await run;
-      } finally {
-        if (inspectorInFlight === entry) inspectorInFlight = null;
-      }
+        }
+        return pending;
+      };
     }
 
-    document.getElementById('btn-inspector-refresh')?.addEventListener('click', () => {
-      void loadConversationInspector();
-      void loadLiveTasks();
-    });
+    const loadConversationInspector = createChatLoader('/api/conversation-inspector',
+      () => ({ conversationId: activeConversationId }),
+      (data) => {
+        inspectorState = data;
+        renderConversationInspector();
+      }, true);
+
+    document.getElementById('btn-inspector-refresh')?.addEventListener('click', refreshChatData);
     document.getElementById('cd-env-ws-row')?.addEventListener('click', (e) => {
       e.stopPropagation();
       openEnvPopover('workspace', e.currentTarget);
@@ -915,6 +922,7 @@
     window.addEventListener('resize', () => {
       hideBranchTooltip();
       if (envPopoverKind) closeEnvPopover();
+      onChatFrameVisibilityChange();
     });
     window.addEventListener('scroll', () => {
       hideBranchTooltip();
@@ -952,8 +960,6 @@
     void checkUpdateSilently();
     void loadNotifyConfig();
     void loadAiTranslateConfig({ silent: true });
-    void loadConversationInspector();
-    void loadLiveTasks();
     void loadScripts();
     function isStudioFrameVisible() {
       if (document.visibilityState === 'hidden') return false;
@@ -964,26 +970,52 @@
         void refreshStatus();
       }
     }, 8000);
-    let liveTasksPollTimer = null;
-    function scheduleLiveTasksPoll() {
-      if (liveTasksPollTimer) clearTimeout(liveTasksPollTimer);
-      const hasRunning = Array.isArray(liveTasksState.running) && liveTasksState.running.length > 0;
-      const delay = hasRunning ? 2000 : 4500;
-      liveTasksPollTimer = setTimeout(async () => {
-        if (isStudioFrameVisible() && activeTab === 'chat') {
-          await loadLiveTasks();
-        }
-        scheduleLiveTasksPoll();
-      }, delay);
+    function isChatVisible() {
+      return activeTab === 'chat' && isStudioFrameVisible();
     }
-    scheduleLiveTasksPoll();
-    document.addEventListener('visibilitychange', () => {
-      if (isStudioFrameVisible() && activeTab === 'chat') {
-        void loadLiveTasks();
-      }
+
+    let chatFrameVisible = isStudioFrameVisible();
+
+    function scheduleChatPoll() {
+      clearTimeout(chatPollTimer);
+      chatPollTimer = null;
+      if (!isChatVisible()) return;
+      const running = liveTasksState.running?.length > 0;
+      const delay = running
+        ? (chatFrameFocused ? 5000 : 15000)
+        : (chatFrameFocused ? 20000 : 60000);
+      chatPollTimer = setTimeout(refreshChatData, delay);
+    }
+
+    function refreshChatData() {
+      clearTimeout(chatPollTimer);
+      chatPollTimer = null;
+      if (!isChatVisible()) return;
+      void loadConversationInspector();
+      void loadLiveTasks(); // Reschedules the single chat poll after the read settles.
+    }
+
+    function onChatFrameVisibilityChange() {
+      const visible = isStudioFrameVisible();
+      if (visible === chatFrameVisible) return;
+      chatFrameVisible = visible;
+      if (visible) refreshChatData();
+      else scheduleChatPoll(); // Cancel the timer; visibility/resize will resume it.
+    }
+    document.addEventListener('visibilitychange', onChatFrameVisibilityChange);
+    // In an embedded sidecar iframe, clicking back into the Antigravity chat box
+    // fires iframe blur while the host desktop window is still active. Only treat
+    // window.blur as a background transition for top-level views; embedded frames
+    // receive real OS-window focus/blur via ag-cs:host-focus from the host.
+    if (window.parent === window) {
+      window.addEventListener('blur', () => {
+        chatFrameFocused = false;
+        scheduleChatPoll();
+      });
+    }
+    window.addEventListener('focus', () => {
+      if (chatFrameFocused) return;
+      chatFrameFocused = true;
+      refreshChatData();
     });
-    setInterval(() => {
-      if (isStudioFrameVisible() && activeTab === 'chat') {
-        void loadConversationInspector();
-      }
-    }, 5000);
+    refreshChatData();

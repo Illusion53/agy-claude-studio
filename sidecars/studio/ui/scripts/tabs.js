@@ -15,8 +15,14 @@
       } catch {}
       renderTabState();
       if (activeTab === 'chat') {
-        void loadConversationInspector();
-        void loadLiveTasks();
+        if (typeof refreshChatData === 'function') {
+          refreshChatData();
+        } else {
+          void loadConversationInspector();
+          void loadLiveTasks();
+        }
+      } else if (typeof scheduleChatPoll === 'function') {
+        scheduleChatPoll();
       }
     }
 

@@ -413,6 +413,7 @@
 
   const boundConvoSyncIframes = new Set();
   const boundThemeSyncIframes = new Set();
+  const boundHostFocusIframes = new Map();
 
   function detachThemeSyncIframe(iframe) {
     if (!iframe) return;
@@ -432,6 +433,7 @@
       detachThemeSyncIframe(iframe);
     }
     boundThemeSyncIframes.clear();
+    for (const iframe of boundHostFocusIframes.keys()) detachHostFocusIframe(iframe);
   }
 
   function detachConvoSyncIframe(iframe) {
@@ -911,6 +913,10 @@
       if (!iframe || !iframe.isConnected) detachThemeSyncIframe(iframe);
     }
     const iframes = findAllStudioSidecarIframes();
+    for (const iframe of boundHostFocusIframes.keys()) {
+      if (!iframe.isConnected) detachHostFocusIframe(iframe);
+    }
+    for (const iframe of iframes) bindHostFocusIframe(iframe);
     if (getEffectivePalette() !== 'host') {
       for (let i = 0; i < iframes.length; i += 1) {
         if (iframes[i]?._agCsPostedThemeSig) iframes[i]._agCsPostedThemeSig = '';
@@ -1027,6 +1033,46 @@
     hostThemeBodyObserved = false;
   }
 
+  function postStudioIframeHostFocus(iframe, focused) {
+    if (runtime.destroyed || !iframe) return false;
+    try {
+      const slot = iframe.closest?.('[data-testid="sidecar-iframe-slot"]');
+      if (!slot || (slot.hasAttribute?.('data-sidecar-id') && slot.getAttribute('data-sidecar-id') !== 'agy-claude-studio/studio')) return false;
+      const targetOrigin = resolveStudioIframeTargetOrigin(iframe, slot);
+      const win = iframe.contentWindow;
+      if (!targetOrigin || !win || typeof win.postMessage !== 'function') return false;
+      win.postMessage({ type: 'ag-cs:host-focus', focused: Boolean(focused) }, targetOrigin);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function bindHostFocusIframe(iframe) {
+    if (!iframe?.isConnected || boundHostFocusIframes.has(iframe) || typeof iframe.addEventListener !== 'function') return;
+    const onLoad = () => {
+      if (runtime.destroyed || !iframe.isConnected) return;
+      postStudioIframeHostFocus(iframe, document.hasFocus?.() !== false);
+    };
+    iframe.addEventListener('load', onLoad);
+    boundHostFocusIframes.set(iframe, onLoad);
+    onLoad(); // Also initialize frames that had already loaded before discovery.
+  }
+
+  function detachHostFocusIframe(iframe) {
+    try { iframe.removeEventListener?.('load', boundHostFocusIframes.get(iframe)); } catch {}
+    boundHostFocusIframes.delete(iframe);
+  }
+
+  function syncAllStudioIframesHostFocus(focused) {
+    if (runtime.destroyed) return 0;
+    let posted = 0;
+    for (const iframe of findAllStudioSidecarIframes()) {
+      if (postStudioIframeHostFocus(iframe, focused)) posted += 1;
+    }
+    return posted;
+  }
+
   function onWindowHostThemeMessage(ev) {
     if (runtime.destroyed || !ev || !ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type !== 'ag-cs:request-host-theme') return;
@@ -1057,6 +1103,7 @@
       if (!targetOrigin) return;
       const win = iframe.contentWindow;
       if (!win || typeof win.postMessage !== 'function') return;
+      bindHostFocusIframe(iframe);
       if (!iframe._agCsConvoSyncLoadBound && typeof iframe.addEventListener === 'function') {
         const onLoad = () => {
           if (runtime.destroyed || !iframe.isConnected || pinnedDock.iframeEl !== iframe) return;
@@ -2612,7 +2659,7 @@
   return {
     openRightSidecarPane, openStudioPane, syncPinRightPane, pinnedDock,
     detachAllThemeSyncIframes, detachAllConvoSyncIframes, teardownPinnedStudioDock,
-    syncAllStudioIframesHostTheme, ensureHostThemeBodyObserved, ensureHostThemeObserver,
+    syncAllStudioIframesHostTheme, syncAllStudioIframesHostFocus, ensureHostThemeBodyObserved, ensureHostThemeObserver,
     teardownHostThemeObserver, onWindowHostThemeMessage, invalidateHostSidecarPluginsCache,
     getPinnedToolbarPlugins, hydrateToolbarPluginIcons, togglePinnedSidecarPlugin,
     toggleToolbarPluginPin, syncPluginsSubmenuPinButtons, findActiveTitlebarToolbar,

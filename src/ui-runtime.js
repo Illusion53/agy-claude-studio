@@ -297,7 +297,8 @@
     refreshOpenPeriodicSelector, isModelButtonLocked, openPeriodicSelector,
     teardownSmoothCarets, queueSmoothCaret, cleanupUsageMonitorFooterSplit,
     openRightSidecarPane, openStudioPane, pinnedDock, detachAllThemeSyncIframes,
-    detachAllConvoSyncIframes, teardownPinnedStudioDock, ensureHostThemeObserver,
+    detachAllConvoSyncIframes, teardownPinnedStudioDock, syncAllStudioIframesHostFocus,
+    ensureHostThemeObserver,
     teardownHostThemeObserver, onWindowHostThemeMessage, invalidateHostSidecarPluginsCache,
     getPinnedToolbarPlugins, hydrateToolbarPluginIcons, togglePinnedSidecarPlugin,
     toggleToolbarPluginPin, syncPluginsSubmenuPinButtons, findActiveTitlebarToolbar,
@@ -1416,11 +1417,15 @@
         document.removeEventListener(evName, handler, true);
       } catch {}
     }
+    if (hostFocusSyncTimer) {
+      clearTimeout(hostFocusSyncTimer);
+      hostFocusSyncTimer = null;
+    }
     if (typeof window.removeEventListener === 'function') {
       try {
         window.removeEventListener('resize', onWindowResize);
-        window.removeEventListener('focus', onWindowFocusTitleBar);
-        window.removeEventListener('blur', clearCrabPress);
+        window.removeEventListener('focus', onWindowFocus);
+        window.removeEventListener('blur', onWindowBlur);
         window.removeEventListener('message', onWindowHostThemeMessage);
       } catch {}
     }
@@ -1485,6 +1490,28 @@
     origCanvasMeasureText = null;
   }
 
+  let hostFocusSyncTimer = null;
+  function onWindowFocus() {
+    if (hostFocusSyncTimer) {
+      clearTimeout(hostFocusSyncTimer);
+      hostFocusSyncTimer = null;
+    }
+    onWindowFocusTitleBar();
+    syncAllStudioIframesHostFocus(true);
+  }
+  function onWindowBlur() {
+    clearCrabPress();
+    if (hostFocusSyncTimer) clearTimeout(hostFocusSyncTimer);
+    // Moving focus from the host editor into the embedded Studio iframe also fires
+    // parent window blur while document.hasFocus() remains true for the OS window.
+    hostFocusSyncTimer = setTimeout(() => {
+      hostFocusSyncTimer = null;
+      if (runtime.destroyed) return;
+      if (typeof document.hasFocus === 'function' && document.hasFocus()) return;
+      syncAllStudioIframesHostFocus(false);
+    }, 50);
+  }
+
   let lifecycleStarted = false;
   function startLifecycle() {
     if (runtime.destroyed || lifecycleStarted || !document.documentElement) return;
@@ -1503,8 +1530,8 @@
     }
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('resize', onWindowResize);
-      window.addEventListener('focus', onWindowFocusTitleBar);
-      window.addEventListener('blur', clearCrabPress);
+      window.addEventListener('focus', onWindowFocus);
+      window.addEventListener('blur', onWindowBlur);
       window.addEventListener('message', onWindowHostThemeMessage);
     }
     if (typeof document.addEventListener === 'function') {

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { cdp } from './shared.mjs';
 import { queryHostSideQuestions } from './cdp-bridge.mjs';
 import { buildSafeChildEnv } from './updater.mjs';
-import { callLanguageServer } from './host-services.mjs';
+import { callLanguageServer, createHostReadCache, snapshotHostEnv, summaryCachePolicy } from './host-services.mjs';
 import {
   decodeFileUriToPath,
   normalizeGitRemoteToWebUrl,
@@ -16,8 +16,7 @@ import {
 } from './workspace-git.mjs';
 
 // ── Conversation Inspector (Environment / Context / Connectors / Outputs) ──
-const INSPECTOR_CONTEXT_CACHE_MAX = 16;
-const inspectorContextCache = new Map();
+const readContext = createHostReadCache(16);
 
 function resolveAppDataDir(customDir) {
   if (customDir) return resolve(String(customDir));
@@ -326,6 +325,7 @@ async function getConversationInspectorApi({
   configDir = resolveUserConfigDir(),
   allowCdpActiveLookup = fetchFn === fetch,
 } = {}) {
+  env = snapshotHostEnv(env);
   let targetId = String(conversationId || '').trim();
   let summary = null;
   let lsAvailable = false;
@@ -396,47 +396,32 @@ async function getConversationInspectorApi({
     platform: process.platform,
   };
 
-  // Context (cached by conversationId + stepCount + lastModifiedTime)
+  // Cache the derived breakdown and cursor, not the generator metadata payload.
   let context = null;
   if (lsAvailable && targetId) {
+    const req = { cascadeId: targetId };
     const stepCount = Number(summary?.stepCount || 0);
-    const lastMod = String(summary?.lastModifiedTime || '');
-    const cached = inspectorContextCache.get(targetId);
-    if (cached && cached.stepCount === stepCount && cached.lastModifiedTime === lastMod && cached.context) {
-      context = cached.context;
-    } else {
-      const reqBody = { cascadeId: targetId };
-      const usedOffset = cached && cached.gmCount > 3 ? cached.gmCount - 3 : 0;
-      if (usedOffset > 0) {
-        reqBody.generatorMetadataOffset = usedOffset;
+    const result = await readContext({ env, fetchFn }, req, {
+      ...summaryCachePolicy(summary),
+      usable: (value) => Boolean(value.context),
+    }, async (previous) => {
+      let offset = previous && stepCount >= previous.stepCount ? Math.max(0, previous.gmCount - 3) : 0;
+      const readGm = async () => {
+        const body = offset ? { ...req, generatorMetadataOffset: offset } : req;
+        const res = await callLanguageServer('GetCascadeTrajectoryGeneratorMetadata', body, { env, fetchFn, timeoutMs: 4000 });
+        return res.ok && Array.isArray(res.data?.generatorMetadata) ? res.data.generatorMetadata : [];
+      };
+      let gm = await readGm();
+      let breakdown = extractContextBreakdownFromGm(gm);
+      if (offset && !breakdown) {
+        // A truncated/replaced history (or an uninformative tail) needs a fresh cursor.
+        offset = 0;
+        gm = await readGm();
+        breakdown = extractContextBreakdownFromGm(gm);
       }
-      let gmRes = await callLanguageServer('GetCascadeTrajectoryGeneratorMetadata', reqBody, {
-        env,
-        fetchFn,
-        timeoutMs: 4000,
-      });
-      let gmList = gmRes.ok && Array.isArray(gmRes.data?.generatorMetadata) ? gmRes.data.generatorMetadata : [];
-      if (usedOffset > 0 && gmList.length === 0) {
-        gmRes = await callLanguageServer(
-          'GetCascadeTrajectoryGeneratorMetadata',
-          { cascadeId: targetId },
-          { env, fetchFn, timeoutMs: 4000 }
-        );
-        gmList = gmRes.ok && Array.isArray(gmRes.data?.generatorMetadata) ? gmRes.data.generatorMetadata : [];
-      }
-      context = extractContextBreakdownFromGm(gmList);
-      const nextGmCount = usedOffset > 0 && gmList.length > 0 ? usedOffset + gmList.length : gmList.length;
-      if (inspectorContextCache.size >= INSPECTOR_CONTEXT_CACHE_MAX) {
-        const oldestKey = inspectorContextCache.keys().next().value;
-        if (oldestKey) inspectorContextCache.delete(oldestKey);
-      }
-      inspectorContextCache.set(targetId, {
-        stepCount,
-        lastModifiedTime: lastMod,
-        gmCount: nextGmCount,
-        context,
-      });
-    }
+      return { context: breakdown, gmCount: offset + gm.length, stepCount };
+    });
+    context = result.context;
   }
 
   const { connectors, mcpTools } = scanMcpAndConnectors(appDataDir, configDir);
@@ -601,7 +586,8 @@ async function collectKnownWorkspaceAllowlist({ env = process.env, fetchFn = typ
     } catch {}
   };
   try {
-    const sumRes = await callLanguageServer('GetAllCascadeTrajectories', {}, { env, fetchFn, timeoutMs: 3000 });
+    // Authorization for opening a path or URL must use the current workspace list.
+    const sumRes = await callLanguageServer('GetAllCascadeTrajectories', {}, { env, fetchFn, timeoutMs: 3000, fresh: true });
     const summaries =
       sumRes.ok && sumRes.data?.trajectorySummaries && typeof sumRes.data.trajectorySummaries === 'object'
         ? sumRes.data.trajectorySummaries

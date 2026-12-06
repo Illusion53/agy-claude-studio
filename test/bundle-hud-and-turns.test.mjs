@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import cdp from '../src/cdp.js';
 import { buildChildrenFromHtml, matchesElement, matchesSimple } from './helpers/mock-dom.mjs';
 
@@ -1750,5 +1751,121 @@ test('virtualized 20-turn chat with thinking Turn 21 never leaks #T11 or #T20 on
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
   } finally {
     for (const id of timers) clearTimeout(id);
+  }
+});
+
+// Isolate the inspector clock and host RPCs so hot/idle cache boundaries and
+// late responses are deterministic, without allocating a 5000-step payload.
+const inspectorSource = readFileSync(new URL('../src/runtime/context-inspector.js', import.meta.url), 'utf8');
+function inspectorFixture(summaries, read) {
+  let now = 1800000000000, panelRunning = false;
+  const runtime = {
+    ensureHooks: () => ({ svc: {}, store: { getState: () => ({ cascadeTrajectorySummaries: summaries }) } }),
+    findCascadeAgentStateProvider: () => null, cloudOnlyCascadeIds: new Set(), MAX_HOME_FULL_STEPS: 300,
+    usageCore: {
+      analyzeActiveConversation: (res) => ({ id: res.id, calls: 1, totalSteps: res.steps }),
+      analyzeTrajectoryForUsage: (res) => ({ calls: 1, id: res.id }),
+      attachSubagentSummaries: (parent, items) => { parent.children = items.map(c => c.analysis?.totalSteps); },
+    },
+    resolveTrajectoryPayload: async (id) => { await read(id); return { id, steps: summaries[id].stepCount }; },
+    activeTrajCache: new Map(), subagentTrajCache: new Map(), usageRecords: new Map(),
+    pruneMapCache() {}, getKnownMaxContextForCard: () => 0, scheduleSync() {}, setTimeout, clearTimeout,
+    isCardStillInCascade: (card, id) => card.cascadeId === id,
+  };
+  const document = { hidden: false, querySelectorAll: (selector) =>
+    panelRunning && selector.includes('running-items-panel') ? [{ className: 'grid-rows-[1fr]' }] : [] };
+  const module = { exports: {} };
+  vm.runInNewContext(inspectorSource, {
+    module, document, structuredClone, Date: class extends Date { static now() { return now; } },
+  });
+  const inspector = module.exports(runtime);
+  return { runtime, fetch: inspector.fetchActiveConvo, advance(ms) { now += ms; }, setPanel(v) { panelRunning = v; } };
+}
+
+test('hot giant parent analysis outlives child progress, start/stop and aggregate DOM signals, not parent updates or its absolute TTL', async () => {
+  const summaries = { main: { stepCount: 5000, status: 1 } };
+  const reads = [];
+  const sim = inspectorFixture(summaries, (id) => reads.push(id));
+  const noChildren = await sim.fetch('main');
+  summaries.child = { stepCount: 1, status: 1, trajectoryMetadata: { parentConversationId: 'main' } };
+  for (const running of [true, true, false]) {
+    sim.advance(5000);
+    summaries.main.hasRunningSubagents = running;
+    summaries.child.status = running ? 2 : 1;
+    summaries.child.stepCount++;
+    sim.setPanel(running);
+    const data = await sim.fetch('main');
+    assert.equal(data.children[0], summaries.child.stepCount);
+  }
+  assert.equal(reads.filter(id => id === 'main').length, 1);
+  assert.equal(noChildren.children, undefined, 'child attachment must not mutate the published pre-child analysis');
+  sim.advance(105001);
+  await sim.fetch('main');
+  assert.equal(reads.filter(id => id === 'main').length, 2, 'child updates must not renew parent analysis');
+  summaries.main.status = 2;
+  await sim.fetch('main');
+  assert.equal(reads.filter(id => id === 'main').length, 3, 'parent running start refreshes immediately');
+  await sim.fetch('main', true);
+  assert.equal(reads.filter(id => id === 'main').length, 4, 'explicit force bypasses reuse');
+});
+
+test('a superseded inspector skips queued and in-flight children without invalidating unchanged parent analysis', async () => {
+  const summaries = { main: { stepCount: 5000, status: 2, hasRunningSubagents: true } };
+  for (const id of ['a', 'b', 'c', 'd']) summaries[id] = { status: 2, stepCount: 1, trajectoryMetadata: { parentConversationId: 'main' } };
+  const reads = [], blockers = [];
+  let block = false;
+  const sim = inspectorFixture(summaries, (id) => {
+    reads.push(id);
+    if (id !== 'main' && block) return new Promise(resolve => blockers.push(resolve));
+  });
+  const first = await sim.fetch('main');
+  for (const id of ['a', 'b', 'c', 'd']) summaries[id].stepCount = 2;
+  sim.advance(5000);
+  block = true;
+  const second = sim.fetch('main');
+  await new Promise(setImmediate);
+  assert.equal(blockers.length, 2);
+  summaries.a.stepCount = 3;
+  const replacement = sim.fetch('main');
+  for (const resolve of blockers) resolve();
+  await Promise.all([second, replacement]);
+  assert.equal(sim.runtime.activeTrajCache.get('main').data, first);
+  assert.equal(sim.runtime.subagentTrajCache.get('a').stepCount, 1);
+  assert.deepEqual(reads, ['main', 'a', 'b', 'c', 'd', 'a', 'b']);
+  block = false;
+  assert.equal((await sim.fetch('main')).children[0], 3);
+  assert.equal(reads.filter(id => id === 'main').length, 1);
+});
+
+test('destroy during parent RPC discards response before analysis, usage writes and final cache commit', async () => {
+  let unblock;
+  const sim = inspectorFixture({ main: { stepCount: 5000 } }, () => new Promise(resolve => { unblock = resolve; }));
+  const pending = sim.fetch('main');
+  sim.runtime.destroyed = true;
+  unblock();
+  assert.equal(await pending, null);
+  assert.equal(sim.runtime.usageRecords.size, 0);
+  assert.equal(sim.runtime.activeTrajCache.get('main').data, null);
+});
+
+test('navigation or destruction during child reads prevents queued RPCs, child cache writes and parent aggregate commit', async () => {
+  for (const reason of ['navigated', 'destroyed']) {
+    const summaries = { main: { stepCount: 5000 } }, blockers = [], reads = [];
+    for (const id of ['a', 'b', 'c', 'd']) summaries[id] = { stepCount: 1, trajectoryMetadata: { parentConversationId: 'main' } };
+    const sim = inspectorFixture(summaries, (id) => {
+      reads.push(id);
+      if (id !== 'main') return new Promise(resolve => blockers.push(resolve));
+    });
+    const card = { cascadeId: 'main' };
+    const pending = sim.fetch('main', false, card);
+    await new Promise(setImmediate);
+    assert.equal(blockers.length, 2);
+    if (reason === 'destroyed') sim.runtime.destroyed = true;
+    else card.cascadeId = 'other';
+    for (const resolve of blockers) resolve();
+    await pending;
+    assert.deepEqual(reads, ['main', 'a', 'b']);
+    assert.equal(sim.runtime.subagentTrajCache.size, 0);
+    assert.equal(sim.runtime.activeTrajCache.get('main').data, null);
   }
 });

@@ -324,9 +324,10 @@
       trajectory: {
         cascadeId: String(cascadeId || state.conversationId || slice.conversationId || ''),
         steps: Array.isArray(slice.stepsInSlice) ? slice.stepsInSlice : Array.isArray(state.steps) ? state.steps : [],
-        generatorMetadata: Array.isArray(slice.generatorMetadatasInSlice) ? slice.generatorMetadatasInSlice : [],
+        generatorMetadata: slice.generatorMetadatasInSlice ?? state.generatorMetadata ?? [],
         executorMetadatas: Array.isArray(slice.executorMetadatasInSlice)
           ? slice.executorMetadatasInSlice
+          : Array.isArray(state.executorMetadatas) ? state.executorMetadatas
           : state.executorMetadata
           ? [state.executorMetadata]
           : [],
@@ -337,12 +338,103 @@
     };
   }
 
+  // Step count is a conservative proxy, not a database-size measurement. Never wake a
+  // large/unknown local history just to draw Home. An active HUD may need the real steps.
+  const MAX_HOME_FULL_STEPS = 256;
+  const HOME_BATCH_SIZE = 2;
+  const HOME_VISIT_BUDGET = 6;
+  const HOME_FULL_MAX_AGE_MS = 30 * 86400000;
+
+  function timeSec(ts) {
+    if (!ts) return 0;
+    if (typeof ts === 'object' && ts.seconds != null) return Number(ts.seconds) + Number(ts.nanos || 0) / 1e9;
+    if (typeof usageCore?.tsSec === 'function') return Number(usageCore.tsSec(ts)) || 0;
+    return typeof ts === 'string' ? Date.parse(ts) / 1000 || 0 : Number(ts) || 0;
+  }
+
+  function readProviderState(provider) {
+    try { return provider?.getState?.() || null; } catch { return null; }
+  }
+
+  function freshLocalSteps(state, id, sum) {
+    const slice = state?.trajectorySlice;
+    const ids = [state?.conversationId, slice?.conversationId].filter(Boolean);
+    if (!ids.length || ids.some((v) => !sameCascadeId(v, id))) return null;
+    const steps = slice ? slice.stepsInSlice : state.steps;
+    if (!Array.isArray(steps) || !steps.length || Number(steps[0]?.metadata?.sourceTrajectoryStepInfo?.stepIndex || 0) !== 0) return null;
+    if ([slice?.stepOffset, slice?.stepsSlice?.startIndex].some((v) => v != null && Number(v) !== 0)) return null;
+    // Without an advertised length, the visible tail cannot establish full coverage.
+    const total = slice?.totalStepsLength ?? sum?.stepCount;
+    if (steps.length !== Number(total) || steps.length < Number(sum?.stepCount || 0)) return null;
+    if (sum?.status && state.status && String(sum.status) !== String(state.status)) return null;
+    const last = steps[steps.length - 1]?.metadata;
+    const modified = timeSec(sum?.lastModifiedTime);
+    const stateTime = Math.max(timeSec(state.lastModifiedTime), timeSec(slice?.lastModifiedTime),
+      timeSec(last?.createdAt), timeSec(last?.viewableAt), timeSec(last?.finishedGeneratingAt));
+    if (modified && stateTime < modified) return null;
+    return steps;
+  }
+
+  function completeLocalPayload(state, steps, id, forHud = false) {
+    if (!steps) return null;
+    const slice = state.trajectorySlice || {};
+    const gm = slice.generatorMetadatasInSlice ?? state.generatorMetadata;
+    if (!Array.isArray(gm) || !gm.length) return null;
+    // A full step range can still be paired with a truncated metadata range.
+    if ([slice.generatorMetadataOffset, slice.generatorMetadatasSlice?.startIndex,
+      slice.executorMetadataOffset, slice.executorMetadatasSlice?.startIndex].some((v) => v != null && Number(v) !== 0)) return null;
+    if (slice.totalGeneratorMetadatasLength != null && Number(slice.totalGeneratorMetadatasLength) !== gm.length) return null;
+    const executors = slice.executorMetadatasInSlice ?? state.executorMetadatas;
+    if (slice.totalExecutorMetadatasLength != null && Number(slice.totalExecutorMetadatasLength) !==
+        (executors?.length ?? (state.executorMetadata ? 1 : 0))) return null;
+    // With no coverage counter, a GM stub or an unexplained planner turn isn't proof.
+    const covered = new Set();
+    for (const row of gm) {
+      if (row?.metadata?.value?.usage || row?.chatModel?.usage) {
+        for (const index of Array.isArray(row.stepIndices) ? row.stepIndices : []) {
+          if (Number.isInteger(Number(index)) && steps[Number(index)]) covered.add(Number(index));
+        }
+      }
+    }
+    if (!covered.size || steps.some((step, i) => step?.step?.case === 'plannerResponse' &&
+      !covered.has(i))) return null;
+    if (forHud && !Array.isArray(executors) && !state.executorMetadata && !state.contextWindowUsage &&
+        !gm.some((row) => (row?.metadata?.value || row?.chatModel)?.chatStartMetadata?.contextWindowMetadata)) return null;
+    const payload = normalizeAgentStatePayload(state, id);
+    const t = payload?.response?.trajectory || payload?.trajectory || payload;
+    return t?.steps?.length === steps.length && t.generatorMetadata?.length === gm.length &&
+      Number(t.stepOffset || 0) === 0 ? payload : null;
+  }
+
+  // Share only in-flight full reads, never retain a potentially huge raw response.
+  const fullReadsByService = new WeakMap();
+  const fullWaiters = [];
+  let activeFullReads = 0;
+  function readFullTrajectory(svc, cascadeId) {
+    let fullReads = fullReadsByService.get(svc);
+    if (!fullReads) fullReadsByService.set(svc, (fullReads = new Map()));
+    if (fullReads.has(cascadeId)) return fullReads.get(cascadeId);
+    const pending = (async () => {
+      if (activeFullReads >= 2) await new Promise((resolve) => fullWaiters.push(resolve));
+      else activeFullReads++;
+      try {
+        return runtime.destroyed ? null : await svc.getCascadeTrajectory({ cascadeId });
+      } finally {
+        const next = fullWaiters.shift();
+        if (next) next();
+        else activeFullReads--;
+      }
+    })().finally(() => fullReads.delete(cascadeId));
+    fullReads.set(cascadeId, pending);
+    return pending;
+  }
+
   async function resolveTrajectoryPayload(cascadeId, sum, h, opts = {}) {
     if (!cascadeId) return null;
     const isCloud = Boolean(sum?.cloud === true || cloudOnlyCascadeIds.has(cascadeId));
     const liveProv = findCascadeAgentStateProvider(cascadeId, opts.scopeEl);
-    const liveState = liveProv ? liveProv.getState?.() || null : null;
-    if (liveProv && (isCloud || opts.watchLive)) {
+    const liveState = readProviderState(liveProv);
+    if (liveProv && isCloud) {
       watchAgentStateProvider(cascadeId, liveProv);
     }
 
@@ -358,9 +450,15 @@
       return liveState ? normalizeAgentStatePayload(liveState, cascadeId) : null;
     }
 
+    const complete = completeLocalPayload(liveState, freshLocalSteps(liveState, cascadeId, sum), cascadeId, true);
+    if (complete) {
+      if (opts.watchLive) watchAgentStateProvider(cascadeId, liveProv);
+      return complete;
+    }
+
     if (typeof h?.svc?.getCascadeTrajectory === 'function') {
       try {
-        const res = await h.svc.getCascadeTrajectory({ cascadeId });
+        const res = await readFullTrajectory(h.svc, cascadeId);
         const traj = res?.response?.trajectory || res?.trajectory || res;
         if (
           res &&
@@ -378,6 +476,16 @@
       }
     }
 
+    // Local slices are not authoritative on RPC failure either. Keep any previous HUD
+    // data instead of publishing a truncated replacement. Unknown-cloud discovery above
+    // retains its original provider/snapshot fallback.
+    if (!cloudOnlyCascadeIds.has(cascadeId) && (typeof h?.svc?.getCascadeTrajectory === 'function' || sum?.cloud === false)) {
+      if (!liveProv && opts.allowTempStream !== false) {
+        const snap = await fetchAgentStateSnapshot(cascadeId, h, opts.timeoutMs || 3500);
+        return completeLocalPayload(snap, freshLocalSteps(snap, cascadeId, sum), cascadeId, true);
+      }
+      return null;
+    }
     if (hasUsableAgentState(liveState)) {
       if (liveProv) watchAgentStateProvider(cascadeId, liveProv);
       return normalizeAgentStatePayload(liveState, cascadeId);
@@ -484,6 +592,10 @@
 
   // ── Usage Rollup Store (Incremental localStorage cache + live refresh) ──
   const usageRecords = new Map(); // cascadeId -> record
+  const deferredUsage = new Map(); // id -> { version, retryAt }; never a synthetic zero record
+  const HOME_NO_READ = Symbol('no eligible Home trajectory read');
+  let homeVisitUsed = 0;
+  let homeVisitEpoch = 0;
   let usageLoading = false;
   let usageHasData = false;
   let lastUsageFetchAt = 0;
@@ -534,10 +646,64 @@
     }
   }
 
+  function sameUsageHour(a, b) {
+    const start = timeSec(a), end = timeSec(b);
+    if (!(start > 0 && end >= start && end - start < 3600)) return false;
+    const first = new Date(start * 1000), last = new Date(end * 1000);
+    return first.toDateString() === last.toDateString() && first.getHours() === last.getHours();
+  }
+
+  function mayReadFullOnHome(sum) {
+    const count = Number(sum.stepCount), last = timeSec(sum.lastModifiedTime || sum.createdTime);
+    return Number.isSafeInteger(count) && count > 0 && count <= MAX_HOME_FULL_STEPS &&
+      last > 0 && Date.now() - last * 1000 <= HOME_FULL_MAX_AGE_MS;
+  }
+
+  async function readHomeUsage(id, sum, h) {
+    const cloud = sum.cloud === true || cloudOnlyCascadeIds.has(id);
+    if (!cloud) {
+      const state = readProviderState(findCascadeAgentStateProvider(id));
+      const steps = freshLocalSteps(state, id, sum);
+      const complete = completeLocalPayload(state, steps, id);
+      if (complete) return usageCore.analyzeTrajectoryForUsage(complete, sum, id);
+      // The metadata RPC doesn't supply step timestamps. Keep the original step dates
+      // when available; don't collapse a multi-day history into its last modified day.
+      const meta = sum.trajectoryMetadata;
+      const sameHour = !sum.forkParentConversationId && !meta?.forkParentConversationId && !meta?.parentConversationId &&
+        !meta?.rootConversationId && sameUsageHour(sum.createdTime, sum.lastModifiedTime);
+      const mayReadLight = typeof h.svc?.getCascadeTrajectoryGeneratorMetadata === 'function' && (steps || sameHour);
+      if (mayReadLight) {
+        try {
+          const res = await h.svc.getCascadeTrajectoryGeneratorMetadata({ cascadeId: id });
+          const body = res?.response || res;
+          const gm = body?.generatorMetadata;
+          if (Array.isArray(gm) && gm.length && !body.nextPageToken &&
+              (!steps || gm.every((row) => Array.isArray(row?.stepIndices) && row.stepIndices.length &&
+                row.stepIndices.every((i) => steps[i]?.metadata?.createdAt)))) {
+            const rec = usageCore.analyzeTrajectoryForUsage({ trajectory: { cascadeId: id, steps: steps || [], generatorMetadata: gm } }, sum, id);
+            if (rec?.calls > 0) return rec;
+          }
+        } catch { /* Capability absent/unusable: small local fallback only. */ }
+      }
+      // A failed lightweight read may recover without any summary version change.
+      if (!mayReadFullOnHome(sum)) return mayReadLight ? null : HOME_NO_READ;
+    }
+    const res = await resolveTrajectoryPayload(id, sum, h, { allowTempStream: cloud, timeoutMs: 2500 });
+    const t = res?.response?.trajectory || res?.trajectory || res;
+    if (!(Array.isArray(t?.steps) && t.steps.length) && !(Array.isArray(t?.generatorMetadata) && t.generatorMetadata.length)) return null;
+    const rec = usageCore.analyzeTrajectoryForUsage(res, sum, id);
+    return cloud && !hasHistoricalUsage(rec) ? null : rec;
+  }
+
   async function refreshUsageRollup(force = false) {
     if (runtime.destroyed || usageLoading) return;
     const h = ensureHooks();
     if (!h) return;
+    if (force) homeVisitUsed = 0;
+    const home = document.querySelector('.agy-home');
+    // Poll/store ticks can see the shell before its greeting marks the start of a visit.
+    if (home && !wasHero && !force) return;
+    const visit = homeVisitEpoch;
     const now = Date.now();
     if (!force && usageHasData && now - lastUsageFetchAt < 15000) return;
     const stRollup = h.store.getState();
@@ -551,8 +717,9 @@
 
     const staleIds = [];
     const presentIds = new Set();
-    for (const [id, sum] of entries) {
+    for (const [id, raw] of entries) {
       presentIds.add(id);
+      const sum = raw.summary && typeof raw.summary === 'object' ? raw.summary : raw;
       const stepCount = Number(sum.stepCount || 0);
       const lastModSec = Math.floor(
         typeof usageCore?.tsSec === 'function' ? usageCore.tsSec(sum.lastModifiedTime) : Number(sum.lastModifiedTime?.seconds || 0)
@@ -560,13 +727,21 @@
       const cached = usageRecords.get(id);
       const cachedSumSteps = cached && cached.summaryStepCount !== undefined ? cached.summaryStepCount : cached?.stepCount;
       const isCloudSum = Boolean(sum.cloud === true || cloudOnlyCascadeIds.has(id));
-      const sameVersion =
-        cached &&
-        cached.lastModifiedSec === lastModSec &&
-        (isCloudSum ? true : cachedSumSteps === stepCount);
-      if (!sameVersion) {
-        staleIds.push([id, sum, stepCount, lastModSec]);
+      const ts = sum.lastModifiedTime;
+      const version = [isCloudSum ? '' : sum.stepCount, ts?.seconds != null ? ts.seconds + ':' + (ts.nanos || 0) : ts,
+        sum.status, isCloudSum].join('|');
+      const sameVersion = cached && (cached.homeVersion != null ? cached.homeVersion === version :
+        cached.lastModifiedSec === lastModSec && (isCloudSum || cachedSumSteps === stepCount));
+      if (sameVersion) {
+        deferredUsage.delete(id);
+        continue;
       }
+      if (sum.annotations?.archived) continue;
+      const deferred = deferredUsage.get(id);
+      if (force || deferred?.version !== version || now >= deferred.retryAt) staleIds.push([id, sum, lastModSec, version]);
+    }
+    for (const id of deferredUsage.keys()) {
+      if (!presentIds.has(id)) deferredUsage.delete(id);
     }
     let deletedStateMutated = false;
     for (const [id, rec] of Array.from(usageRecords.entries())) {
@@ -592,7 +767,7 @@
     pruneDeletedUsageRecords();
     if (usageRecords.size !== sizeBeforePrune) deletedStateMutated = true;
 
-    if (staleIds.length === 0) {
+    if (staleIds.length === 0 || homeVisitUsed >= HOME_VISIT_BUDGET) {
       if (deletedStateMutated) saveUsageCache();
       usageHasData = true;
       lastUsageFetchAt = now;
@@ -603,38 +778,32 @@
     usageLoading = true;
     renderHomePanel();
     try {
-      const CONCURRENCY = 6;
-      for (let i = 0; i < staleIds.length && !runtime.destroyed; i += CONCURRENCY) {
-        const batch = staleIds.slice(i, i + CONCURRENCY);
-        await Promise.all(
-          batch.map(async ([id, sum, stepCount, lastModSec]) => {
-            try {
-              const isCloudSum = Boolean(sum.cloud === true || cloudOnlyCascadeIds.has(id));
-              const res = await resolveTrajectoryPayload(id, sum, h, {
-                allowTempStream: isCloudSum ? !sum?.annotations?.archived : false,
-                timeoutMs: 2500,
-              });
-              if (res) {
-                const rec = usageCore.analyzeTrajectoryForUsage(res, sum, id);
-                usageRecords.set(id, rec);
-              } else if (isCloudSum) {
-                usageRecords.set(id, {
-                  cascadeId: String(id),
-                  stepCount: 0,
-                  summaryStepCount: stepCount,
-                  lastModifiedSec: lastModSec,
-                  subagent: typeof usageCore?.isSubagentSummary === 'function' ? usageCore.isSubagentSummary(sum) : false,
-                  calls: 0,
-                  days: {},
-                });
-              }
-            } catch {}
-          })
-        );
+      // Newest first, finite work on each visit. Do not drain an entire account in
+      // batches; only a new visit or an explicit forced refresh opens a fresh budget.
+      staleIds.sort((a, b) => b[2] - a[2]);
+      const work = staleIds.slice(0, HOME_VISIT_BUDGET - homeVisitUsed);
+      for (let i = 0; i < work.length && !runtime.destroyed && !document.hidden && (!home || home.isConnected); i += HOME_BATCH_SIZE) {
+        if (visit !== homeVisitEpoch) break;
+        const batch = work.slice(i, i + HOME_BATCH_SIZE);
+        homeVisitUsed += batch.length;
+        await Promise.all(batch.map(async ([id, sum, , version]) => {
+          let rec;
+          try {
+            rec = await readHomeUsage(id, sum, h);
+            if (runtime.destroyed) return;
+            if (rec && rec !== HOME_NO_READ && (hasHistoricalUsage(rec) || !hasHistoricalUsage(usageRecords.get(id)))) {
+              rec.homeVersion = version;
+              usageRecords.set(id, rec);
+              deferredUsage.delete(id);
+              return;
+            }
+          } catch {}
+          deferredUsage.set(id, { version, retryAt: rec === HOME_NO_READ ? Infinity : Date.now() + 300000 });
+        }));
       }
       if (!runtime.destroyed) {
         usageHasData = true;
-        lastUsageFetchAt = Date.now();
+        if (visit === homeVisitEpoch) lastUsageFetchAt = Date.now();
         saveUsageCache();
       }
     } finally {
@@ -648,11 +817,15 @@
   let wasHero = false;
 
   function syncGreeting(inHero) {
-    if (inHero && !wasHero) {
+    const entering = inHero && !wasHero;
+    if (inHero !== wasHero) homeVisitEpoch++;
+    wasHero = inHero;
+    if (entering) {
+      homeVisitUsed = 0;
+      lastUsageFetchAt = 0;
       bookPick = Math.random();
       if (runtime.cfg.homeLayout === 'studio') refreshUsageRollup(false);
     }
-    wasHero = inHero;
 
     const h1 = document.querySelector('[data-testid="home-greeting"] h1');
     if (!h1) return;
@@ -1227,7 +1400,7 @@
   }
 
   return {
-    cloudOnlyCascadeIds, sameCascadeId, ensureHooks, findCascadeAgentStateProvider,
+    cloudOnlyCascadeIds, MAX_HOME_FULL_STEPS, sameCascadeId, ensureHooks, findCascadeAgentStateProvider,
     unwatchAllAgentStateProviders, watchAgentStateProvider, resolveTrajectoryPayload,
     normalizeCascadeId, resolveCascadeId, usageRecords, saveUsageCache, refreshUsageRollup,
     syncGreeting, restoreGreetings, unmountPanelSeat, renderHomePanel, motionReduced,
