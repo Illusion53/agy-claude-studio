@@ -355,6 +355,11 @@ test('unified artifact naming, native plugin payload, and version parity stay co
   assert.ok(names.has('hooks.json'));
   assert.ok(names.has('sidecars/studio/main.mjs'));
   assert.ok(names.has('sidecars/studio/index.html'));
+  assert.ok(names.has('sidecars/studio/ui/index.template.html'));
+  for (const rel of ['sidecars/studio/index.html', 'sidecars/studio/ui/index.template.html']) {
+    const entry = payload.entries.find((e) => e.name === rel);
+    assert.ok(entry && entry.data.length > 0, `Expected non-empty payload entry for ${rel}`);
+  }
   assert.ok(names.has('skills/studio-doctor/SKILL.md'));
   assert.ok(names.has('skills/studio-setup/SKILL.md'));
   assert.ok(names.has('skills/studio-notify/SKILL.md'));

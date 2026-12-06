@@ -313,6 +313,7 @@ test('requiresBackendRestart only flags persistent backend files and UI refreshe
     'src/ripple-core.js',
     'src/mascot-core.js',
     'sidecars/studio/index.html',
+    'sidecars/studio/ui/index.template.html',
     'sidecars/studio/ui/scripts/tabs.js',
     'sidecars/studio/ui/styles/theme.css',
     'locales/zh-CN.json',
@@ -326,6 +327,42 @@ test('requiresBackendRestart only flags persistent backend files and UI refreshe
   assert.match(
     studioHtml,
     /if \(data\.reinjectOk === false \|\| data\.needsRestart === true\) \{\s*showToast\(t\.upgradeNeedsRestart\);\s*await refreshStatus\(\);\s*return;\s*\}/
+  );
+});
+
+test('Studio legacy index.html serves a self-contained restart transition page while readStudioHtml assembles ui/index.template.html strictly', async () => {
+  const legacyHtml = fs.readFileSync(new URL('../sidecars/studio/index.html', import.meta.url), 'utf8');
+  assert.match(legacyHtml, /<style>[\s\S]+<\/style>/);
+  assert.doesNotMatch(legacyHtml, /<script\b/i, 'legacy transition page must stay zero-JS');
+  assert.doesNotMatch(legacyHtml, /https?:\/\//i, 'legacy transition page must not load external resources');
+  assert.equal(legacyHtml.includes('__STUDIO_STYLES__'), false);
+  assert.equal(legacyHtml.includes('__STUDIO_SCRIPTS__'), false);
+  assert.match(legacyHtml, /重启 Antigravity/);
+  assert.match(legacyHtml, /restart Antigravity/i);
+
+  const assembled = readStudioHtml();
+  assert.equal(assembled.includes('__STUDIO_STYLES__'), false);
+  assert.equal(assembled.includes('__STUDIO_SCRIPTS__'), false);
+  assert.match(assembled, /<style>[\s\S]{50000,}<\/style>/);
+  assert.match(assembled, /<script>[\s\S]{100000,}<\/script>/);
+
+  const { assembleStudioHtml } = await import('../sidecars/studio/server/html-bundle.mjs');
+  const sampleTpl = '<style>\n    /* __STUDIO_STYLES__ */\n</style><script>\n    /* __STUDIO_SCRIPTS__ */\n</script>';
+  const out = assembleStudioHtml(
+    sampleTpl,
+    '/* $& $$ */\n    /* __STUDIO_SCRIPTS__ */\nbody { color: red; }\n',
+    'const price = "$& $$ $1";\n'
+  );
+  assert.ok(out.includes('/* $& $$ */\n    /* __STUDIO_SCRIPTS__ */\nbody { color: red; }\n'));
+  assert.ok(out.includes('const price = "$& $$ $1";\n'));
+  assert.throws(() => assembleStudioHtml('<style></style>', '', ''), /__STUDIO_STYLES__/);
+  assert.throws(
+    () => assembleStudioHtml(
+      '    /* __STUDIO_STYLES__ */\n    /* __STUDIO_STYLES__ */\n    /* __STUDIO_SCRIPTS__ */\n',
+      '',
+      ''
+    ),
+    /__STUDIO_STYLES__/
   );
 });
 

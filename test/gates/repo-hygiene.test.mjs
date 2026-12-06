@@ -1,42 +1,118 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import cdp from '../../src/cdp.js';
-import { STUDIO_SCRIPT_PARTS, STUDIO_STYLE_PARTS } from '../../sidecars/studio/server/html-bundle.mjs';
+import {
+  STUDIO_SCRIPT_PARTS,
+  STUDIO_STYLE_PARTS,
+  STUDIO_TEMPLATE_PATH,
+} from '../../sidecars/studio/server/html-bundle.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('repository root contains only project files and recognized local outputs', () => {
-  const directories = new Set([
-    '.github', 'assets', 'installer', 'locales', 'plugin', 'scripts', 'sidecars', 'skills', 'src', 'test',
-    '.local-assets', '.mcp-hosts', 'dist', 'node_modules', 'releases',
+const ALLOWED_ROOT_DIRS = new Set([
+  '.github', 'assets', 'installer', 'locales', 'plugin', 'scripts', 'sidecars', 'skills', 'src', 'test',
+]);
+const ALLOWED_ROOT_FILES = new Set([
+  '.editorconfig', '.gitattributes', '.gitignore', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
+  'LICENSE', 'README.md', 'README.zh-CN.md', 'SECURITY.md', 'config.example.json', 'hooks.json',
+  'i18n-compat.json', 'install.sh', 'mcp_config.json', 'package.json', 'plugin.json',
+]);
+
+function listTrackedGitPaths(repoDir) {
+  if (!fs.existsSync(path.join(repoDir, '.git'))) return null;
+  const raw = execFileSync('git', ['-C', repoDir, 'ls-files', '--cached', '-z', '--'], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return raw.split('\0').filter((entry) => entry.length > 0);
+}
+
+function validateTrackedRootEntries(trackedPaths) {
+  const unexpected = [];
+  const seen = new Set();
+  for (const relPath of trackedPaths) {
+    const slashIdx = relPath.indexOf('/');
+    const top = slashIdx === -1 ? relPath : relPath.slice(0, slashIdx);
+    const key = (slashIdx === -1 ? 'file:' : 'dir:') + top;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const allowed = slashIdx === -1 ? ALLOWED_ROOT_FILES.has(top) : ALLOWED_ROOT_DIRS.has(top);
+    if (!allowed) unexpected.push(top);
+  }
+  return unexpected;
+}
+
+function validateTrackedTestEntries(trackedPaths) {
+  const violations = [];
+  const seen = new Set();
+  for (const relPath of trackedPaths) {
+    if (!relPath.startsWith('test/')) continue;
+    const rest = relPath.slice('test/'.length);
+    const slashIdx = rest.indexOf('/');
+    if (slashIdx !== -1) {
+      const subDir = rest.slice(0, slashIdx);
+      const key = 'dir:' + subDir;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!['helpers', 'gates'].includes(subDir)) {
+        violations.push('Unexpected test directory: ' + subDir);
+      }
+      continue;
+    }
+    const key = 'file:' + rest;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!/\.test\.mjs$/.test(rest)) {
+      violations.push('Non-test file at top-level test/: ' + rest);
+    } else if (/^(?:v|issue)\d+-/i.test(rest)) {
+      violations.push('Version/issue-named test file: ' + rest);
+    }
+  }
+  return violations;
+}
+
+test('tracked repository root contains only allowed project files and directories', (t) => {
+  const tracked = listTrackedGitPaths(root);
+  if (tracked === null) {
+    t.skip('No .git metadata in repository root (source archive mode)');
+    return;
+  }
+  const unexpected = validateTrackedRootEntries(tracked);
+  assert.deepEqual(unexpected, [], 'Unexpected tracked repository root entries: ' + unexpected.join(', '));
+
+  // Verify index-only semantics: untracked local outputs never fail, while staged unexpected items do.
+  assert.deepEqual(validateTrackedRootEntries(['package.json', 'src/cdp.js']), []);
+  assert.deepEqual(validateTrackedRootEntries(['coverage/index.html', 'package-lock.json', 'my scratch file.txt']), [
+    'coverage',
+    'package-lock.json',
+    'my scratch file.txt',
   ]);
-  const files = new Set([
-    '.editorconfig', '.gitattributes', '.gitignore', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
-    'LICENSE', 'README.md', 'README.zh-CN.md', 'SECURITY.md', 'config.example.json', 'hooks.json',
-    'i18n-compat.json', 'install.sh', 'mcp_config.json', 'package.json', 'plugin.json',
-    '.DS_Store', '.watch.lock.json', '.watch.pid', 'Thumbs.db', 'config.json', 'installer.exe',
-    'notify-state.json', 'notify.json', 'watch.log',
-  ]);
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (entry.name === '.git') continue; // File in a worktree, directory in a checkout.
-    const release = /^Claude-Studio-v[\w.-]+\.(?:exe|zip)$/i.test(entry.name);
-    const allowed = entry.isDirectory() ? directories.has(entry.name) : files.has(entry.name) || release;
-    assert.ok(allowed, 'Unexpected repository root entry: ' + entry.name);
+  const noGitDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-hygiene-nogit-')));
+  try {
+    assert.equal(listTrackedGitPaths(noGitDir), null);
+  } finally {
+    fs.rmSync(noGitDir, { recursive: true, force: true });
   }
 });
 
-test('top-level tests use domain names and keep support files in helpers or gates', () => {
-  for (const entry of fs.readdirSync(path.join(root, 'test'), { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      assert.ok(['helpers', 'gates'].includes(entry.name), 'Unexpected test directory: ' + entry.name);
-    } else {
-      assert.match(entry.name, /\.test\.mjs$/);
-      assert.doesNotMatch(entry.name, /^(?:v|issue)\d+-/i);
-    }
+test('tracked top-level tests use domain names and keep support files in helpers or gates', (t) => {
+  const tracked = listTrackedGitPaths(root);
+  if (tracked === null) {
+    t.skip('No .git metadata in repository root (source archive mode)');
+    return;
   }
+  const violations = validateTrackedTestEntries(tracked);
+  assert.deepEqual(violations, [], violations.join('; '));
+
+  assert.equal(validateTrackedTestEntries(['test/helpers/mock-dom.mjs', 'test/gates/repo-hygiene.test.mjs', 'test/dock.test.mjs']).length, 0);
+  assert.equal(validateTrackedTestEntries(['test/v239-hotfix.test.mjs']).length, 1);
+  assert.equal(validateTrackedTestEntries(['test/issue99-bug.test.mjs']).length, 1);
+  assert.equal(validateTrackedTestEntries(['test/Thumbs.db']).length, 1);
 });
 
 test('package, plugin, runtime and both installer fallbacks agree on the version', () => {
@@ -74,6 +150,7 @@ test('zero-build bundle manifests contain distinct files and CSS avoids broad se
   const seen = new Set();
   for (const [base, parts] of [
     ['src', cdp.RUNTIME_PARTS], ['src', cdp.STYLE_PARTS],
+    ['sidecars/studio', [STUDIO_TEMPLATE_PATH]],
     ['sidecars/studio', STUDIO_SCRIPT_PARTS], ['sidecars/studio', STUDIO_STYLE_PARTS],
   ]) {
     assert.ok(parts.length > 0);

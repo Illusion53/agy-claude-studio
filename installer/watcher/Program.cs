@@ -772,7 +772,8 @@ namespace AgyClaudeStudio.Watcher
                         {
                             string asset = relative.StartsWith("src/", StringComparison.OrdinalIgnoreCase)
                                 ? relative.Substring(4) : relative;
-                            if (!manifest.Parts.Contains(asset) && !manifest.StyleParts.Contains(asset)) return;
+                            if (!ContainsPathIgnoreCase(manifest.Parts, asset) &&
+                                !ContainsPathIgnoreCase(manifest.StyleParts, asset)) return;
                         }
                         if (!name.EndsWith(".css", StringComparison.OrdinalIgnoreCase) &&
                             !name.EndsWith(".js", StringComparison.OrdinalIgnoreCase) &&
@@ -1072,6 +1073,22 @@ namespace AgyClaudeStudio.Watcher
                 try { mutex.Dispose(); } catch { }
             }
             return 0;
+        }
+
+        private static bool ContainsPathIgnoreCase(List<string> list, string target)
+        {
+            if (list == null || string.IsNullOrEmpty(target)) return false;
+            string normTarget = target.Replace('\\', '/');
+            for (int i = 0; i < list.Count; i++)
+            {
+                string item = list[i];
+                if (string.IsNullOrEmpty(item)) continue;
+                if (string.Equals(item.Replace('\\', '/'), normTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

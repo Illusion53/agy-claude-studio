@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 
+export const STUDIO_TEMPLATE_PATH = 'ui/index.template.html';
+
 export const STUDIO_STYLE_PARTS = Object.freeze([
   'ui/styles/theme.css',
   'ui/styles/navigation.css',
@@ -28,14 +30,43 @@ export const STUDIO_SCRIPT_PARTS = Object.freeze([
   'ui/scripts/inspector.js',
 ]);
 
+const STYLE_MARKER_RE = /^    \/\* __STUDIO_STYLES__ \*\/\r?\n/gm;
+const SCRIPT_MARKER_RE = /^    \/\* __STUDIO_SCRIPTS__ \*\/\r?\n/gm;
+
 const studioDir = new URL('../', import.meta.url);
 
-function readPart(path) {
-  return readFileSync(new URL(path, studioDir), 'utf8');
+function readPart(relPath) {
+  return readFileSync(new URL(relPath, studioDir), 'utf8');
+}
+
+function findSingleMarker(template, regex, label) {
+  const matches = Array.from(template.matchAll(regex));
+  if (matches.length !== 1) {
+    throw new Error(`Expected exactly one ${label} marker in ${STUDIO_TEMPLATE_PATH}, found ${matches.length}`);
+  }
+  return { index: matches[0].index, length: matches[0][0].length };
+}
+
+export function assembleStudioHtml(template, stylesText, scriptsText) {
+  const styleMark = findSingleMarker(template, STYLE_MARKER_RE, '__STUDIO_STYLES__');
+  const scriptMark = findSingleMarker(template, SCRIPT_MARKER_RE, '__STUDIO_SCRIPTS__');
+  const slots = [
+    { ...styleMark, value: stylesText },
+    { ...scriptMark, value: scriptsText },
+  ].sort((a, b) => a.index - b.index);
+  return (
+    template.slice(0, slots[0].index)
+    + slots[0].value
+    + template.slice(slots[0].index + slots[0].length, slots[1].index)
+    + slots[1].value
+    + template.slice(slots[1].index + slots[1].length)
+  );
 }
 
 export function readStudioHtml() {
-  return readPart('index.html')
-    .replace(/^    \/\* __STUDIO_STYLES__ \*\/\r?\n/m, () => STUDIO_STYLE_PARTS.map(readPart).join(''))
-    .replace(/^    \/\* __STUDIO_SCRIPTS__ \*\/\r?\n/m, () => STUDIO_SCRIPT_PARTS.map(readPart).join(''));
+  return assembleStudioHtml(
+    readPart(STUDIO_TEMPLATE_PATH),
+    STUDIO_STYLE_PARTS.map(readPart).join(''),
+    STUDIO_SCRIPT_PARTS.map(readPart).join('')
+  );
 }
