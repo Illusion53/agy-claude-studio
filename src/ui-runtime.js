@@ -18049,6 +18049,9 @@
   let forkToastEl = null;
   let forkToastTimer = null;
   const forkBtnTargetMap = new WeakMap();
+  const knownForkIds = new Set();
+  const renamedForkIds = new Set();
+  let forkLineageSeeded = false;
 
   function clearForkToast() {
     if (forkToastTimer !== null) {
@@ -18107,13 +18110,59 @@
     });
   }
 
+  function autoRenameNewForks(storeState, lineage) {
+    if (destroyed || cfg.conversationFork === false || !forkCore || !storeState) return;
+    if (typeof forkCore.findNewForksToRename !== 'function') return;
+
+    const allSummaries =
+      typeof forkCore.collectAllSummariesFromStoreState === 'function'
+        ? forkCore.collectAllSummariesFromStoreState(storeState)
+        : {};
+    if (Object.keys(allSummaries).length === 0) return;
+
+    if (!forkLineageSeeded) {
+      for (const cid of lineage.keys()) knownForkIds.add(cid);
+      forkLineageSeeded = true;
+      return;
+    }
+
+    const candidates = forkCore.findNewForksToRename({
+      storeState,
+      knownForkIds,
+      renamedForkIds,
+    });
+    for (const cid of lineage.keys()) knownForkIds.add(cid);
+    if (!candidates.length) return;
+
+    const ctx = forkCore.inspectHostForkContext(null, document, window, { needRouter: false });
+    const svc = ctx?.svc || cachedSvc;
+    if (!svc || typeof svc.updateConversationAnnotations !== 'function') return;
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const item = candidates[i];
+      if (!item || !item.cascadeId || renamedForkIds.has(item.cascadeId)) continue;
+      renamedForkIds.add(item.cascadeId);
+      forkCore
+        .renameForkedConversation({
+          svc,
+          newCascadeId: item.cascadeId,
+          sourceTitle: item.sourceTitle,
+          existingTitles: item.existingTitles,
+        })
+        .then((res) => {
+          if (res?.ok && !destroyed && cfg.conversationFork !== false) {
+            syncForkedSidebarRows();
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   function syncForkedSidebarRows() {
     if (destroyed || cfg.conversationFork === false || !forkCore) {
       clearForkedSidebarRows(document);
       return;
     }
-    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
-    if (!rows || rows.length === 0) return;
 
     const store = findHostReduxStore();
     let storeState = null;
@@ -18123,6 +18172,10 @@
     if (!storeState) return;
 
     const lineage = forkCore.extractForkLineageMap(storeState);
+    autoRenameNewForks(storeState, lineage);
+
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    if (!rows || rows.length === 0) return;
     const ui = uiText(getLang());
 
     for (let i = 0; i < rows.length; i += 1) {
@@ -18177,6 +18230,9 @@
   function teardownConversationFork() {
     forkRequestGen += 1;
     forkInFlight = false;
+    forkLineageSeeded = false;
+    knownForkIds.clear();
+    renamedForkIds.clear();
     clearForkToast();
     removeAllForkButtons(document);
     clearForkedSidebarRows(document);
@@ -18420,6 +18476,8 @@
         throw emptyErr;
       }
 
+      knownForkIds.add(newCascadeId);
+      renamedForkIds.add(newCascadeId);
       const freshUi = uiText(getLang());
       showForkToast(freshUi.forkCreated || 'Forked conversation created', false, 2600);
       const renamePromise =
@@ -18527,13 +18585,10 @@
         btn.setAttribute('data-ag-no-i18n', '1');
         btn.setAttribute('aria-label', btnLabel);
         btn.setAttribute('title', btnTitle);
+        // Material Symbols "fork_left" (Apache-2.0) — matches Antigravity's native fork icon 1:1
         btn.innerHTML =
-          '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-          '<circle cx="5" cy="3.5" r="1.5"/>' +
-          '<circle cx="11" cy="4.5" r="1.5"/>' +
-          '<circle cx="5" cy="12.5" r="1.5"/>' +
-          '<path d="M5 5v6"/>' +
-          '<path d="M11 6v1a3 3 0 0 1-3 3H5"/>' +
+          '<svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">' +
+          '<path d="M530-140V-290.77q-18.77-68.62-66-101.81T360.85-425.77q-16.39,0-33.15,1.88t-32.77,4.65l73.39,74l-42.15,42.15L180-449.23L326.15-595.38l42.15,42.15l-73.39,74q14.77-2.77 30.54-4.15t32.92-1.38q49.39,0 93.96,18.69T530-407.54V-704.69l-74,74l-42.15-42.77L560-819.61L706.15-673.46L664-631.31l-74-73.39V-140H530Z"/>' +
           '</svg>';
         btn.addEventListener('click', (ev) => {
           ev.preventDefault();
