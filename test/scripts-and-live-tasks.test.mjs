@@ -635,7 +635,7 @@ test('performStudioSelfUpdate supports non-git release archive auto-upgrade whil
 });
 
 test('Studio index.html inline script parses cleanly with zero syntax errors', () => {
-  const html = fs.readFileSync(path.resolve('sidecars/studio/index.html'), 'utf8');
+  const html = studioMain.readStudioHtml();
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.ok(scripts.length >= 1, 'Expected inline script block in sidecars/studio/index.html');
   for (const m of scripts) {
