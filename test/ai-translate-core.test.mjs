@@ -524,10 +524,7 @@ test('customPrompt stays optional (0 extra rules when blank) and participates in
 });
 
 test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot caches by WeakMap + textContent', () => {
-  const runtimeSrc = fs.readFileSync(
-    path.resolve(import.meta.dirname, '..', 'src', 'ui-runtime.js'),
-    'utf8'
-  );
+  const runtimeSrc = cdp.readRuntimeBundle();
   const cacheDeclStart = runtimeSrc.indexOf('const thoughtSourceCache = new WeakMap();');
   const cacheDeclEnd = runtimeSrc.indexOf('const THOUGHT_AUTO_STABLE_MS');
   const hashStart = runtimeSrc.indexOf('function hashThoughtText(');
@@ -704,7 +701,7 @@ test('google-gtx uses POST form body with omit credentials and chunks long text 
 });
 
 test('thought auto-translate queue does not permanently blacklist temporarily collapsed blocks and enforces attempt cap', () => {
-  const runtimeSrc = fs.readFileSync(new URL('../src/ui-runtime.js', import.meta.url), 'utf8');
+  const runtimeSrc = cdp.readRuntimeBundle();
   assert.equal(runtimeSrc.includes('thoughtAutoTried'), false, 'permanent thoughtAutoTried blacklist must be removed');
   assert.ok(runtimeSrc.includes('const thoughtAutoQueued = new Set();'));
   assert.ok(runtimeSrc.includes('const thoughtAutoAttempts = new Map();'));
@@ -725,8 +722,8 @@ test('thoughtTranslate runtime and watcher bridge enforce thoughtTranslate switc
   assert.ok(hotExprOn.includes('"thoughtTranslate":true'), 'hot config must preserve thoughtTranslate=true');
   assert.ok(hotExprOff.includes('"thoughtTranslate":false'), 'hot config must preserve thoughtTranslate=false');
 
-  const runtimeSrc = fs.readFileSync(new URL('../src/ui-runtime.js', import.meta.url), 'utf8');
-  assert.match(runtimeSrc, /function isThoughtTranslateEnabled\(\)\s*\{\s*return cfg\.thoughtTranslate !== false;/);
+  const runtimeSrc = cdp.readRuntimeBundle();
+  assert.match(runtimeSrc, /function isThoughtTranslateEnabled\(\)\s*\{\s*return runtime\.cfg\.thoughtTranslate !== false;/);
   assert.match(runtimeSrc, /if \(cfg\.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function'\)/);
 
   const watcherSrc = fs.readFileSync(new URL('../src/watcher-core.js', import.meta.url), 'utf8');

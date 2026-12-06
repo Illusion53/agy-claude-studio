@@ -1319,7 +1319,7 @@ test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, MutationObser
     }
   }
 
-  const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'src/style.css'), 'utf8');
+  const styleCss = cdp.readCss();
   const styleNoComments = styleCss.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal(/(?:^|[\s,{])(?:\*|div|span|button):has\(/m.test(styleNoComments), false, 'style.css must not use unanchored/wildcard :has()');
   assert.equal(/:has\([^)]*\[role=/.test(styleNoComments), false, 'style.css must not use :has([role=...])');
@@ -1327,7 +1327,7 @@ test('wiring & CSS hygiene: RUNTIME_PARTS, config schema, locales, MutationObser
   assert.ok(styleCss.includes('.ag-cs-fork-btn'));
   assert.ok(styleCss.includes('.ag-cs-fork-toast'));
 
-  const uiRuntime = fs.readFileSync(path.join(ROOT_DIR, 'src/ui-runtime.js'), 'utf8');
+  const uiRuntime = cdp.readRuntimeBundle();
   assert.match(uiRuntime, /attributeFilter:\s*\[[^\]]*'disabled'[^\]]*\]/, 'observer attributeFilter must include disabled');
   assert.ok(styleCss.includes('[data-ag-cs-forked-title="1"]::before'));
   for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {

@@ -1,3 +1,4 @@
+import cdp from '../src/cdp.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -365,11 +366,8 @@ test('v2.37.0 plan-locked upgrade group models from modelSorts/groups/clientMode
 });
 
 test('v2.37.0 sidebar conversation drag-into-composer highlight CSS aligns to Tier-1 rounded box without :has()', async () => {
-  const fs = await import('node:fs');
   const path = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
+  const css = cdp.readCss();
   const ruleMatch = css.match(
     /html\[data-ag-cs-style\]\[data-ag-cs-composer="on"\]\s+\.surface-composer-card\s*>\s*\[data-testid="input-card-drag-highlight"\]\s*\{([^}]*)\}/
   );

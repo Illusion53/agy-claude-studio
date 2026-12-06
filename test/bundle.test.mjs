@@ -5353,7 +5353,7 @@ test('stale async fetchActiveConvo response is discarded when reused composer ca
 
 test('model selector partitions name from effort pill without duplicate sparkle, suppresses native menu when periodicSelector is on, supports bypass, and cleans up', () => {
   const fs = require('node:fs');
-  const css = fs.readFileSync(require.resolve('../src/style.css'), 'utf8');
+  const css = cdp.readCss();
   assert.ok(css.includes('[data-testid="model-selector-trigger"]::before'), 'style.css uses ::before background split for model name');
   assert.ok(css.includes('--ag-cs-effort-cut'), 'style.css clips ::before via --ag-cs-effort-cut');
   assert.equal(css.includes('.ag-cs-periodic-trigger'), false, 'style.css omits retired .ag-cs-periodic-trigger rules');
@@ -5699,7 +5699,7 @@ test('model selector partitions name from effort pill without duplicate sparkle,
 
 test('inline model trigger avoids *:has() and duplicate sparkle, opens periodic on ArrowDown/ArrowUp, and passes through modifiers/IME', () => {
   const fs = require('node:fs');
-  const css = fs.readFileSync(require.resolve('../src/style.css'), 'utf8');
+  const css = cdp.readCss();
   assert.equal(/\*:has\(>\s*\.no-focus-agent-input/.test(css), false, 'style.css must not use *:has(> .no-focus-agent-input ...)');
   assert.equal(css.includes('.ag-cs-periodic-trigger'), false, 'style.css must not retain retired .ag-cs-periodic-trigger rules');
 
@@ -5958,7 +5958,7 @@ test('inline model trigger avoids *:has() and duplicate sparkle, opens periodic 
 
 test('composerRestyle=false and effortSliderStyle=off preserve native footer, glass exclusion, and native model/effort interaction', () => {
   const fs = require('node:fs');
-  const css = fs.readFileSync(require.resolve('../src/style.css'), 'utf8');
+  const css = cdp.readCss();
 
   assert.equal(cdp.sanitizeConfig({ effortSliderStyle: 'off' }).effortSliderStyle, 'off');
 

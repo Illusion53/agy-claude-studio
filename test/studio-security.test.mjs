@@ -303,6 +303,8 @@ test('requiresBackendRestart only flags persistent backend files and UI refreshe
   for (const file of [
     'src/ui-runtime.js',
     'src/style.css',
+    'src/runtime/dock.js',
+    'src\\styles\\dock.css',
     'src/usage-core.js',
     'src/effort-core.js',
     'src/i18n-core.js',

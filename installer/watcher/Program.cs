@@ -761,12 +761,19 @@ namespace AgyClaudeStudio.Watcher
                 try
                 {
                     fsw = new FileSystemWatcher(_baseDir);
-                    fsw.IncludeSubdirectories = false;
+                    fsw.IncludeSubdirectories = true;
                     fsw.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.CreationTime;
                     FileSystemEventHandler onFsChange = (sender, e) =>
                     {
                         string name = e.Name;
                         if (string.IsNullOrEmpty(name) || name.StartsWith(".", StringComparison.Ordinal)) return;
+                        string relative = name.Replace(Path.DirectorySeparatorChar, '/');
+                        if (relative.IndexOf('/') >= 0)
+                        {
+                            string asset = relative.StartsWith("src/", StringComparison.OrdinalIgnoreCase)
+                                ? relative.Substring(4) : relative;
+                            if (!manifest.Parts.Contains(asset) && !manifest.StyleParts.Contains(asset)) return;
+                        }
                         if (!name.EndsWith(".css", StringComparison.OrdinalIgnoreCase) &&
                             !name.EndsWith(".js", StringComparison.OrdinalIgnoreCase) &&
                             !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))

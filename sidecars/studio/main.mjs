@@ -1017,6 +1017,7 @@ function requiresBackendRestart(file) {
   const norm = String(file || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
   if (!norm) return false;
   const lower = norm.toLowerCase();
+  if (/^src\/(?:runtime\/[^/]+\.js|styles\/[^/]+\.css)$/.test(lower)) return false;
   if (NON_BACKEND_EXEMPT_EXACT.has(lower)) return false;
   if (/^(?:locales|skills|docs|\.github)\//i.test(norm)) return false;
   if (/^(?:readme|changelog|license)(?:\.[^/]+)?$/i.test(norm)) return false;

@@ -34,7 +34,7 @@ test('CONFIG_VALIDATORS and sanitizeConfig accept explicit dark palettes while s
 });
 
 test('style.css forces pure dark tokens for obsidian-dark & claude-dark and guards all body.theme-light overrides', () => {
-  const css = fs.readFileSync(path.join(ROOT_DIR, 'src', 'style.css'), 'utf8');
+  const css = cdp.readCss();
 
   // 1a Obsidian Dark explicit selectors & key dark tokens (and NO obsidian/claude rule forcing dark)
   assert.doesNotMatch(

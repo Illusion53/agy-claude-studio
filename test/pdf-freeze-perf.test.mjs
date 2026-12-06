@@ -10,8 +10,8 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cdp = require(path.join(root, 'src', 'cdp.js'));
 const i18nCore = require(path.join(root, 'src', 'i18n-core.js'));
-const css = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-const runtime = fs.readFileSync(path.join(root, 'src', 'ui-runtime.js'), 'utf8');
+const css = cdp.readCss();
+const runtime = cdp.readRuntimeBundle();
 const csClient = fs.readFileSync(path.join(root, 'installer', 'common', 'CdpClient.cs'), 'utf8');
 
 function makeThrowingDocument() {
@@ -726,8 +726,8 @@ test('ui-runtime runtime behavior: glass-search & home-sheet diff cleanup, reuse
 });
 
 test('PDF.js hiddenCanvasElement measureText guard detaches off-screen canvas and restores on destroy', () => {
-  const runtimeSrc = fs.readFileSync(path.join(root, 'src', 'ui-runtime.js'), 'utf8');
-  const styleSrc = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
+  const runtimeSrc = cdp.readRuntimeBundle();
+  const styleSrc = cdp.readCss();
   const sidecarMainSrc = fs.readFileSync(path.join(root, 'sidecars', 'studio', 'main.mjs'), 'utf8');
   const sidecarHtmlSrc = fs.readFileSync(path.join(root, 'sidecars', 'studio', 'index.html'), 'utf8');
 
