@@ -15,7 +15,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const ALLOWED_ROOT_DIRS = new Set([
-  '.github', 'assets', 'installer', 'locales', 'plugin', 'scripts', 'sidecars', 'skills', 'src', 'test',
+  '.github', 'assets', 'docs', 'installer', 'locales', 'plugin', 'scripts', 'sidecars', 'skills', 'src', 'test',
 ]);
 const ALLOWED_ROOT_FILES = new Set([
   '.editorconfig', '.gitattributes', '.gitignore', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md',
@@ -168,4 +168,51 @@ test('zero-build bundle manifests contain distinct files and CSS avoids broad se
   assert.equal(css.match(broadHas)?.[0], undefined, 'Document-wide :has() selector');
   assert.doesNotMatch(css, /:has\(\s*\[\s*role\s*[*^$~|]?=/i);
   assert.doesNotMatch(css, /(?:^|[\s{},>+~])\*\s*(?:,[^{]*)?\{[^{}]*\bscrollbar-width\s*:/im);
+});
+
+test('docs/ARCHITECTURE.md maps all modular files and contains no stale repository paths', () => {
+  const archPath = path.join(root, 'docs', 'ARCHITECTURE.md');
+  assert.ok(fs.existsSync(archPath), 'docs/ARCHITECTURE.md must exist');
+  const doc = read('docs/ARCHITECTURE.md');
+
+  const listDirRel = (relDir, ext) =>
+    fs
+      .readdirSync(path.join(root, relDir), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(ext))
+      .map((entry) => `${relDir}/${entry.name}`);
+
+  const requiredPaths = [
+    'src/cdp.js',
+    'src/ui-runtime.js',
+    'src/style.css',
+    ...listDirRel('src', '-core.js'),
+    ...listDirRel('src/runtime', '.js'),
+    ...listDirRel('src/styles', '.css'),
+    'sidecars/studio/main.mjs',
+    'sidecars/studio/index.html',
+    'sidecars/studio/ui/index.template.html',
+    ...listDirRel('sidecars/studio/server', '.mjs'),
+    ...listDirRel('sidecars/studio/ui/styles', '.css'),
+    ...listDirRel('sidecars/studio/ui/scripts', '.js'),
+    ...listDirRel('test/helpers', '.mjs'),
+    ...listDirRel('test/gates', '.test.mjs'),
+  ];
+
+  const missing = requiredPaths.filter((relPath) => !doc.includes('`' + relPath + '`'));
+  assert.deepEqual(missing, [], 'Modules missing from docs/ARCHITECTURE.md: ' + missing.join(', '));
+
+  const codePathRe = /`((?:src|sidecars|plugin|scripts|installer|skills|locales|test|docs)\/[A-Za-z0-9._/-]+)`/g;
+  const stale = [];
+  for (const [, rawTarget] of doc.matchAll(codePathRe)) {
+    const clean = rawTarget.replace(/\/$/, '');
+    if (clean.includes('*')) continue;
+    const abs = path.resolve(root, clean);
+    const rel = path.relative(root, abs);
+    assert.ok(rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel), 'Path escapes repo: ' + rawTarget);
+    if (!fs.existsSync(abs)) stale.push(rawTarget);
+  }
+  assert.deepEqual(stale, [], 'Stale paths in docs/ARCHITECTURE.md: ' + stale.join(', '));
+
+  const agentsDoc = read('AGENTS.md');
+  assert.ok(agentsDoc.includes('docs/ARCHITECTURE.md'), 'AGENTS.md must reference docs/ARCHITECTURE.md');
 });

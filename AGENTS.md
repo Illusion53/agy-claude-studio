@@ -20,7 +20,11 @@
 
 ## Repository Map
 
+> Before editing a feature, consult [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system dataflow diagram and the feature-to-file module map.
+
 ```text
+docs/
+  ARCHITECTURE.md     System architecture diagram, assembly manifests, and feature-to-file module map
 src/
   cdp.js              CDP discovery/injection, DEFAULT_CONFIG, CONFIG_VALIDATORS, sanitizeConfig, REMOVE_EXPRESSION
   ui-runtime.js       Slim renderer runtime orchestrator (mounts modular parts & exports clearRuntimeDom)
@@ -81,6 +85,7 @@ For any change touching runtime JS, CSS, CDP, or Sidecar behavior, unit tests wi
 ### UI Copy & Documentation
 - **Never** use hype marketing phrases or emoji-cluttered headings in user-facing UI, READMEs, or Release notes.
 - **Never** edit `CHANGELOG.md` entries for `v2.1.0 (Upstream)` or earlier upstream history.
+- **Never** add, delete, or rename modular source files (`src/runtime/*`, `src/styles/*`, `src/*-core.js`, `sidecars/studio/server/*`, `sidecars/studio/ui/*`) or change assembly/dataflow architecture without updating [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (verified by `npm run test:gates`).
 - **Never** cram nested bordered cards, heavy dark full-width toasts, or metadata-truncating native `<select>` dropdowns into the narrow (`~220px`) Studio sidecar; follow flat Claude aesthetics (`1px` hairline dividers, generous whitespace, theme-adaptive glass pill toasts).
 
 ## Branch & PR Expectations
