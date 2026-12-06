@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const aiTranslateCore = require('../src/ai-translate-core.js');
 const cdp = require('../src/cdp.js');
 const {
+  readStudioHtml,
   getAiTranslateConfigApi,
   saveAiTranslateConfigApi,
   testAiTranslateApi,
@@ -403,10 +404,7 @@ test('cdp.js schema & REMOVE_EXPRESSION and build-installer.mjs whitelist includ
   );
   assert.equal(buildInstallerSrc.includes("'ai-translate-core.js'"), true);
 
-  const studioHtml = fs.readFileSync(
-    path.resolve(import.meta.dirname, '..', 'sidecars', 'studio', 'index.html'),
-    'utf8'
-  );
+  const studioHtml = readStudioHtml();
   const autoExpandMatches = studioHtml.match(/thoughtAutoExpand:\s*\[/g) || [];
   assert.equal(autoExpandMatches.length, 5, 'thoughtAutoExpand should be localized in all 5 languages');
   assert.equal(studioHtml.includes("'thoughtAutoExpand'"), true);
@@ -758,7 +756,7 @@ test('resolveAiTranslateDataDir and getAiTranslateConfigPath reject non-string t
 
 test('Studio thought-off clear-key row reacts to async AI config load/clear, uses keyMasked, and skips env-only keys', () => {
   const vm = require('node:vm');
-  const html = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'sidecars', 'studio', 'index.html'), 'utf8');
+  const html = readStudioHtml();
   const start = html.indexOf('function buildAiTranslateClearKeyRow()');
   const end = html.indexOf('async function loadAiTranslateConfig(');
   assert.ok(start > 0 && end > start, 'clear-key helpers must exist in Studio HTML');

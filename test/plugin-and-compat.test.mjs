@@ -1,3 +1,4 @@
+import { readStudioHtml } from '../sidecars/studio/main.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -494,7 +495,7 @@ test('MCP lifecycle host exposes zero tools and Studio UI exposes pure palettes,
   const toolsRes = mcpHost.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, '1.3.0');
   assert.deepEqual(toolsRes.result.tools, []);
 
-  const studioHtml = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const studioHtml = readStudioHtml();
   assert.ok(studioHtml.includes('usageStatsEnabled'), 'Studio UI includes usageStatsEnabled master toggle');
   assert.ok(studioHtml.includes('pinRightPane'), 'Studio UI includes pinRightPane dropdown');
   assert.equal(studioHtml.includes('hudFooterChip'), false, 'Studio UI removes deprecated hudFooterChip toggle');
@@ -2976,7 +2977,7 @@ test('receivePrerelease config defaults off, compareSemver orders prereleases, a
   assert.equal(stableRes.isPrerelease, false);
   assert.equal(stableRes.channel, 'stable');
 
-  const studioHtml = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const studioHtml = readStudioHtml();
   assert.ok(studioHtml.includes('chk-receive-prerelease') && studioHtml.includes('接受测试版本推送'));
 });
 
@@ -2984,7 +2985,7 @@ test('compactPreset continue mode and persistent /btw side-question restore & co
   // 1. Validate compactPreset 'continue' in config & Studio HTML
   assert.equal(cdp.validateConfigSetting('compactPreset', 'continue'), true);
   assert.equal(cdp.sanitizeConfig({ compactPreset: 'continue' }).compactPreset, 'continue');
-  const studioHtml = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const studioHtml = readStudioHtml();
   assert.ok(studioHtml.includes("['continue', '继续工作']"), 'Studio UI includes continue compact preset');
   assert.ok(studioHtml.includes('id="live-btw-block"') && studioHtml.includes('/api/side-question/open'), 'Studio UI includes persistent /btw dock block');
 
@@ -4245,7 +4246,7 @@ test('Environment container worktree detection discovers .repo & worktree/* layo
     assert.equal(blockedOutside.error, 'path_not_allowed');
 
     // Verify Studio HTML dark branch tooltip markup, read-only worktree list rows, and inline script syntax
-    const html = fs.readFileSync(new URL('../sidecars/studio/index.html', import.meta.url), 'utf8');
+    const html = readStudioHtml();
     assert.match(html, /id="cd-env-branch-tooltip"/);
     assert.match(html, /function showBranchTooltip\(/);
     assert.match(html, /className = `cd-env-wt-row/);
@@ -4540,7 +4541,7 @@ test('Sticky dock selects active conversation Studio iframe, syncs active conver
     assert.equal(keepFileDraftRes.reason, 'draft_present', 'Non-slash @file mention draft must still be preserved');
 
     // 5. Verify Studio HTML renders unified /btw header & handles active-conversation postMessage + draft_present toast
-    const html = fs.readFileSync(new URL('../sidecars/studio/index.html', import.meta.url), 'utf8');
+    const html = readStudioHtml();
     assert.match(html, /msg\.type !== 'ag-cs:active-conversation'/);
     assert.match(html, /if \(reason === 'draft_present'\)/);
     const renderFnMatch = html.match(/function renderLiveBtwBlock\(c\) \{[\s\S]*?\n    \}/);
@@ -5343,7 +5344,7 @@ test('Settings and /customizations Skills section mounts compact translate pill 
 });
 
 test('Studio Settings groups and single-open accordion keep exactly one section open (defaulting to updates)', () => {
-  const html = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const html = readStudioHtml();
   const startIdx = html.indexOf('const GROUP_DEFS = [');
   const endIdx = html.indexOf('const apiFetch =', startIdx);
   assert.ok(startIdx > 0 && endIdx > startIdx, 'GROUP_DEFS block must exist in Studio index.html');
@@ -5551,7 +5552,7 @@ test('configSchemaVersion v2->v3 enables pinRightPane once on v1 upgrade while r
   }
 
   // 3. Verify all 5-language /compact presets stay within 600-char validator limit and match Studio HTML
-  const html = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const html = readStudioHtml();
   const copyStart = html.indexOf('const COMPACT_PRESET_COPY = {');
   const copyEnd = html.indexOf('const SECTION_ICONS =', copyStart);
   assert.ok(copyStart > 0 && copyEnd > copyStart);

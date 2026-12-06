@@ -1,3 +1,5 @@
+import { readStudioServerSource } from './helpers/studio-server-source.mjs';
+import { readStudioHtml } from '../sidecars/studio/main.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -728,8 +730,8 @@ test('ui-runtime runtime behavior: glass-search & home-sheet diff cleanup, reuse
 test('PDF.js hiddenCanvasElement measureText guard detaches off-screen canvas and restores on destroy', () => {
   const runtimeSrc = cdp.readRuntimeBundle();
   const styleSrc = cdp.readCss();
-  const sidecarMainSrc = fs.readFileSync(path.join(root, 'sidecars', 'studio', 'main.mjs'), 'utf8');
-  const sidecarHtmlSrc = fs.readFileSync(path.join(root, 'sidecars', 'studio', 'index.html'), 'utf8');
+  const sidecarMainSrc = readStudioServerSource();
+  const sidecarHtmlSrc = readStudioHtml();
 
   // 1. Style regression guards for slow :has() selectors discovered during live PDF trace.
   const styleNoComments = styleSrc.replace(/\/\*[\s\S]*?\*\//g, '');
