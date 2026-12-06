@@ -25,7 +25,7 @@ src/
   cdp.js              CDP discovery/injection, DEFAULT_CONFIG, CONFIG_VALIDATORS, sanitizeConfig, REMOVE_EXPRESSION
   ui-runtime.js       Main renderer runtime (HUD, persistent 3-column dock, mascot, smooth caret, thought translation, menus)
   style.css           Full theme & component styles
-  *-core.js           Pure logic modules (usage, effort, periodic, i18n, ai-translate, ripple, mascot, notify, scripts, sidecar, watcher, quota-retry, stream-steps)
+  *-core.js           Pure logic modules (usage, effort, periodic, i18n, ai-translate, ripple, mascot, notify, scripts, sidecar, watcher, quota-retry, stream-steps, fork)
   inject.js / remove.js   Manual inject / remove / watcher entrypoints
   lifecycle.js        Cross-platform single-instance lock & PID ownership checks
 plugin/mcp-host.js    Antigravity native MCP host (single-instance CDP watcher lifecycle)

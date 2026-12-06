@@ -391,6 +391,8 @@ npm test                 # Run automated test suite (Node.js >= 22, zero depende
 npm run build:installer  # Build Windows single-file x64 installer
 ```
 
+Want to contribute or report a security issue? Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a PR (target the `dev` branch), report vulnerabilities privately via [SECURITY.md](SECURITY.md), and follow our [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
 <details>
 <summary><b>Project Structure</b></summary>
 

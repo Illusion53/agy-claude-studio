@@ -387,6 +387,8 @@ npm test                 # 运行全部单元测试（Node.js >= 22，零依赖�
 npm run build:installer  # 构建 Windows 单文件安装器
 ```
 
+欢迎参与贡献！提交 PR 前请先阅读 [贡献指南](CONTRIBUTING.md) 与 [AGENTS.md](AGENTS.md)（请统一基于并提向 `dev` 分支）；安全漏洞请通过 [安全政策](SECURITY.md) 私密上报；社区互动请遵循 [行为准则](.github/CODE_OF_CONDUCT.md)。
+
 <details>
 <summary><b>查看项目目录结构</b></summary>
 
