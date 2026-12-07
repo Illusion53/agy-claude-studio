@@ -18,6 +18,7 @@
     strip: null,
     stage: mascotCore.freshStage(Date.now()),
     wasRunning: false,
+    cascadeId: '',
     anchor: null,
   };
 
@@ -257,9 +258,19 @@
     } catch {}
   }
 
+  function resetCrabStage() {
+    const stage = crabState.stage;
+    if (stage.timer) clearTimeout(stage.timer);
+    if (stage.animation) stage.animation.cancel();
+    if (stage.press) {
+      try { crabState.root?.querySelector('.ag-cs-crab-hit')?.releasePointerCapture?.(stage.press.id); } catch {}
+    }
+    crabState.wasRunning = false;
+    crabState.stage = mascotCore.freshStage(Date.now());
+  }
+
   function unmountCrab() {
-    if (crabState.stage.timer) clearTimeout(crabState.stage.timer);
-    if (crabState.stage.animation) crabState.stage.animation.cancel();
+    resetCrabStage();
     if (crabState.root && crabState.root.parentElement) crabState.root.parentElement.removeChild(crabState.root);
     if (crabState.anchor) {
       crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
@@ -271,14 +282,37 @@
     crabState.sprite = null;
     crabState.strip = null;
     crabState.anchor = null;
-    crabState.stage = mascotCore.freshStage(Date.now());
+    crabState.cascadeId = '';
   }
 
-  function syncCrab(activeCard, activeInfo) {
+  function hasComposerRunControl(card) {
+    const boxSelector = '[data-testid="agent-input-box"]';
+    const viewSelector = '[data-testid="conversation-view"]';
+    const excluded = '[hidden], [inert], [aria-hidden="true"], [data-visible="false"], .hidden, [contenteditable="true"]';
+    const inputBox = card.closest(boxSelector);
+    if (!card.isConnected || !inputBox || (!card.closest(viewSelector) && card.closest('.agy-home')) ||
+        card.closest(excluded) || runtime.isOwnPluginNode(card)) return false;
+
+    // A native stop in this card is positive evidence; a generic cancel label,
+    // a descendant running-items panel, or a historical response isn't.
+    for (const btn of card.querySelectorAll('button[data-testid="input-cancel-button"], button[data-testid="stop-button"]')) {
+      if (btn.closest(boxSelector) === inputBox && btn.closest('.surface-composer-card') === card &&
+          !runtime.isOwnPluginNode(btn) && !btn.closest(excluded) &&
+          !btn.closest('fieldset[disabled]') && !btn.disabled &&
+          btn.getAttribute('aria-disabled') !== 'true') return true;
+    }
+    return false;
+  }
+
+  function syncCrab(activeCard, activeInfo, cascadeId = '') {
     if (runtime.cfg.mascot !== 'crab' || !activeCard) {
       unmountCrab();
       return;
     }
+    if (crabState.root && (crabState.anchor !== activeCard || crabState.cascadeId !== cascadeId)) {
+      resetCrabStage();
+    }
+    crabState.cascadeId = cascadeId;
     syncConvoCrabAttr(activeCard);
     let needsStep = false;
     if (!crabState.root) {
@@ -296,13 +330,18 @@
       needsStep = true;
     }
     const now = Date.now();
+    const domRunning =
+      !activeInfo?.hasError && !activeInfo?.isRunning && !activeInfo?.isThinking && hasComposerRunControl(activeCard);
+    const effectiveInfo = mascotCore.resolveEffectiveActiveInfo(activeInfo, domRunning);
+    // Removing a stop control also happens on cancel/navigation. Only the existing
+    // trajectory-driven running edge can trigger the completion moment.
     const isRunning = Boolean(activeInfo?.isRunning);
     if (crabState.wasRunning && !isRunning) {
-      mascotCore.takeMoment(crabState.stage, activeInfo?.hasError ? 'error' : 'attention', now);
+      mascotCore.takeMoment(crabState.stage, effectiveInfo?.hasError ? 'error' : 'attention', now);
       needsStep = true;
     }
     crabState.wasRunning = isRunning;
-    const nextLevel = mascotCore.levelFromActiveInfo(activeInfo);
+    const nextLevel = mascotCore.levelFromActiveInfo(effectiveInfo);
     if (!crabState.stage.level || crabState.stage.level.state !== nextLevel.state) {
       crabState.stage.level = nextLevel;
       needsStep = true;

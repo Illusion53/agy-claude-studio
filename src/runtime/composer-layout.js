@@ -43,6 +43,8 @@
     return sameCascadeId(currentCascadeId, expectedCascadeId);
   }
 
+  let currentPrimaryCard = null;
+
   function syncComposers() {
     if (runtime.cfg.compactEnhance === false && runtime.compactGuideHintsMounted) teardownCompactGuideHints();
     const cards = Array.from(document.querySelectorAll('[data-testid="agent-input-box"] .surface-composer-card'));
@@ -59,7 +61,9 @@
     }
     if (!primaryCard && cards.length > 0) primaryCard = cards[0];
 
+    currentPrimaryCard = primaryCard;
     let activeInfoForCrab = null;
+    let cascadeIdForCrab = '';
 
     for (const card of cards) {
       const inputBox = card.closest('[data-testid="agent-input-box"]');
@@ -201,6 +205,7 @@
       const cascadeId = isHomeCard ? '' : resolveCascadeId(inputBox);
       const inConvo = Boolean(cascadeId || card.closest('[data-testid="conversation-view"]'));
       if (card === primaryCard) {
+        cascadeIdForCrab = cascadeId || '';
         const paneKey = inConvo ? cascadeId || (typeof location !== 'undefined' ? location.pathname : 'convo') : '';
         syncPinRightPane(paneKey);
       }
@@ -222,8 +227,8 @@
           if (card === primaryCard) activeInfoForCrab = cachedForCrab;
           if (runtime.cfg.mascot === 'crab' && inConvo && cascadeId && card === primaryCard) {
             fetchActiveConvo(cascadeId, false, card).then((fresh) => {
-              if (!runtime.destroyed && fresh && fresh !== cachedForCrab && isCardStillInCascade(card, cascadeId)) {
-                syncCrab(primaryCard, fresh);
+              if (!runtime.destroyed && card === currentPrimaryCard && fresh && fresh !== cachedForCrab && isCardStillInCascade(card, cascadeId)) {
+                syncCrab(card, fresh, cascadeId);
               }
             });
           }
@@ -244,8 +249,8 @@
           if (runtime.destroyed || !fresh || !isCardStillInCascade(card, cascadeId)) return;
           if (fresh !== cached) {
             commitComposerHud(card, footer, fresh, { isPrimary, turnBadgeData: fresh });
-            if (isPrimary) {
-              syncCrab(primaryCard, fresh);
+            if (isPrimary && card === currentPrimaryCard) {
+              syncCrab(card, fresh, cascadeId);
             }
           }
           if (
@@ -264,7 +269,7 @@
     }
 
     cleanupUsageMonitorFooterSplit();
-    syncCrab(primaryCard, activeInfoForCrab);
+    syncCrab(primaryCard, activeInfoForCrab, cascadeIdForCrab);
     syncSmoothCaret(false);
   }
 
