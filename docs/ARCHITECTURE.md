@@ -75,6 +75,12 @@ flowchart TD
     Installer -. "离线构建与安装" .-> Daemon
 ```
 
+### Windows 离线安装器与发布版本
+
+发布标签校验三处版本声明：`package.json`、`plugin.json` 和 `src/cdp.js` 的 `PLUGIN_VERSION`。构建时，`scripts/build-installer.mjs` 把选定版本写入 ZIP 根目录的 `manifest.json`，再以资源名 `AGY_PAYLOAD.zip` 嵌入安装器；与通用插件 ZIP 不同，该资源内没有插件目录前缀。
+
+`installer/setup/Program.cs` 在解包前即可读取内嵌版本，供安装界面、状态查询和卸载注册项使用；`installer/common/CdpClient.cs` 使用同一规则读取清单中的版本。C# 外壳不随插件版本修改。安装器只部署插件并清理旧版守护进程，运行时守护由 `plugin/mcp-host.js` 管理。
+
 ### 零构建拼接清单（权威加载顺序）
 
 新增渲染层或控制室模块时，必须同步登记到对应清单（否则不会被装配与打包）：
@@ -83,6 +89,7 @@ flowchart TD
 - 渲染层 CSS 清单：`src/cdp.js` → `STYLE_PARTS`
 - Studio 模板与前端清单：`sidecars/studio/server/html-bundle.mjs` → `STUDIO_TEMPLATE_PATH`、`STUDIO_STYLE_PARTS`、`STUDIO_SCRIPT_PARTS`
 - 构建与热同步白名单：`scripts/build-installer.mjs`（自动复用 `RUNTIME_PARTS`、`STYLE_PARTS` 并递归收集 `sidecars/studio/`）
+- 维护者离线词条检查：`scripts/extract-ui-strings.mjs --bundle <本地包.js>` 只读扫描明确指定的 React JS 包，与简体中文词库及现有匹配规则比较；不执行包代码、不联网，输出待人工核对的 JSON 或 Markdown。它不是安装包运行时资源。
 
 ---
 
@@ -185,6 +192,7 @@ flowchart TD
 - `sidecars/studio/server/html-bundle.mjs` — `STUDIO_TEMPLATE_PATH` / `STUDIO_STYLE_PARTS` / `STUDIO_SCRIPT_PARTS` 清单与单次偏移替换拼装器 `readStudioHtml()`。
 - `sidecars/studio/server/studio-status.mjs` — 控制室状态汇总、配置热保存/重置与宿主重启接口。
 - `sidecars/studio/server/cdp-bridge.mjs` — 控制室经 CDP 调用宿主窗口（打开用量面板、发送脚本输出、侧边提问）。
+- 「收集未翻译 UI」只在用户点击后发起同源鉴权请求。检查器仅从可确认的宿主界面区域提取合规内容，先排除正文、工作区和第三方保护区，再返回去重后的本地结果；复制和导出不自动上传。
 - `sidecars/studio/server/host-services.mjs` — 宿主服务、调试端口与代理环境状态探测。
 - `sidecars/studio/server/updater.mjs` — 检查 GitHub Release、执行在线自更新与 `requiresBackendRestart` 判定。
 - `sidecars/studio/server/sync-apis.mjs` — 词库包同步/重置、翻译保护名单同步与元素周期表更新 API。
@@ -227,6 +235,5 @@ flowchart TD
 - `test/helpers/mock-dom.mjs` — 轻量 DOM / 样式 / 窗口夹具，供渲染层单测复用。
 - `test/helpers/studio-server-source.mjs` — 读取合并后的 Sidecar 服务端源码供静态契约断言使用。
 - `test/helpers/passive-quota-sandbox.mjs` — 被动额度读取沙箱夹具。
-- `test/helpers/native-watcher-toggle.mjs` — Windows 原生守护开关测试辅助。
 - `test/helpers/run-fast-tests.mjs` — `npm run test:fast` 快速子集运行器（跳过重型编译/长耗时测试）。
-- `test/gates/repo-hygiene.test.mjs` — `npm run test:gates` 仓库卫生门禁（根目录白名单、测试命名规范、5 处版本一致性、README 链接、零构建清单与 CSS 性能红线、架构路牌防漂移校验）。
+- `test/gates/repo-hygiene.test.mjs` — `npm run test:gates` 仓库卫生门禁（根目录白名单、测试命名规范、3 处发布版本一致性、README 链接、零构建清单与 CSS 性能红线、架构路牌防漂移校验）。

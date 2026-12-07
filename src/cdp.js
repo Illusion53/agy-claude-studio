@@ -140,6 +140,7 @@ const CURRENT_CONFIG_SCHEMA_VERSION = 3;
 const DEFAULT_CONFIG = {
   configSchemaVersion: CURRENT_CONFIG_SCHEMA_VERSION,
   language: 'zh-CN',
+  translationDepth: 'full',
   palette: 'claude',
   glassEffect: true,
   sidebarGlassOpacity: 100,
@@ -192,6 +193,7 @@ const DEFAULT_CONFIG = {
 // Shared declarative schema consumed by inject.js and installer build manifests.
 const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
+  translationDepth: ['full', 'keep-terms'],
   palette: ['obsidian', 'obsidian-dark', 'claude', 'claude-dark', 'host'],
   glassEffect: 'boolean',
   homeLayout: ['studio', 'classic', 'off'],
@@ -806,9 +808,10 @@ function isInjectableTarget(t) {
   return isAntigravityPageTarget(t);
 }
 
-async function listPages(port) {
+async function listPages(port, { redirect = 'follow' } = {}) {
   const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
     signal: AbortSignal.timeout(2000),
+    redirect,
   });
   const targets = await res.json();
   return targets.filter(isInjectableTarget);
@@ -832,7 +835,7 @@ function trackBindingSource(session, page) {
   });
   session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => worlds.delete(executionContextId));
   session.on('Runtime.executionContextsCleared', () => worlds.clear());
-  return async (id, fileAction = true) => {
+  const verify = async (id, fileAction = true) => {
     const world = worlds.get(id);
     if (!world || page.type !== 'page' || !isAntigravityPageTarget(page)) return false;
     const tree = await session.send('Page.getFrameTree').catch(() => null);
@@ -840,6 +843,13 @@ function trackBindingSource(session, page) {
     return !session.closed && worlds.get(id) === world && frame?.id === world.auxData.frameId &&
       !frame.parentId && (fileAction ? isFileActionDocument(page, frame.url) : isAntigravityPageTarget({ ...page, url: frame.url }));
   };
+  // CDP's numeric IDs can be reused after navigation. Keep outbound replies
+  // pinned to the original globally unique context, or do not deliver them.
+  verify.contextToken = id => {
+    const token = worlds.get(id)?.uniqueId;
+    return typeof token === 'string' && token ? token : null;
+  };
+  return verify;
 }
 
 class CdpSession {
@@ -1092,8 +1102,18 @@ function readPinnedPluginIcons(pinnedSidecarIds, opts = {}) {
 
 const FRAME_EARLY_SKIP_GUARD_JS = `const _agSkip=(()=>{const l=globalThis.location,p=(l?.protocol||'').toLowerCase();if(!p)return 0;if(/^(about|blob|data|chrome(-extension)?|devtools|vscode-webview|agy-favicon):$/.test(p))return 1;let u,sf=0;if(l.href)try{u=new URL(l.href)}catch{}const pn=l.pathname||u?.pathname||'';try{const w=globalThis.window;sf=!!w?.top&&w.top!=w}catch{sf=1}if(p=='plugin:')return!/^swarm--/i.test(l.hostname||l.host||u?.hostname||'')&&!/^plugin:\\/\\/swarm--/i.test(l.href||'');if(/^(vscode-)?file:$/.test(p))return sf||/\\.pdf$/i.test(pn);if(/^https?:$/.test(p)){if(!sf)return 0;const hs=(l.hostname||u?.hostname||'').toLowerCase();return!/^(127\\.0\\.0\\.1|localhost|::1|\\[::1\\])$/.test(hs)||!(/(^\\?|&)extension(View|Variant)(=|&|$)/i.test(u?.search||l.search||'')||/\\/c\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\\/|$)/i.test(pn))}return 0})();`;
 
+// Only renderer switches and precomputed display overrides may cross the CDP boundary.
+// In particular, never serialize credentials, endpoints, or prompts from ai-translate.json.
+const RENDERER_OVERRIDE_FIELDS = new Set(['i18nOptOutSelectors', 'periodicOverride', 'pinnedPluginIcons', 'i18nPackOverride', 'i18nPackHash']);
+
+function rendererConfig(customConfig) {
+  return Object.fromEntries(Object.entries(customConfig || readConfig()).filter(
+    ([key]) => Object.hasOwn(DEFAULT_CONFIG, key) || RENDERER_OVERRIDE_FIELDS.has(key)
+  ));
+}
+
 function buildInjectExpression(customConfig) {
-  const config = customConfig || readConfig();
+  const config = rendererConfig(customConfig);
   const css = readCss();
   const bundle = readRuntimeBundle();
   const codeHash = computeHash(bundle);
@@ -1247,7 +1267,7 @@ function buildInjectExpression(customConfig) {
 }
 
 function buildConfigScriptExpression(customConfig, expectedCodeHash) {
-  const config = customConfig || readConfig();
+  const config = rendererConfig(customConfig);
   const expectedHash = expectedCodeHash || '';
   const extraOptOut = resolveExtraI18nOptOutSelectors(config);
   const periodicOverride = readPeriodicOverride();

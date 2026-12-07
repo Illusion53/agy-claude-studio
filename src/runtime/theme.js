@@ -362,6 +362,7 @@
   let lastThemeKey = '';
   let lastAppliedLang = '';
   let lastAppliedI18nPackHash = '';
+  let lastTranslationDepth = 'full';
 
   function refreshOpenContextPopover() {
     if (!runtime.openPopover || !runtime.openPopover.isConnected) return;
@@ -810,7 +811,9 @@
     const nextPackHash = typeof runtime.cfg.i18nPackHash === 'string' ? runtime.cfg.i18nPackHash : '';
     const prevLang = lastAppliedLang;
     const prevPackHash = lastAppliedI18nPackHash;
-    if (lang !== prevLang || nextPackHash !== prevPackHash) {
+    const depth = runtime.cfg.translationDepth === 'keep-terms' ? 'keep-terms' : 'full';
+    if (lang !== prevLang || nextPackHash !== prevPackHash || depth !== lastTranslationDepth) {
+      lastTranslationDepth = depth;
       lastAppliedLang = lang;
       lastAppliedI18nPackHash = nextPackHash;
       if (typeof window !== 'undefined' && window.__agI18n && typeof window.__agI18n.revert === 'function') {
@@ -819,7 +822,7 @@
         } catch {}
       }
       if (domTranslator && typeof domTranslator.setLanguage === 'function') {
-        domTranslator.setLanguage(lang, document, nextPackHash !== prevPackHash);
+        domTranslator.setLanguage(lang, document, nextPackHash !== prevPackHash, depth);
       }
       if (prevLang !== '') {
         refreshOpenUiForLanguage();

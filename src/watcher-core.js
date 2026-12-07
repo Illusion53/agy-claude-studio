@@ -18,7 +18,7 @@ const {
   buildConfigScriptExpression,
   REMOVE_EXPRESSION,
 } = require('./cdp');
-const { applyPageScripts, retirePageScripts } = require('./inject');
+const { applyPageScripts, retirePageScripts, handleThoughtTranslateBinding } = require('./inject');
 const {
   createSafeLogger,
   createIdleHostTracker,
@@ -200,10 +200,12 @@ async function startWatchController(options = {}) {
         if (name !== SETTING_BINDING || entry.retired) return;
         try {
           const msg = JSON.parse(payload);
+          if (msg?.action === 'translateText') {
+            await handleThoughtTranslateBinding(session, msg, trustedSource, executionContextId);
+            return;
+          }
           const fileAction = msg?.action === 'fileLinkAction';
-          const translateAction = msg?.action === 'translateText';
-          const strictSource = fileAction || translateAction;
-          if (!await trustedSource(executionContextId, strictSource)) return;
+          if (!await trustedSource(executionContextId, fileAction)) return;
           if (msg && msg.action === 'syncPeriodicElements') {
             const requestId = String(msg.requestId || '');
             if (periodicSyncInFlight) {
@@ -281,83 +283,6 @@ async function startWatchController(options = {}) {
               if (!session.closed && requestId) {
                 const payload = JSON.stringify({ requestId, ok: Boolean(result.ok), mode });
                 await session.evaluate(`window.__agClaudeStudio?.onFileLinkActionResult?.(${payload})`).catch(() => {});
-              }
-            })().catch(() => {});
-            return;
-          }
-          if (msg && msg.action === 'translateText') {
-            const requestId = String(msg.requestId || '').slice(0, 100);
-            const text = typeof msg.text === 'string' ? msg.text.slice(0, 12000) : '';
-            const scene = msg.scene === 'long' ? 'long' : 'thought';
-            const freshCdp = require('./cdp');
-            const cfg = freshCdp.readConfig();
-            const allowed = typeof freshCdp.isThoughtTranslateAllowed === 'function'
-              ? freshCdp.isThoughtTranslateAllowed(cfg)
-              : cfg.thoughtTranslate !== false;
-            if (!allowed) {
-              if (!session.closed && requestId) {
-                session
-                  .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ok: false, translatedText: '', provider: '', modelUsed: '', cached: false, latencyMs: 0, fallbackReason: '', error: 'thought_translate_disabled' })})`)
-                  .catch(() => {});
-              }
-              return;
-            }
-            if (!session.closed && requestId) {
-              session
-                .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ack: true })})`)
-                .catch(() => {});
-            }
-            (async () => {
-              let res;
-              try {
-                const aiCorePath = require.resolve('./ai-translate-core.js');
-                try {
-                  const stat = fs.statSync(aiCorePath);
-                  if (globalThis.__agCsAiCoreMtime && globalThis.__agCsAiCoreMtime !== stat.mtimeMs) {
-                    delete require.cache[aiCorePath];
-                  }
-                  globalThis.__agCsAiCoreMtime = stat.mtimeMs;
-                } catch {}
-                const aiTranslateCore = require(aiCorePath);
-                const dataDir = freshCdp.PLUGIN_DATA_DIR || freshCdp.STATE_DIR;
-                const targetLang =
-                  typeof msg.targetLang === 'string' && msg.targetLang.trim()
-                    ? msg.targetLang.trim().slice(0, 32)
-                    : cfg.language || 'zh-CN';
-                res = await aiTranslateCore.translateText({
-                  text,
-                  targetLang,
-                  scene,
-                  force: Boolean(msg.force),
-                  pluginDataDir: dataDir,
-                });
-              } catch (err) {
-                res = {
-                  ok: false,
-                  translatedText: '',
-                  provider: '',
-                  modelUsed: '',
-                  cached: false,
-                  latencyMs: 0,
-                  fallbackReason: '',
-                  error: String(err?.message || err || 'translate_failed').slice(0, 180),
-                };
-              }
-              if (!session.closed && requestId) {
-                const payload = JSON.stringify({
-                  requestId,
-                  ok: Boolean(res?.ok),
-                  translatedText: res?.translatedText || '',
-                  provider: res?.provider || '',
-                  modelUsed: res?.modelUsed || '',
-                  cached: Boolean(res?.cached),
-                  latencyMs: Number(res?.latencyMs || 0),
-                  fallbackReason: res?.fallbackReason || '',
-                  error: res?.error || '',
-                });
-                await session
-                  .evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${payload})`)
-                  .catch(() => {});
               }
             })().catch(() => {});
             return;

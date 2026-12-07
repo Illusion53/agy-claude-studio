@@ -164,7 +164,7 @@
                     auto: 'Automatically translate expanded thought summaries',
                   },
                   opts: [['off', 'Off'], ['manual', 'On Demand'], ['auto', 'Auto']],
-                  warn: 'Auto mode sends frequent requests. Adding an AI Studio key below helps avoid rate limits.',
+                  warn: 'In Auto mode, each expanded summary is sent to your translation provider.',
                 }
               : uiLang === 'ja'
               ? {
@@ -175,7 +175,7 @@
                     auto: '展開された思考サマリーを自動で翻訳します',
                   },
                   opts: [['off', 'オフ'], ['manual', '手動'], ['auto', '自動']],
-                  warn: '自動モードはリクエスト頻度が高いため、下の AI Studio Key 設定をおすすめします',
+                  warn: '自動モードでは、展開した思考サマリーを翻訳サービスに送信します。',
                 }
               : uiLang === 'zh-TW'
               ? {
@@ -186,7 +186,7 @@
                     auto: '展開思考過程時自動呈現譯文',
                   },
                   opts: [['off', '關閉'], ['manual', '按需'], ['auto', '自動']],
-                  warn: '自動模式請求較頻繁，建議配置下方 AI Studio Key 以免觸發限流',
+                  warn: '自動模式會將展開的思考摘要送到翻譯服務。',
                 }
               : uiLang === 'yue'
               ? {
@@ -197,7 +197,7 @@
                     auto: '展開思考過程時自動顯示譯文',
                   },
                   opts: [['off', '關閉'], ['manual', '按需'], ['auto', '自動']],
-                  warn: '自動模式請求比較密，建議配置下方 AI Studio Key 以免觸發限流',
+                  warn: '自動模式會將展開咗嘅思考摘要傳去翻譯服務。',
                 }
               : {
                   title: '翻译模式',
@@ -207,7 +207,7 @@
                     auto: '展开思考过程时自动呈现译文',
                   },
                   opts: [['off', '关闭'], ['manual', '按需'], ['auto', '自动']],
-                  warn: '自动模式请求较频繁，建议配置下方 AI Studio Key 以免触发限流',
+                  warn: '自动模式会将展开的思考摘要发送给翻译服务。',
                 };
 
             const segRow = document.createElement('div');
@@ -220,7 +220,7 @@
             segName.textContent = segMeta.title;
             const segDesc = document.createElement('div');
             segDesc.className = 'row-desc';
-            segDesc.textContent = segMeta.descs[mode] || segMeta.descs.manual;
+            segDesc.textContent = [segMeta.descs[mode] || segMeta.descs.manual, descText].join(' · ');
             segLabel.append(segName, segDesc);
 
             const segCtrl = document.createElement('div');
@@ -363,7 +363,10 @@
           label.appendChild(desc);
           row.appendChild(label);
 
-          if (!options) {
+          if (key === 'translationDepth') {
+            row.classList.add('is-stacked');
+            row.appendChild(buildDepthControl(options, cfg.translationDepth || 'full', labelText));
+          } else if (!options) {
             const sw = document.createElement('label');
             sw.className = 'switch';
             const cb = document.createElement('input');
@@ -637,6 +640,7 @@
             body.appendChild(buildAiTranslateClearKeyRow());
           }
         }
+        if (group.id === 'translation') body.appendChild(buildUiStringCollector(t.collector));
         sec.appendChild(body);
         container.appendChild(sec);
       }
