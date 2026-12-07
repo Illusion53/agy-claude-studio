@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stop hook runner for Claude Studio zero-token mobile push notifications.
+// Stop hook runner for Claude Studio mobile push notifications.
 // Hook invocation evaluates filters locally and spawns a detached `--deliver` worker,
 // immediately outputting `{}` to stdout (~20ms) so the Antigravity agent loop is never blocked.
 import { spawn } from 'node:child_process';

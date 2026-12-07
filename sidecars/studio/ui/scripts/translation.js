@@ -131,6 +131,7 @@
 
     const aiTrState = {
       loaded: false,
+      readFailed: false,
       loading: false,
       open: false,
       saving: false,
@@ -412,15 +413,19 @@
       try {
         const res = await apiFetch('/api/ai-translate/read', { body: '{}' });
         const data = await res.json();
-        if (data && data.config) {
-          aiTrState.savedConfig = data.config;
-          aiTrState.config = { ...aiTrState.config, ...data.config };
+        if (res.ok === false || data?.ok !== true || !['ai-studio', 'openai-compatible'].includes(data.config?.provider)) {
+          throw new Error('read_failed');
         }
+        aiTrState.savedConfig = data.config;
+        aiTrState.config = { ...aiTrState.config, ...data.config };
         if (Array.isArray(data?.models) && data.models.length) {
           aiTrState.models = normalizeAiTrModels(data.models);
         }
         aiTrState.loaded = true;
+        aiTrState.readFailed = false;
       } catch (err) {
+        aiTrState.loaded = false;
+        aiTrState.readFailed = true;
         if (!silent) showToast(getAiTrCopy().saveErr(err.message));
       } finally {
         aiTrState.loading = false;
@@ -454,7 +459,7 @@
     }
 
     async function saveAiTranslateConfig({ clearKey = false, provider = aiTrState.config.provider } = {}) {
-      if (aiTrState.saving || aiTrState.testing || aiTrState.loading) return;
+      if (!aiTrState.loaded || aiTrState.saving || aiTrState.testing || aiTrState.loading) return;
       const copy = getAiTrCopy();
       aiTrState.saving = true;
       refreshAiTranslateCardInPlace();
@@ -483,7 +488,7 @@
     }
 
     async function testAiTranslateConfig() {
-      if (aiTrState.testing || aiTrState.saving || aiTrState.loading) return;
+      if (!aiTrState.loaded || aiTrState.testing || aiTrState.saving || aiTrState.loading) return;
       const copy = getAiTrCopy();
       aiTrState.testing = true;
       aiTrState.testResult = null;
@@ -685,6 +690,13 @@
       const copy = getAiTrCopy();
       const card = document.createElement('div');
       card.className = 'ai-tr-card';
+      if (!aiTrState.loaded) {
+        // Never present an assumed Google provider or enable actions until the
+        // stored config is known. Status polling will retry the read.
+        card.setAttribute('role', 'status');
+        card.textContent = copy.title + ': ' + (aiTrState.readFailed ? getT().readFailed : getT().loading);
+        return card;
+      }
 
       const cfg = aiTrState.config;
       const custom = cfg.provider === 'openai-compatible';

@@ -521,9 +521,9 @@ test('customPrompt stays optional (0 extra rules when blank) and participates in
   }
 });
 
-test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot caches by WeakMap + textContent', () => {
+test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot invalidates its source cache on subtree changes', () => {
   const runtimeSrc = cdp.readRuntimeBundle();
-  const cacheDeclStart = runtimeSrc.indexOf('const thoughtSourceCache = new WeakMap();');
+  const cacheDeclStart = runtimeSrc.indexOf('let thoughtSourceCache = new WeakMap();');
   const cacheDeclEnd = runtimeSrc.indexOf('const THOUGHT_AUTO_STABLE_MS');
   const hashStart = runtimeSrc.indexOf('function hashThoughtText(');
   const hashEnd = runtimeSrc.indexOf('function hydrateThoughtTranslateCache(');
@@ -539,7 +539,14 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
     runtimeSrc.slice(extractStart, extractEnd),
     '({ extractThoughtSourceText, getThoughtSourceSnapshot, hashThoughtText })',
   ].join('\n');
-  const api = vm.runInNewContext(slice, {});
+  const pending = [];
+  const observed = new Map();
+  class MutationObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(root, options) { observed.set(root, { ...options }); }
+    takeRecords() { return pending.splice(0); }
+  }
+  const api = vm.runInNewContext(slice, { MutationObserver });
 
   function makeNode(tag, children = [], textValue = null) {
     if (tag === '#text') {
@@ -576,6 +583,7 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
     };
     for (const c of children) {
       el.childNodes.push(c);
+      c.parentNode = el;
       if (c.nodeType === 1) el.children.push(c);
     }
     return el;
@@ -621,7 +629,8 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   assert.equal(snap1.hash, api.hashThoughtText(snap1.text));
   assert.equal(childrenReads, 1);
 
-  // Cache hit: native text + ordered tag signature only; no recursive JS extraction.
+  assert.deepEqual(observed.get(mdRoot), { subtree: true, childList: true, characterData: true });
+  // Cache hit: no source mutation and no recursive JS extraction.
   const snap2 = api.getThoughtSourceSnapshot(mdRoot);
   assert.deepEqual(snap2, snap1);
   assert.equal(childrenReads, 1, 'cached snapshot must not re-walk DOM children');
@@ -630,6 +639,7 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   const pNew = makeNode('p', [txt('Appended line')]);
   mdRoot.childNodes.push(pNew);
   origChildren.push(pNew);
+  pending.push({ target: mdRoot });
   const snap3 = api.getThoughtSourceSnapshot(mdRoot);
   assert.equal(
     snap3.text,
@@ -646,6 +656,7 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   pEl.childNodes = [makeNode('code', [txt('foo')])];
   pEl.children = [...pEl.childNodes];
   assert.equal(structRoot.textContent, 'foo');
+  pending.push({ target: pEl });
   const s2 = api.getThoughtSourceSnapshot(structRoot);
   assert.equal(s2.text, '`foo`');
   assert.notEqual(s2.hash, s1.hash);
@@ -660,10 +671,23 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   wrap.children.reverse();
   wrap.childNodes.reverse();
   assert.equal(orderRoot.textContent, 'samesame');
+  pending.push({ target: wrap });
   const after = api.getThoughtSourceSnapshot(orderRoot);
   assert.equal(before.text, '`same`\n\nsame');
   assert.equal(after.text, 'same\n\n`same`');
   assert.notEqual(after.hash, before.hash);
+
+  // Same raw "abc", same P,P sequence and count, different paragraph boundary.
+  const a = txt('a'), bc = txt('bc');
+  const boundary = makeNode('div', [makeNode('p', [a]), makeNode('p', [bc])]);
+  const first = api.getThoughtSourceSnapshot(boundary);
+  a.nodeValue = 'ab';
+  bc.nodeValue = 'c';
+  pending.push({ target: a }, { target: bc });
+  const second = api.getThoughtSourceSnapshot(boundary);
+  assert.equal(first.text, 'a\n\nbc');
+  assert.equal(second.text, 'ab\n\nc');
+  assert.notEqual(first.hash, second.hash);
 
   // Fallback non-block extraction collapses excess newlines and strips style/script.
   const fallbackRoot = makeNode('div', [

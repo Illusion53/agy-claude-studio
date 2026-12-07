@@ -535,3 +535,39 @@ test('identical release keys share batched results across the overview boundary'
   assert.deepEqual(await translateReleasesWithCache(input, 'zh-CN', state, { detailCount: 1, fetchFn }), result);
   assert.deepEqual(requests, []);
 });
+
+test('changelog migration on provider failure reuses only the same release, language and full source digest', async () => {
+  const current = { version: 'v2.0.0', headline: 'Bug fixes', bullets: ['Current fix.'] };
+  const prior = { ...current, version: 'v1.0.0', bullets: ['Earlier fix.'] };
+  const edited = { ...current, bullets: ['Different fix.'] };
+  const stateWith = (rel) => ({ translatedCacheVersion: 2, translatedCache: {
+    [buildTranslationCacheKey(rel, 'ja')]: {
+      contentHash: buildReleaseContentHash(rel), targetLang: 'ja', headlineSrc: rel.headline,
+      headlineZh: '不具合修正', bullets: ['キャッシュ済み'],
+    },
+  } });
+  const unavailable = { translateLineFn: async (text) => ({ text, failed: true }) };
+  for (const other of [prior, edited, { ...current, version: 'v1.0.0' }]) {
+    const [result] = await translateReleasesWithCache([current], 'ja', stateWith(other), unavailable);
+    assert.equal(result.translationFailed, true);
+    assert.deepEqual(result.bulletsZh, current.bullets);
+  }
+  const [match] = await translateReleasesWithCache([current], 'ja', stateWith(current), unavailable);
+  assert.equal(match.translationFailed, false);
+  assert.deepEqual(match.bulletsZh, ['キャッシュ済み']);
+});
+
+test('an oversized overview headline survives provider fallback intact and remains retryable', async () => {
+  const headline = 'Long release headline '.repeat(24) + 'important ending.';
+  const release = { version: 'v1.0.0', headline, bullets: [] };
+  const state = {};
+  const failGoogle = async (url) => {
+    if (new URL(url).hostname === 'translate.googleapis.com') return { ok: false, status: 429 };
+    const sent = new URL(url).searchParams.get('q');
+    return { ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: sent } }) };
+  };
+  const [failed] = await translateReleasesWithCache([release], 'ja', state, { detailCount: 0, fetchFn: failGoogle });
+  assert.equal(failed.headlineZh, headline);
+  assert.equal(failed.translationFailed, true);
+  assert.deepEqual(state.translatedHeadlineCache, {});
+});

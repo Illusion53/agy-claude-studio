@@ -421,7 +421,14 @@
     const walk = (node) => {
       if (!node) return;
       if (node.nodeType === 3) {
-        const meta = pageTranslateNodeMeta.get(node);
+        let meta = pageTranslateNodeMeta.get(node);
+        // React can reuse a text node for a different skill while a request is pending.
+        // Never apply the previous label's cache (or restore it on teardown).
+        if (meta && node.nodeValue !== meta.original && node.nodeValue !== meta.displayed) {
+          pageTranslateNodeMeta.delete(node);
+          pageTranslateActiveNodes.delete(node);
+          meta = null;
+        }
         const orig = meta ? meta.original : node.nodeValue;
         if (isTranslatableEnglishText(orig) && !keepPageTerm(normalizeTranslateSource(orig))) {
           if (isSkills) {
@@ -481,6 +488,7 @@
           node.nodeValue = meta.original;
         } catch {}
       }
+      pageTranslateNodeMeta.delete(node);
       pageTranslateActiveNodes.delete(node);
     }
   }

@@ -154,7 +154,7 @@ In Antigravity chat, type `@Claude Studio` (`@[plugin:agy-claude-studio]`) and d
 
 If you don’t see expandable thought summaries, choose **Detailed** in Antigravity’s **Settings → Appearance → Conversation**. To use a local model, choose **OpenAI-compatible** in Studio’s thought translation settings and enter the endpoint and model name. Leave the key blank if your service doesn’t require one.
 
-All 48 configuration keys, local data isolation details, and Clawd interactions are documented in [Configuration Reference](docs/configuration.md).
+The full list of configuration keys, local data isolation details, and Clawd interactions are documented in [Configuration Reference](docs/configuration.md).
 
 ## Documentation
 

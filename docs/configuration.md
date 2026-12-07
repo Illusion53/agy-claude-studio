@@ -31,13 +31,14 @@ The **Main conversations only** push setting (`suppressChildNotifications` in `n
 
 ## 全部配置键 / All Configuration Keys
 
-默认值以 `src/cdp.js` 中的 `DEFAULT_CONFIG`（`v2.4.1`）为准：
+默认值以当前版本 `src/cdp.js` 中的 `DEFAULT_CONFIG` 为准。表格列出用户偏好，不含由插件维护的 `configSchemaVersion`：
 
 ### 1. 基础与外观 / General & Appearance
 
 | 配置键 / Key | 可选值 / Values | 默认值 / Default | 说明 / Description |
 | --- | --- | --- | --- |
 | `language` | `'zh-CN'` \| `'zh-TW'` \| `'yue'` \| `'en'` \| `'ja'` | `'zh-CN'` | 界面与控制室语言（`zh-CN` / `en` 内置，其余按需下载） / UI & sidecar language |
+| `translationDepth` | `'full'` \| `'keep-terms'` | `'full'` | 完整翻译界面，或保留受支持的英文技术术语；不更改思考翻译服务 / Translate UI labels fully or keep recognized technical terms in English; independent of thought translation |
 | `palette` | `'claude'` \| `'claude-dark'` \| `'obsidian'` \| `'obsidian-dark'` \| `'host'` | `'claude'` | 5 套对称显式浅色/深色配色，或 `'host'` 跟随宿主 / Explicit light/dark palettes or follow host |
 | `glassEffect` | `boolean` | `true` | 毛玻璃质感、浮层与侧边栏半透明基础开关 / Frosted glass & translucent chrome |
 | `sidebarGlassOpacity` | `number` (`0`–`100`) | `100` | 侧边栏不透明度（`100` 实色、`<100` 半透明磨砂、`0` 壁纸透底） / Sidebar opacity (`0` = full wallpaper passthrough) |

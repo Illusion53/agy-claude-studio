@@ -443,7 +443,7 @@ function classifyNotificationSession(payload, transcriptKind) {
   return hookKind || 'main';
 }
 
-function readJsonlWindow(fd, offset, length, cutStart, cutEnd) {
+function readJsonlWindow(fd, offset, length, cutStart, cutEnd, conversationId) {
   // Read one preceding byte to distinguish a split row from a row boundary.
   const extra = cutStart ? 1 : 0;
   const buf = Buffer.alloc(length + extra);
@@ -459,7 +459,11 @@ function readJsonlWindow(fd, offset, length, cutStart, cutEnd) {
     const row = line.trim();
     if (!row) continue;
     // Keep an invalid row as an unknown endpoint, not as evidence of a short turn.
-    try { entries.push(row[0] === '{' ? JSON.parse(row) : null); } catch { entries.push(null); }
+    let entry = null;
+    try { if (row[0] === '{') entry = JSON.parse(row); } catch {}
+    const owner = conversationIdOf(entry) || conversationIdOf(entry?.metadata);
+    // A row explicitly owned by another session is not this turn's text or clock.
+    entries.push(owner && conversationId && owner !== conversationId ? null : entry);
   }
   return entries;
 }
@@ -501,10 +505,11 @@ function readTranscriptTailSummary(
     // If the windows touch, parse once so the row at the join isn't lost.
     const toRead = size <= tailBudget + headBudget ? size : tailBudget;
     const offset = size - toRead;
-    const tail = readJsonlWindow(fd, offset, toRead, offset > 0, false);
+    conversationId = typeof conversationId === 'string' ? conversationId.trim() : '';
+    const tail = readJsonlWindow(fd, offset, toRead, offset > 0, false, conversationId);
     // Session headers often leave the tail window in longer runs. Never scan
     // the middle or estimate the entire duration from the tail alone.
-    const head = offset ? readJsonlWindow(fd, 0, headBudget, false, true) : [];
+    const head = offset ? readJsonlWindow(fd, 0, headBudget, false, true, conversationId) : [];
     const sampled = head.concat(tail);
     let sessionKind = null;
     for (const e of sampled) {
@@ -524,8 +529,10 @@ function readTranscriptTailSummary(
       if (!replyText && type === 'PLANNER_RESPONSE' && typeof e.content === 'string' && e.content.trim()) {
         replyText = e.content;
       }
-      if (!userInput && (type === 'USER_INPUT' || e.source === 'USER_EXPLICIT')) userInput = e;
-      if (replyText && userInput) break;
+      if (type === 'USER_INPUT' || e.source === 'USER_EXPLICIT') {
+        userInput = e;
+        break; // Earlier replies belong to an earlier turn.
+      }
     }
 
     const userMs = entryTime(userInput, nowMs);
@@ -675,7 +682,7 @@ function buildNotificationMessage(payload, summaryInfo = {}, cfg = DEFAULT_NOTIF
   const body = parts.length > 0 ? parts.join('\n\n') : '任务已结束，请回到电脑查看结果。';
 
   const short = clipText(
-    String(detailLine || summaryInfo?.summary || body)
+    String(detailLine || body)
       .replace(/\s+/g, ' ')
       .trim(),
     64

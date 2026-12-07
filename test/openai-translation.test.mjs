@@ -203,9 +203,16 @@ test('both watcher modes share the strict translation bridge; only a trusted ena
   const replies = [];
   const calls = [];
   t.mock.method(globalThis, 'fetch', capture(calls));
-  const session = { evaluate: async (script) => replies.push(JSON.parse(script.match(/\?\.\((.*)\)$/s)[1])) };
+  const session = { send: async (method, { expression, uniqueContextId }) => {
+    assert.equal(method, 'Runtime.evaluate');
+    assert.equal(uniqueContextId, 'synthetic-world-1');
+    replies.push(JSON.parse(expression.match(/\?\.\((.*)\)$/s)[1]));
+    return { result: {} };
+  } };
   const msg = { requestId: 'sample', action: 'translateText', text: 'mock source', openaiBaseUrl: 'https://other.invalid/v1', openaiApiKey: 'ignored' };
   const check = async (contextId, strict) => { assert.equal(strict, true); return contextId === 1; };
+  let token = 'synthetic-world-1';
+  check.contextToken = id => id === 1 ? token : null;
   await handleThoughtTranslateBinding(session, msg, check, 2, host);
   assert.equal(replies.length, 0);
   assert.equal(calls.length, 0);
@@ -221,4 +228,40 @@ test('both watcher modes share the strict translation bridge; only a trusted ena
   assert.ok(!JSON.stringify(replies).includes(dummy));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'http://127.0.0.1:8000/v1/chat/completions');
+
+
+  // A normal host navigation may reuse the numeric ID while a pending request
+  // completes. No translated payload is posted after the originating world leaves.
+  replies.length = 0;
+  let fetchStarted;
+  const started = new Promise(resolve => { fetchStarted = resolve; });
+  let resolveResponse;
+  const pending = new Promise(resolve => { resolveResponse = resolve; });
+  globalThis.fetch = async () => { fetchStarted(); return pending; };
+  const old = handleThoughtTranslateBinding(session, { ...msg, text: 'pending benign sample', force: true }, check, 1, host);
+  await started;
+  token = 'synthetic-world-2';
+  resolveResponse(answer('late fixture'));
+  await old;
+  assert.deepEqual(replies, [{ requestId: 'sample', ack: true }]);
+});
+
+test('translation context token is scoped to the current default CDP world', async () => {
+  const callbacks = new Map();
+  const url = 'file:///app/workbench.html';
+  const verify = cdp.trackBindingSource({
+    on: (name, handler) => callbacks.set(name, handler),
+    send: async () => ({ frameTree: { frame: { id: 'fixture-main', url } } }),
+  }, { type: 'page', url, title: 'Antigravity' });
+  const add = context => callbacks.get('Runtime.executionContextCreated')({ context });
+  add({ id: 7, uniqueId: 'fixture-main-A', auxData: { isDefault: true, frameId: 'fixture-main' } });
+  add({ id: 8, uniqueId: 'fixture-isolated', auxData: { isDefault: false, frameId: 'fixture-main' } });
+  assert.equal(verify.contextToken(7), 'fixture-main-A');
+  assert.equal(verify.contextToken(8), null);
+  callbacks.get('Runtime.executionContextDestroyed')({ executionContextId: 7 });
+  assert.equal(verify.contextToken(7), null);
+  add({ id: 7, uniqueId: 'fixture-main-B', auxData: { isDefault: true, frameId: 'fixture-main' } });
+  assert.equal(verify.contextToken(7), 'fixture-main-B');
+  callbacks.get('Runtime.executionContextsCleared')();
+  assert.equal(verify.contextToken(7), null);
 });

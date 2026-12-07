@@ -30,9 +30,9 @@
   const THOUGHT_AUTO_FAIL_COOLDOWN_MS = 15000;
   const thoughtAutoQueue = [];
   const thoughtStabilityMap = new WeakMap(); // parentEl -> { sig: string, changedAt: number }
-  const thoughtSourceCache = new WeakMap(); // mdRoot -> { raw, childCount, tagSignature, text, hash }
+  let thoughtSourceCache = new WeakMap();
+  let thoughtSourceObserver = null;
   const THOUGHT_BLOCK_TAGS = new Set(['P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE']);
-  const THOUGHT_STRUCTURE_SELECTOR = [...THOUGHT_BLOCK_TAGS, 'UL', 'OL', 'CODE'].join(',').toLowerCase();
   const THOUGHT_AUTO_STABLE_MS = 1800;
   let thoughtUserCollapsed = new WeakSet();
   const thoughtProgrammaticClicks = new WeakSet();
@@ -546,28 +546,34 @@
       .trim();
   }
 
+  function invalidateThoughtSources(records) {
+    for (const { target } of records) {
+      for (let node = target; node; node = node.parentNode) {
+        const entry = thoughtSourceCache.get(node);
+        if (entry) entry.dirty = true;
+      }
+    }
+  }
+
   function getThoughtSourceSnapshot(mdRoot) {
     if (!mdRoot) return { text: '', hash: '' };
-    const raw = String(mdRoot.textContent || '');
-    const childCount = mdRoot.childElementCount ?? mdRoot.children?.length ?? 0;
-    // One root-scoped native query in document order. Includes code/pre counts implicitly;
-    // unchanged snapshots skip the recursive text formatter and both text hashes.
-    const tags = mdRoot.querySelectorAll(THOUGHT_STRUCTURE_SELECTOR);
-    let tagSignature = '';
-    for (const el of tags) tagSignature += el.tagName + ',';
-    const cached = thoughtSourceCache.get(mdRoot);
-    if (
-      cached &&
-      cached.raw === raw &&
-      cached.childCount === childCount &&
-      cached.tagSignature === tagSignature
-    ) {
-      return { text: cached.text, hash: cached.hash };
+    // Tag order + aggregate text misses text moving across identical paragraph/code
+    // boundaries. Observe only source roots; unchanged snapshots need no DOM walk.
+    if (!thoughtSourceObserver && typeof MutationObserver === 'function' &&
+        typeof MutationObserver.prototype.takeRecords === 'function') {
+      thoughtSourceObserver = new MutationObserver(invalidateThoughtSources);
+    }
+    if (thoughtSourceObserver) {
+      // A response can arrive before the observer's microtask.
+      invalidateThoughtSources(thoughtSourceObserver.takeRecords());
+      const cached = thoughtSourceCache.get(mdRoot);
+      if (cached && !cached.dirty) return cached.snapshot;
+      if (!cached) thoughtSourceObserver.observe(mdRoot, { subtree: true, childList: true, characterData: true });
     }
     const text = extractThoughtSourceText(mdRoot);
-    const hash = text ? hashThoughtText(text) : '';
-    thoughtSourceCache.set(mdRoot, { raw, childCount, tagSignature, text, hash });
-    return { text, hash };
+    const snapshot = { text, hash: text ? hashThoughtText(text) : '' };
+    if (thoughtSourceObserver) thoughtSourceCache.set(mdRoot, { snapshot, dirty: false });
+    return snapshot;
   }
 
   function formatThoughtProviderBadge(entry, lang = getLang()) {
@@ -1292,6 +1298,9 @@
   }
 
   function teardownThoughtTranslate() {
+    thoughtSourceObserver?.disconnect();
+    thoughtSourceObserver = null;
+    thoughtSourceCache = new WeakMap();
     thoughtTranslateMounted = false;
     thoughtTranslateGen += 1;
     if (thoughtPersistTimer) {

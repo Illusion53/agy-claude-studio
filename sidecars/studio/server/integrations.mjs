@@ -78,16 +78,18 @@ function publicNotifyConfig(config) {
   return { config: { ...config, channels }, savedFields, configured: notifyCore.isChannelConfigured(config) };
 }
 
-// Changing the destination invalidates the credential associated with the old one.
+// A different server may not reuse private credentials OR recipient identifiers.
 function prepareNotifyUpdate(input, base) {
   const config = notifyCore.sanitizeNotifyConfig(input, base);
-  for (const [channel, dest, secret] of [
-    ['bark', 'serverUrl', 'deviceKey'], ['ntfy', 'serverUrl', 'token'],
-    ['telegram', 'apiBase', 'botToken'], ['webhook', 'webhookUrl', 'authHeader'],
+  for (const [channel, dest] of [
+    ['bark', 'serverUrl'], ['ntfy', 'serverUrl'],
+    ['telegram', 'apiBase'], ['webhook', 'webhookUrl'],
   ]) {
-    if (config.channels[channel][dest] !== base.channels[channel][dest] &&
-        !Object.hasOwn(input?.channels?.[channel] || {}, secret)) {
-      config.channels[channel][secret] = '';
+    if (config.channels[channel][dest] === base.channels[channel][dest]) continue;
+    for (const field of PRIVATE_NOTIFY_FIELDS[channel]) {
+      if (field !== dest && !Object.hasOwn(input?.channels?.[channel] || {}, field)) {
+        config.channels[channel][field] = '';
+      }
     }
   }
   return config;

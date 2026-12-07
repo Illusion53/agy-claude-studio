@@ -364,6 +364,10 @@ test('Windows C# sources define native plugin installer contract and stay strict
   // The E2E bypasses the real GUI and uninstall registry under its test system root.
   // Check that both use the same value exercised through --status.
   assert.match(csSetup, /PluginManifest\.ReadVersion\(MiniJson\.ParseObject\(/);
+  // Legacy cleanup is destructive. Neutral display metadata is OK for --status,
+  // but install must reject an unreadable embedded manifest before the first write.
+  assert.match(csSetup, /EmbeddedVersion\s*=\s*PayloadVersion\s*\?\?\s*PluginManifest\.UnknownVersion/);
+  assert.match(csSetup, /OperationResult RunInstall\([^)]*\)\s*\{(?:\s|\/\/[^\n]*\n)*if \(PayloadVersion == null\)\s*throw new InvalidDataException/);
   assert.match(csClient, /m\.Version\s*=\s*ReadVersion\(raw\)/);
   assert.match(csSetup, /verLbl\.Text\s*=\s*"v"\s*\+\s*InstallerCore\.EmbeddedVersion/);
   assert.match(csSetup, /SetValue\("DisplayVersion",\s*EmbeddedVersion\b/);
@@ -499,7 +503,13 @@ test(
       // Exercise the shared version parser in the compiled assembly without touching HKCU.
       const probe = `
         $ErrorActionPreference = 'Stop'
-        [void][Reflection.Assembly]::LoadFrom($env:AGY_TEST_SETUP)
+        $setup = [Reflection.Assembly]::LoadFrom($env:AGY_TEST_SETUP)
+        $core = $setup.GetType('AgyClaudeStudio.Installer.InstallerCore', $true)
+        $readVersion = $core.GetMethod('ReadEmbeddedVersion', [Reflection.BindingFlags]'Static, NonPublic')
+        # Ordinary framework assemblies contain no AGY_PAYLOAD.zip. No install or host mutation.
+        if ($null -ne $readVersion.Invoke($null, @([string].Assembly))) {
+          throw 'Missing embedded manifest must not authorize an upgrade'
+        }
         $path = Join-Path $env:AGY_TEST_DIR 'manifest.json'
         foreach ($json in @('{}', '{"version":null}', '{"version":42}', '{"version":"  "}')) {
           [IO.File]::WriteAllText($path, $json)

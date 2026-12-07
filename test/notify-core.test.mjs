@@ -716,3 +716,36 @@ test('notifyCore dataDir helpers reject non-string truthy inputs with TypeError'
   }
   assert.equal(fs.existsSync(path.resolve('[object Object]')), false);
 });
+
+test('Stop summaries and duration use the current owner and do not inherit a reply from before its last input', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notify-owner-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'mixed.jsonl');
+  const base = Date.UTC(2020, 0, 1);
+  const input = (id, sec, content) => ({
+    type: 'USER_INPUT', conversationId: id, created_at: new Date(base + sec * 1000).toISOString(), content,
+  });
+  const reply = (id, content) => ({ type: 'PLANNER_RESPONSE', conversation_id: id, content });
+  const read = (rows) => {
+    fs.writeFileSync(file, rows.map((row) => JSON.stringify(row)).join('\n'));
+    return notifyCore.readTranscriptTailSummary(file, { conversationId: 'main', nowMs: base + 100_000 });
+  };
+  const rows = [
+    input('main', 0, 'main request'), reply('main', 'main result'),
+    input('child', 99, 'other request'), reply('child', 'other result'),
+  ];
+  const done = read(rows);
+  assert.deepEqual([done.lastUserInputFromTranscript, done.fullReply, done.durationSec], ['main request', 'main result', 100]);
+  const pending = read([...rows, input('main', 99, 'new request')]);
+  assert.deepEqual([pending.lastUserInputFromTranscript, pending.summary, pending.durationSec], ['new request', '', 1]);
+});
+
+test('disabling reply summaries also excludes them from the ServerChan card preview for opted-in children', () => {
+  const cfg = notifyCore.sanitizeNotifyConfig({ channel: 'serverchan', includeSummary: false,
+    suppressChildNotifications: false, channels: { serverchan: { sendKey: 'test-only' } } });
+  const msg = notifyCore.buildNotificationMessage({ nestingDepth: 1 },
+    { summary: 'reply excerpt', fullReply: 'full reply' }, cfg);
+  const body = JSON.parse(notifyCore.buildChannelRequest(cfg, msg).body);
+  assert.match(body.title, /Subagent/);
+  assert.doesNotMatch(JSON.stringify(body), /reply excerpt|full reply/);
+});

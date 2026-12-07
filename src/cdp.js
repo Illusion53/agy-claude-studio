@@ -835,7 +835,7 @@ function trackBindingSource(session, page) {
   });
   session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => worlds.delete(executionContextId));
   session.on('Runtime.executionContextsCleared', () => worlds.clear());
-  return async (id, fileAction = true) => {
+  const verify = async (id, fileAction = true) => {
     const world = worlds.get(id);
     if (!world || page.type !== 'page' || !isAntigravityPageTarget(page)) return false;
     const tree = await session.send('Page.getFrameTree').catch(() => null);
@@ -843,6 +843,13 @@ function trackBindingSource(session, page) {
     return !session.closed && worlds.get(id) === world && frame?.id === world.auxData.frameId &&
       !frame.parentId && (fileAction ? isFileActionDocument(page, frame.url) : isAntigravityPageTarget({ ...page, url: frame.url }));
   };
+  // CDP's numeric IDs can be reused after navigation. Keep outbound replies
+  // pinned to the original globally unique context, or do not deliver them.
+  verify.contextToken = id => {
+    const token = worlds.get(id)?.uniqueId;
+    return typeof token === 'string' && token ? token : null;
+  };
+  return verify;
 }
 
 class CdpSession {

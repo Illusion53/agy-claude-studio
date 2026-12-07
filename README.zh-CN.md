@@ -155,7 +155,7 @@ curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/ins
 
 如果看不到可展开的思考摘要，可在 Antigravity 的**设置 → 外观 → 对话**中选择**详细**（Detailed）。使用本地模型时，在 Studio 的思考翻译设置中选择「OpenAI 兼容」，填入端点和模型名称；服务不需要认证时，API Key 留空即可。
 
-全部 48 项配置键、本地数据隔离规则与小螃蟹 Clawd 互动表见 [配置参考](docs/configuration.md)。
+全部配置键、本地数据隔离规则与小螃蟹 Clawd 互动表见 [配置参考](docs/configuration.md)。
 
 ## 文档
 

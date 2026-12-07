@@ -82,17 +82,23 @@ function shortTitle(page) {
 // Both standalone --watch and the MCP watcher use this bridge. Provider settings stay in Node.
 async function handleThoughtTranslateBinding(session, msg, trustedSource, executionContextId, host = require('./cdp')) {
   const requestId = String(msg.requestId || '').slice(0, 100);
-  if (!requestId || session.closed || !await trustedSource(executionContextId, true)) return;
+  const token = trustedSource.contextToken?.(executionContextId);
+  const stillCurrent = () => !session.closed && trustedSource.contextToken?.(executionContextId) === token;
+  if (!requestId || !token || !stillCurrent() || !await trustedSource(executionContextId, true) || !stillCurrent()) return;
   const reply = async (fields) => {
-    if (!session.closed) {
-      await session.evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ...fields })})`).catch(() => {});
+    if (!stillCurrent()) return false;
+    const expression = `window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ...fields })})`;
+    try {
+      const result = await session.send('Runtime.evaluate', { expression, uniqueContextId: token, returnByValue: true });
+      return !result?.exceptionDetails && stillCurrent();
+    } catch {
+      return false; // The original world may have been destroyed after the check.
     }
   };
   try {
     const cfg = host.readConfig();
     if (!host.isThoughtTranslateAllowed(cfg)) return reply({ ok: false, error: 'thought_translate_disabled' });
-    await reply({ ack: true });
-    if (session.closed) return;
+    if (!await reply({ ack: true })) return;
     const aiCorePath = require.resolve('./ai-translate-core.js');
     const mtime = fs.statSync(aiCorePath).mtimeMs;
     if (globalThis.__agCsAiCoreMtime && globalThis.__agCsAiCoreMtime !== mtime) delete require.cache[aiCorePath];

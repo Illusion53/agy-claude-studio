@@ -76,7 +76,8 @@ namespace AgyClaudeStudio.Installer
 
     internal static class InstallerCore
     {
-        internal static readonly string EmbeddedVersion = ReadEmbeddedVersion();
+        private static readonly string PayloadVersion = ReadEmbeddedVersion(Assembly.GetExecutingAssembly());
+        internal static readonly string EmbeddedVersion = PayloadVersion ?? PluginManifest.UnknownVersion;
         private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AGYClaudeStudio";
         private const string LegacyStyleUninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AGYClaudeStyle";
         private const string LauncherLnkName = "Antigravity (Claude Studio).lnk";
@@ -98,14 +99,15 @@ namespace AgyClaudeStudio.Installer
             "Antigravity (Claude Style).lnk"
         };
 
-        // Display metadata is best effort. Installation still requires a readable payload and manifest.
-        private static string ReadEmbeddedVersion()
+        // Null means the embedded manifest itself was unreadable. A readable object with
+        // no usable version has the display fallback instead, as in PluginManifest.Load.
+        private static string ReadEmbeddedVersion(Assembly installer)
         {
             try
             {
-                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
+                using (Stream stream = installer.GetManifestResourceStream("AGY_PAYLOAD.zip"))
                 {
-                    if (stream == null) return PluginManifest.UnknownVersion;
+                    if (stream == null) return null;
                     using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read))
                     {
                         ZipArchiveEntry entry = archive.GetEntry("manifest.json");
@@ -120,7 +122,7 @@ namespace AgyClaudeStudio.Installer
                 }
             }
             catch (Exception) { }
-            return PluginManifest.UnknownVersion;
+            return null;
         }
 
         public static string GetTestSystemRoot()
@@ -1082,6 +1084,11 @@ namespace AgyClaudeStudio.Installer
 
         public static OperationResult RunInstall(InstallerOptions opts, Action<int, string> progress)
         {
+            // Do not migrate, remove legacy installs, or enable the host plugin on an
+            // unreadable package. An old installDir/manifest.json is not a substitute.
+            if (PayloadVersion == null)
+                throw new InvalidDataException("无法读取安装包内嵌的 manifest.json，已取消安装。");
+
             OperationResult result = new OperationResult();
             result.Mode = "install";
             string installDir = Path.GetFullPath(string.IsNullOrEmpty(opts.InstallDir) ? GetDefaultInstallDir() : opts.InstallDir).TrimEnd('\\', '/');

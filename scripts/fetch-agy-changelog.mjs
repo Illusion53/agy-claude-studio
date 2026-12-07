@@ -362,8 +362,9 @@ async function translateViaGoogle(text, targetLang, fetchFn = fetch) {
 
 async function translateViaMyMemory(text, targetLang, fetchFn = fetch) {
   const mmLang = String(targetLang || 'zh-CN').trim() || 'zh-CN';
-  const trimmed = text.length > 460 ? text.slice(0, 460) : text;
-  const url = `${MYMEMORY_TRANSLATE_URL}?q=${encodeURIComponent(trimmed)}&langpair=en|${encodeURIComponent(mmLang)}`;
+  // Don't cache the translation of a truncated prefix as if it covered the whole line.
+  if (text.length > 460) throw new Error('mymemory_input_too_long');
+  const url = `${MYMEMORY_TRANSLATE_URL}?q=${encodeURIComponent(text)}&langpair=en|${encodeURIComponent(mmLang)}`;
   const res = await fetchFn(url, {
     credentials: 'omit',
     headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -516,7 +517,7 @@ async function translateReleasesWithCache(
   const previousFullCache =
     typeof prevCacheVersion === 'number' &&
     prevCacheVersion >= 2 &&
-    prevCacheVersion !== TRANSLATED_CACHE_VERSION &&
+    prevCacheVersion < TRANSLATED_CACHE_VERSION &&
     state.translatedCache &&
     typeof state.translatedCache === 'object'
       ? { ...state.translatedCache }
@@ -665,19 +666,12 @@ async function translateReleasesWithCache(
     } else {
       delete state.translatedCache[cacheKey];
       // Graceful migration fallback: reuse previous v2+ cached entry with glossary cleanup if available
-      const prevFallback = previousFullCache
-        ? Object.values(previousFullCache).find(
-            (entry) =>
-              entry &&
-              entry.targetLang === targetLang &&
-              entry.headlineSrc === rel.headline &&
-              Array.isArray(entry.bullets) &&
-              entry.bullets.length === rel.bullets.length
-          )
-        : null;
+      const prev = previousFullCache?.[cacheKey];
+      const prevFallback = prev?.contentHash === contentHash && prev.targetLang === targetLang &&
+        prev.headlineSrc === rel.headline && Array.isArray(prev.bullets) && prev.bullets.length === rel.bullets.length;
       if (prevFallback) {
-        headlineZh = postprocessTranslationText(prevFallback.headlineZh, rel.headline, targetLang);
-        bulletsZh = prevFallback.bullets.map((b, bi) => {
+        headlineZh = postprocessTranslationText(prev.headlineZh, rel.headline, targetLang);
+        bulletsZh = prev.bullets.map((b, bi) => {
           const { prefix, rawBody } = splitLinePrefix(b);
           return prefix + postprocessTranslationText(rawBody, rel.bullets[bi], targetLang);
         });

@@ -403,14 +403,9 @@ function clearTranslateCache() {
   inFlightRequests.clear();
 }
 
-async function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs);
-  try {
-    return await fetchImpl(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
+  // Fixed Google services only; keep the deadline active until the body is consumed.
+  return fetchImpl(url, { ...options, redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
 }
 
 function buildThinkingConfigForModel(modelId) {
@@ -552,7 +547,6 @@ async function callGoogleGtx({ text, targetLang, fetchImpl, timeoutMs }) {
       url,
       {
         method: 'POST',
-        credentials: 'omit',
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -582,8 +576,8 @@ async function callGoogleGtx({ text, targetLang, fetchImpl, timeoutMs }) {
 }
 
 function classifyErrorReason(err) {
-  if (err?.reason) return err.reason;
-  if (err?.name === 'AbortError' || /timeout/i.test(String(err?.message || ''))) return 'timeout';
+  if (/^(?:empty_response|http_\d{1,3})$/.test(err?.reason || '')) return err.reason;
+  if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || /timeout/i.test(String(err?.message || ''))) return 'timeout';
   if (typeof err?.status === 'number' && err.status > 0) return `http_${err.status}`;
   return 'network_error';
 }
@@ -661,7 +655,7 @@ async function executeTranslate({ text, targetLang, scene, config, apiKey, fetch
         });
         return {
           ok: true,
-          translatedText,
+          translatedText: redactSecret(translatedText, apiKey),
           provider: 'ai-studio',
           modelUsed: modelId,
           cached: false,
@@ -684,7 +678,7 @@ async function executeTranslate({ text, targetLang, scene, config, apiKey, fetch
     });
     return {
       ok: true,
-      translatedText,
+      translatedText: redactSecret(translatedText, apiKey),
       provider: 'google-gtx',
       modelUsed: 'google-gtx',
       cached: false,
@@ -692,7 +686,9 @@ async function executeTranslate({ text, targetLang, scene, config, apiKey, fetch
       fallbackReason,
     };
   } catch (err) {
-    const errMsg = redactSecret(err?.message || 'translate_failed', apiKey).slice(0, 200);
+    // Parse errors can contain response-body excerpts. Publish only fixed failure codes.
+    const errMsg = /^(?:gtx_http_\d{1,3}|gtx_empty_response)$/.test(err?.message || '')
+      ? err.message : err instanceof SyntaxError ? 'invalid_response' : classifyErrorReason(err);
     return {
       ok: false,
       translatedText: '',

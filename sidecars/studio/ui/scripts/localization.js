@@ -246,7 +246,7 @@
         notifyTestOk: (ms) => `测试推送发送成功 (${ms}ms)`,
         notifyTestFail: (e) => `测试推送失败：${e}`,
         notifyLabels: {
-          enabled: ['开启手机推送', '通过 Antigravity Stop Hook 在本地完成推送，完全不消耗模型 Token'],
+          enabled: ['开启手机推送', '通过 Antigravity Stop Hook 在本地完成推送'],
           channel: ['推送渠道', '选择接收通知的平台或自定义 Webhook'],
           minDuration: ['最小任务耗时', '低于该耗时的快速问答不打扰；执行异常会强制推送'],
           onlyIdle: ['仅后台全空闲时推送', '等待所有子代理与后台任务结束后再推送'],
@@ -284,7 +284,7 @@
         items: {
           language: ['界面语言', '切换全局界面语言，自动保留代码与对话原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           translationDepth: ['翻译深度', '决定开发术语以英文还是译文显示。', [['keep-terms', '保留技术术语'], ['full', '完整翻译']]],
-          pluginPageTranslate: ['插件市场一键翻译', '在插件市场列表与详情页顶部嵌入谷歌翻译，点击即可翻译并支持切回原文（不消耗模型额度）'],
+          pluginPageTranslate: ['插件市场一键翻译', '在插件市场列表与详情页顶部嵌入谷歌翻译，点击即可翻译并支持切回原文'],
           thoughtTranslate: ['思考摘要按需翻译', '如果看不到思考摘要，可在 Antigravity 的「设置 → 外观 → 对话」中选择「详细」。'],
           thoughtAutoTranslate: ['自动翻译思考摘要', '思考块展开且思考完成后自动翻译为当前界面语言'],
           thoughtAutoExpand: ['默认展开思考过程', '保持思考过程展开，便于连续阅读译文'],
@@ -455,7 +455,7 @@
         notifyTestOk: (ms) => `測試推播發送成功 (${ms}ms)`,
         notifyTestFail: (e) => `測試推播失敗：${e}`,
         notifyLabels: {
-          enabled: ['開啟手機推播', '透過 Antigravity Stop Hook 於本機完成推播，完全不消耗模型 Token'],
+          enabled: ['開啟手機推播', '透過 Antigravity Stop Hook 於本機完成推播'],
           channel: ['推播渠道', '選擇接收通知的平台或自訂 Webhook'],
           minDuration: ['最短任務耗時', '低於此耗時的快速問答不打擾；發生異常會立即推播'],
           onlyIdle: ['僅背景全空閒時推播', '等待所有子代理與背景任務完成後再統一推播'],
@@ -493,7 +493,7 @@
         items: {
           language: ['介面語言', '切換全域介面語言，自動保留程式碼與對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           translationDepth: ['翻譯深度', '選擇開發術語要保留英文或使用譯文。', [['keep-terms', '保留技術術語'], ['full', '完整翻譯']]],
-          pluginPageTranslate: ['外掛市場一鍵翻譯', '在外掛市場列表與詳情頁頂部嵌入 Google 翻譯，點擊即可翻譯並切回原文（不消耗模型額度）'],
+          pluginPageTranslate: ['外掛市場一鍵翻譯', '在外掛市場列表與詳情頁頂部嵌入 Google 翻譯，點擊即可翻譯並切回原文'],
           thoughtTranslate: ['思考摘要按需翻譯', '若看不到思考摘要，可在 Antigravity 的「設定 → 外觀 → 對話」選擇「詳細」。'],
           thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開且思考完成後自動翻譯為目前介面語言'],
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，便於連續閱讀譯文'],
@@ -664,7 +664,7 @@
         notifyTestOk: (ms) => `測試推送成功 (${ms}ms)`,
         notifyTestFail: (e) => `測試推送失敗：${e}`,
         notifyLabels: {
-          enabled: ['開啟手機推送', '經 Antigravity Stop Hook 喺本機直接發送，0 模型 Token 消耗'],
+          enabled: ['開啟手機推送', '經 Antigravity Stop Hook 喺本機直接發送'],
           channel: ['推送渠道', '揀接收通知嘅平台或者自訂 Webhook'],
           minDuration: ['最少任務耗時', '快過呢個時間唔煩你；如果出錯會即刻通知'],
           onlyIdle: ['淨係背景全空閒先推', '等埋所有子代理同後台任務搞掂先一次過通知'],
@@ -702,7 +702,7 @@
         items: {
           language: ['介面語言', '切換全介面語言，自動保留代碼同對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           translationDepth: ['翻譯深度', '揀開發術語保留英文定係用譯文。', [['keep-terms', '保留技術用語'], ['full', '完整翻譯']]],
-          pluginPageTranslate: ['外掛市場一鍵翻譯', '喺外掛市場列表同詳情頁頂部嵌入 Google 翻譯，撳一下就譯得仲可以切返原文（唔扣模型額度）'],
+          pluginPageTranslate: ['外掛市場一鍵翻譯', '喺外掛市場列表同詳情頁頂部嵌入 Google 翻譯，撳一下就譯得仲可以切返原文'],
           thoughtTranslate: ['思考摘要按需翻譯', '如果睇唔到思考摘要，可以喺 Antigravity 嘅「設定 → 外觀 → 對話」揀「詳細」。'],
           thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開兼思考完成後自動譯成目前介面語言'],
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，方便連續睇譯文'],
@@ -873,7 +873,7 @@
         notifyTestOk: (ms) => `Test notification sent (${ms}ms)`,
         notifyTestFail: (e) => `Test push failed: ${e}`,
         notifyLabels: {
-          enabled: ['Enable Mobile Push', 'Runs locally via Antigravity Stop Hook with zero model token cost'],
+          enabled: ['Enable Mobile Push', 'Runs locally via Antigravity Stop Hook'],
           channel: ['Push Channel', 'Choose destination app, bot, or custom webhook'],
           minDuration: ['Min Turn Duration', 'Skip quick replies below threshold; errors always notify immediately'],
           onlyIdle: ['Notify Only When Idle', 'Wait for background tasks & subagents (fullyIdle) before notifying'],
@@ -911,7 +911,7 @@
         items: {
           language: ['Interface Language', 'Global UI localization while keeping code and chat intact', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           translationDepth: ['Translation depth', 'Choose how developer terms appear in translated labels.', [['keep-terms', 'Keep technical terms'], ['full', 'Full translation']]],
-          pluginPageTranslate: ['Marketplace Google Translate', 'Embed an on-demand Google Translate pill on Plugin Marketplace list & detail pages (zero model tokens)'],
+          pluginPageTranslate: ['Marketplace Google Translate', 'Embed an on-demand Google Translate pill on Plugin Marketplace list & detail pages'],
           thoughtTranslate: ['On-Demand Thought Translation', 'If thought summaries aren’t visible, choose Detailed in Antigravity’s Settings → Appearance → Conversation.'],
           thoughtAutoTranslate: ['Auto-Translate Thought Summaries', 'Automatically translate expanded, completed thought blocks into the UI language'],
           thoughtAutoExpand: ['Auto-Expand Thoughts', 'Keep thought summaries open for continuous translated reading'],
@@ -1082,7 +1082,7 @@
         notifyTestOk: (ms) => `テスト通知の送信に成功 (${ms}ms)`,
         notifyTestFail: (e) => `テスト送信失敗：${e}`,
         notifyLabels: {
-          enabled: ['スマホ通知を有効化', 'Stop Hook によりローカル実行するためモデル Token 消費は完全ゼロです'],
+          enabled: ['スマホ通知を有効化', 'Stop Hook によりローカル実行します'],
           channel: ['通知チャネル', '通知先サービスまたはカスタム Webhook を選択'],
           minDuration: ['最小タスク時間', 'これより短い応答はスキップ（エラー時は常に即時通知）'],
           onlyIdle: ['全バックグラウンド完了時のみ', 'サブエージェント等がすべて終了してから通知'],
@@ -1120,7 +1120,7 @@
         items: {
           language: ['表示言語', 'コードと本文を保護しつつ UI 全体を 5 言語化', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           translationDepth: ['翻訳の範囲', '開発用語を英語のまま表示するか、訳語を使うかを選びます。', [['keep-terms', '技術用語を残す'], ['full', 'すべて翻訳']]],
-          pluginPageTranslate: ['マーケットプレイス翻訳', 'プラグイン市場の一覧・詳細ページ上部に Google 翻訳ボタンを配置（クリック時のみ翻訳・トークン消費なし）'],
+          pluginPageTranslate: ['マーケットプレイス翻訳', 'プラグイン市場の一覧・詳細ページ上部に Google 翻訳ボタンを配置（クリック時のみ翻訳）'],
           thoughtTranslate: ['思考サマリーオンデマンド翻訳', '思考サマリーが見えないときは、Antigravity の「設定 → 外観 → 会話」で「詳細」を選べます。'],
           thoughtAutoTranslate: ['思考サマリー自動翻訳', '展開済みかつ完了した思考ブロックを自動的に表示言語へ翻訳します'],
           thoughtAutoExpand: ['思考プロセスを自動展開', '思考サマリーを開いたままにし、訳文を続けて読みやすくします'],

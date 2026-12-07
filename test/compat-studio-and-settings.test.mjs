@@ -842,6 +842,21 @@ test('Settings and /customizations Skills section mounts compact translate pill 
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(visibleSec.descText.nodeValue, 'Comprehensive guide and reference for Antigravity.');
     assert.match(btn.innerHTML, /翻译说明/);
+
+    // A React-reused text node must not inherit the former label's translation.
+    visibleSec.descText.nodeValue = 'Updated skill description from the host.';
+    let resolveResponse;
+    sandbox.fetch = async () => {
+      fetchCalls.push('fixture');
+      return new Promise((resolve) => { resolveResponse = resolve; });
+    };
+    btn.click();
+    await new Promise(setImmediate);
+    assert.equal(fetchCalls.length, 2, 'new host text requires its own translation');
+    visibleSec.descText.nodeValue = 'Another update while translation was pending.';
+    resolveResponse({ ok: true, json: async () => [[['只适用于上一个标签。']]] });
+    await new Promise(setImmediate);
+    assert.equal(visibleSec.descText.nodeValue, 'Another update while translation was pending.');
   } finally {
     for (const id of timers) clearTimeout(id);
   }
@@ -1111,6 +1126,7 @@ test('Studio custom provider: edit locally, test the current draft, save and exp
   const root = make('div');
   const vmCtx = {
     currentConfig: { language: 'en' },
+    getT: () => ({ readFailed: 'Status error', loading: 'Loading' }),
     AI_TR_DEFAULT_MODELS: ['gemma-4-26b-a4b-it'],
     document: {
       createElement: make,
@@ -1128,7 +1144,15 @@ test('Studio custom provider: edit locally, test the current draft, save and exp
   const api = vm.runInNewContext(readSettingsScript('translation.js') +
     '\n({ buildAiTranslateCard, loadAiTranslateConfig, state: aiTrState })', vmCtx);
   root.appendChild(api.buildAiTranslateCard());
+  const readConfig = routes.read;
+  routes.read = () => ({ ok: false, error: 'read_failed' });
   await api.loadAiTranslateConfig();
+  assert.equal(api.state.loaded, false, 'failed read must remain eligible for retry');
+  assert.match(root.children[0].textContent, /Status error/);
+  assert.equal(root.children[0].children.length, 0, 'no default provider or actions on a failed read');
+  routes.read = readConfig;
+  await api.loadAiTranslateConfig();
+  assert.equal(api.state.loaded, true);
   const walk = (n) => [n, ...n.children.flatMap(walk)];
   const find = (fn) => walk(root).find(fn);
   const byId = (id) => find((n) => n.id === id);
@@ -1148,7 +1172,7 @@ test('Studio custom provider: edit locally, test the current draft, save and exp
   assert.equal(byId('ai-tr-api-key').type, 'password');
   input('ai-tr-endpoint', 'http://127.0.0.1:8000/v1/');
   input('ai-tr-custom-model', 'example/index:local');
-  assert.deepEqual(calls.map((c) => c.name), ['read']);
+  assert.deepEqual(calls.map((c) => c.name), ['read', 'read']);
   assert.equal(outbound.length, 0);
 
   await click('Test');
