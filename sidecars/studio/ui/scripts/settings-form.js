@@ -413,6 +413,8 @@
                 ? cfg.hudTopBarMode || 'remaining'
                 : key === 'ringMode'
                 ? (['quota', 'quota-used', 'context', 'context-used', 'off'].includes(cfg.ringMode) ? cfg.ringMode : 'quota')
+                : key === 'quotaRingStyle'
+                ? (cfg.quotaRingStyle === 'apple' ? 'apple' : 'claude')
                 : cfg[key];
             for (const [val, text] of options) {
               const opt = document.createElement('option');

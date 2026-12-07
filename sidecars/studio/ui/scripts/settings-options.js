@@ -23,6 +23,7 @@
       'effortAccent',
       'compactPreset',
       'ringMode',
+      'quotaRingStyle',
       'nativeContextRing',
       'hudTopBarMode',
       'hudTopBarQuota',
@@ -37,11 +38,14 @@
       if (key === 'pluginPageTranslate') return cfg?.language === 'en';
       if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
       if (key === 'ringMode') return cfg?.inlineStats === false;
+      if (key === 'quotaRingStyle') {
+        const effRing = cfg?.ringMode || 'quota';
+        return cfg?.inlineStats === false
+          || (effRing !== 'quota' && effRing !== 'quota-used');
+      }
       if (key === 'nativeContextRing') {
         return cfg?.inlineStats === false
-          || cfg?.ringMode === 'off'
-          || cfg?.ringMode === 'context'
-          || cfg?.ringMode === 'context-used';
+          || cfg?.ringMode === 'off';
       }
       if (key === 'hudTopBarMode' || key === 'hudTopBarQuota') return cfg?.hudTopBar !== true;
       if (key === 'thoughtAutoExpand') return cfg?.thoughtTranslate === false || !cfg?.thoughtAutoTranslate;
@@ -58,11 +62,14 @@
       if (HUD_CHILD_KEYS.has(key) && !isUsageStatsOn(cfg)) return true;
       if (key === 'ringMode' && cfg.inlineStats === false) return true;
       if (
+        key === 'quotaRingStyle' &&
+        (cfg.inlineStats === false ||
+          ((cfg.ringMode || 'quota') !== 'quota' && (cfg.ringMode || 'quota') !== 'quota-used'))
+      ) return true;
+      if (
         key === 'nativeContextRing' &&
         (cfg.inlineStats === false ||
-          cfg.ringMode === 'off' ||
-          cfg.ringMode === 'context' ||
-          cfg.ringMode === 'context-used')
+          cfg.ringMode === 'off')
       ) return true;
       if ((key === 'hudTopBarMode' || key === 'hudTopBarQuota') && cfg.hudTopBar !== true) return true;
       if (key === 'thoughtAutoExpand' && (cfg.thoughtTranslate === false || !cfg.thoughtAutoTranslate)) return true;

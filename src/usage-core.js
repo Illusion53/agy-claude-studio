@@ -2098,6 +2098,37 @@
     return `${candidate} #${idx}`;
   }
 
+  // Classify only real, enabled buckets. Five-hour and weekly buckets in two
+  // different groups are not a dual-window pool.
+  const quotaCoverageByData = new WeakMap();
+  function quotaCoverage(data) {
+    if (!data || typeof data !== 'object' || data.readFailed || data.response?.readFailed ||
+        data.isInitialized === false || data.response?.isInitialized === false) return null;
+    // Immutable RTK data is shared by all HUD readers. Don't walk its buckets
+    // again on each render, nor retain evicted entries.
+    if (quotaCoverageByData.has(data)) return quotaCoverageByData.get(data);
+    const groups = data.response?.groups || data.groups;
+    if (!Array.isArray(groups)) return null;
+    let usable = false;
+    const dualPools = [];
+    for (const g of groups) {
+      if (!Array.isArray(g?.buckets)) return null;
+      let five = false, week = false;
+      for (const b of g.buckets) {
+        if (!b) return null;
+        if (b.disabled || !(Number.isFinite(b.remainingPct) ||
+            (b.remaining?.case === 'remainingFraction' && Number.isFinite(b.remaining.value)))) continue;
+        usable = true;
+        if (b.window === '5h') five = true;
+        if (b.window === 'weekly') week = true;
+      }
+      if (five && week) dualPools.push(String(g.displayName || g.name || ''));
+    }
+    const result = usable ? dualPools : null;
+    quotaCoverageByData.set(data, result);
+    return result;
+  }
+
   // Passively read host Redux quota cache without triggering network requests.
   // Matches Antigravity v2.37+ RTK Query slice `modelQuotaApi.queries` (endpoint `getModelQuota`, key `all`)
   // and falls back to `userStatus.cascadeModelConfigData.clientModelConfigs` when `queries` is cold.
@@ -2109,47 +2140,30 @@
     if (queries && typeof queries === 'object') {
       let best = null;
       let bestKey = '';
-      let bestHasGroups = false;
       let bestTs = -1;
-      let bestFailed = true;
+      let bestDualPools = [];
       for (const [key, entry] of Object.entries(queries)) {
         if (!entry || typeof entry !== 'object') continue;
-        const isKnownQuotaQuery =
-          entry.endpointName === 'getModelQuota' ||
-          key === 'all' ||
-          key.startsWith('getModelQuota(');
-        if (!isKnownQuotaQuery) continue;
-        const data = entry.data;
-        if (!data || typeof data !== 'object') continue;
-        const groups = Array.isArray(data.response?.groups)
-          ? data.response.groups
-          : Array.isArray(data.groups)
-          ? data.groups
-          : null;
-        if (!groups) continue;
-        const hasGroups = groups.length > 0;
-        const ts = Number(entry.fulfilledTimeStamp || entry.startedTimeStamp || 0);
-        const failed = Boolean(data.readFailed);
-        const better =
-          !best ||
-          (hasGroups && !bestHasGroups) ||
-          (hasGroups === bestHasGroups && !failed && bestFailed) ||
-          (hasGroups === bestHasGroups && failed === bestFailed && ts >= bestTs);
-        if (better) {
+        const isKnownQuotaQuery = entry.endpointName
+          ? entry.endpointName === 'getModelQuota'
+          : key === 'all' || key.startsWith('getModelQuota(');
+        if (!isKnownQuotaQuery || entry.status === 'rejected' || entry.status === 'uninitialized') continue;
+        const dualPools = quotaCoverage(entry.data);
+        if (!dualPools) continue;
+        // A refetch can keep old data while it is pending. Its start time
+        // must never make the *previous* response look newly fulfilled.
+        const ts = Number(entry.fulfilledTimeStamp) || 0;
+        if (!best || ts > bestTs || (ts === bestTs && dualPools.length >= bestDualPools.length)) {
           best = entry;
           bestKey = key;
-          bestHasGroups = hasGroups;
+          bestDualPools = dualPools;
           bestTs = ts;
-          bestFailed = failed;
         }
       }
-      if (best && bestHasGroups) {
+      if (best) {
         return {
-          raw: best.data,
-          source: 'modelQuotaApi',
-          updatedAt: Number(best.fulfilledTimeStamp || best.startedTimeStamp || 0),
-          readFailed: Boolean(best.data?.readFailed),
-          cacheKey: bestKey,
+          raw: best.data, source: 'modelQuotaApi', updatedAt: bestTs,
+          readFailed: false, cacheKey: bestKey, dualPools: bestDualPools,
         };
       }
     }

@@ -106,11 +106,12 @@ test('top quota switch round-trips and stays directly below the metric in all St
 });
 
 test('passive cache updates both HUDs and the open quota tab; toggling and removal leave no widgets', async () => {
+  const modelLabel = 'Gemini 4 Hydrogen (Medium)';
   const state = { userStatus: { cascadeModelConfigData: { clientModelConfigs: [
-    { label: 'Gemini 4 Neon (High)', quotaInfo: { remainingFraction: 0.6 } },
+    { label: modelLabel, quotaInfo: { remainingFraction: 0.6 } },
     { label: 'Gemini 3 Flash', quotaInfo: { remainingFraction: 0.6 } },
   ] } } };
-  const env = createPassiveQuotaSandbox({ initialStoreState: state });
+  const env = createPassiveQuotaSandbox({ initialStoreState: state, modelLabel });
   const cfg = { ...cdp.DEFAULT_CONFIG, mascot: 'off', language: 'zh-CN', hudBottomBar: true };
   const pill = () => env.card.querySelector('.ag-cs-hud-quota-pill');
   const ring = () => env.footer.querySelector('.ag-cs-context-ring');
@@ -130,14 +131,14 @@ test('passive cache updates both HUDs and the open quota tab; toggling and remov
   } } } });
   const verifySvg = (el) => {
     const svg = el.querySelector('svg');
-    assert.equal(svg.getAttribute('viewBox'), '0 0 22 22');
-    assert.equal(svg.getAttribute('width'), '22');
-    assert.equal(svg.getAttribute('height'), '22');
+    assert.equal(svg.getAttribute('viewBox'), '0 0 18 18');
+    assert.equal(svg.getAttribute('width'), '18');
+    assert.equal(svg.getAttribute('height'), '18');
     assert.equal(svg.querySelectorAll('circle').length, 4);
-    for (const [cls, r] of [['.ag-cs-ring-fill.ag-cs-ring-outer', '8.6'], ['.ag-cs-ring-inner', '5.0']]) {
+    for (const [cls, r] of [['.ag-cs-ring-fill.ag-cs-ring-outer', '7.25'], ['.ag-cs-ring-inner', '4.5']]) {
       const arc = svg.querySelector(cls);
       assert.equal(arc.getAttribute('r'), r);
-      assert.equal(arc.getAttribute('stroke-width'), '2.2');
+      assert.equal(arc.getAttribute('stroke-width'), '1.5');
       assert.equal(arc.getAttribute('stroke-linecap'), 'round');
     }
   };
@@ -148,6 +149,13 @@ test('passive cache updates both HUDs and the open quota tab; toggling and remov
     assert.equal(ring().hasAttribute('data-ring-dual'), false);
     assert.equal(pill().querySelector('svg').getAttribute('viewBox'), '0 0 16 16');
     pill().dispatch('click');
+    const header = pop().querySelector('.ag-cs-ctx-top-bar');
+    const headingRow = header.querySelector('.ag-cs-ctx-top-row');
+    const modelLine = header.querySelector('.ag-cs-ctx-model-badge');
+    assert.ok(headingRow.querySelector('.ag-cs-ctx-actions'));
+    assert.equal(modelLine.textContent, modelLabel);
+    assert.equal(modelLine.parentElement, header);
+    assert.equal(headingRow.querySelector('.ag-cs-ctx-model-badge'), null, 'model has the full separate line');
     let row = pop().querySelector('.ag-cs-ctx-quota-row');
     assert.equal(row.querySelectorAll('.ag-cs-ctx-quota-bar').length, 1);
     assert.match(row.textContent, /当前配额: 60.0%/);
@@ -279,11 +287,28 @@ test('passive cache updates both HUDs and the open quota tab; toggling and remov
     env.sandbox.__agClaudeStudio.refreshConfig(cfg);
     await waitFor(() => pill()?.textContent.includes('7d 72%'), 'restored quota HUD');
     verifySvg(pill());
+    const docEl = env.sandbox.document.documentElement;
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'claude');
+    env.sandbox.__agClaudeStudio.refreshConfig({ ...cfg, quotaRingStyle: 'apple' });
+    await waitFor(() => ring()?.querySelector('svg')?.getAttribute('viewBox') === '0 0 22 22', 'apple 22px dual ring');
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'apple');
+    for (const el of [ring(), pill()]) {
+      assert.equal(el.querySelector('svg').getAttribute('viewBox'), '0 0 22 22');
+      assert.equal(el.querySelector('.ag-cs-ring-outer').getAttribute('r'), '8.6');
+      assert.equal(el.querySelector('.ag-cs-ring-outer').getAttribute('stroke-width'), '2.2');
+      assert.equal(el.querySelector('.ag-cs-ring-inner').getAttribute('r'), '5.0');
+    }
+    env.sandbox.__agClaudeStudio.refreshConfig({ ...cfg, quotaRingStyle: 'claude' });
+    await waitFor(() => ring()?.querySelector('svg')?.getAttribute('viewBox') === '0 0 18 18', 'back to claude 18px dual ring');
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'claude');
+    verifySvg(ring());
+    verifySvg(pill());
     pill().dispatch('click');
     assert.ok(pop());
     pill().dispatch('focus');
     assert.ok(floating());
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), null);
     assert.equal(floating(), null);
     assert.equal(env.body.querySelectorAll('.ag-cs-hud-quota-pill, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar').length, 0);
     assert.equal(env.getStoreSubscribersCount(), 0);
