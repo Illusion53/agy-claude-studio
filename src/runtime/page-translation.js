@@ -45,6 +45,7 @@
     kind: 'page', // 'page' | 'skills'
     pageKey: '',
     lang: '',
+    depth: 'full',
     errorMsg: '',
     errorTimer: null,
     abortCtrl: null,
@@ -404,6 +405,15 @@
     return null;
   }
 
+  function keepPageTerm(source) {
+    return runtime.cfg.translationDepth === 'keep-terms' && globalThis.__agCsI18nCore?.isTechnicalTerm?.(source);
+  }
+
+  function isProtectedPageRoot(el) {
+    return !el || runtime.domTranslator?.isTranslationOptOut?.(el) ||
+      el.closest?.('[data-testid="agent-response"],[data-testid="user-message-content"],[data-testid="user-input-step"],[data-testid="conversation-row-sidebar"]');
+  }
+
   function collectTranslatableTextNodes(ctx) {
     if (!ctx?.detailRoot) return [];
     const isSkills = ctx.kind === 'skills';
@@ -413,7 +423,7 @@
       if (node.nodeType === 3) {
         const meta = pageTranslateNodeMeta.get(node);
         const orig = meta ? meta.original : node.nodeValue;
-        if (isTranslatableEnglishText(orig)) {
+        if (isTranslatableEnglishText(orig) && !keepPageTerm(normalizeTranslateSource(orig))) {
           if (isSkills) {
             const norm = normalizeTranslateSource(orig);
             if (!/\s/.test(norm) && /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/i.test(norm)) return;
@@ -424,7 +434,7 @@
       }
       if (node.nodeType !== 1) return;
       const tag = node.tagName;
-      if (PAGE_TRANSLATE_SKIP_TAGS.has(tag)) return;
+      if (PAGE_TRANSLATE_SKIP_TAGS.has(tag) || isProtectedPageRoot(node)) return;
       if (
         node === ctx.tablist ||
         node.classList?.contains(PAGE_TRANSLATE_BTN_CLS) ||
@@ -466,7 +476,7 @@
       }
       if (scopeRoot && !nodeContains(scopeRoot, node)) continue;
       const meta = pageTranslateNodeMeta.get(node);
-      if (meta && typeof meta.original === 'string') {
+      if (meta && node.nodeValue === meta.displayed) {
         try {
           node.nodeValue = meta.original;
         } catch {}
@@ -652,7 +662,8 @@
       const translated = meta.translations.get(targetLang) || pageTranslateTextCache.get(`${targetLang}\0${norm}`);
       if (typeof translated === 'string' && translated.trim()) {
         meta.translations.set(targetLang, translated);
-        const nextVal = preserveOuterWhitespace(meta.original, translated);
+        const nextVal = keepPageTerm(norm) ? meta.original : preserveOuterWhitespace(meta.original, translated);
+        meta.displayed = nextVal;
         if (node.nodeValue !== nextVal) {
           node.nodeValue = nextVal;
         }
@@ -853,6 +864,19 @@
       pageTranslateState.errorMsg = '';
     }
     pageTranslateState.lang = lang;
+    const depth = runtime.cfg.translationDepth === 'keep-terms' ? 'keep-terms' : 'full';
+    if (depth !== pageTranslateState.depth) {
+      pageTranslateState.depth = depth;
+      // Never translate on a preference change. Only re-display intact term
+      // labels for which the user previously requested a page translation.
+      for (const node of pageTranslateActiveNodes) {
+        const meta = pageTranslateNodeMeta.get(node);
+        if (meta && node.nodeValue === meta.displayed && !isProtectedPageRoot(node.parentElement) &&
+            globalThis.__agCsI18nCore?.isTechnicalTerm?.(normalizeTranslateSource(meta.original))) {
+          applyCachedTranslationsToNodes([node], targetLang);
+        }
+      }
+    }
 
     if (pageTranslateState.pageKey && pageTranslateState.pageKey !== ctx.pageKey) {
       pageTranslateState.reqSeq += 1;

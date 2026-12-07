@@ -148,6 +148,7 @@
     }
 
     let currentLang = normalize(initialConfig?.language, 'zh-CN');
+    let depth = initialConfig?.translationDepth === 'keep-terms' ? 'keep-terms' : 'full';
 
     function applyLang(lang) {
       currentLang = normalize(lang, 'zh-CN');
@@ -155,7 +156,7 @@
         doc.documentElement.setAttribute('data-ag-cs-lang', currentLang);
       }
       if (domTranslator && doc) {
-        domTranslator.setLanguage(currentLang, doc);
+        domTranslator.setLanguage(currentLang, doc, false, depth);
       }
     }
 
@@ -175,8 +176,11 @@
               domTranslator.setExtraOptOut(collectOptOut(next), doc);
             }
           }
-          if (Object.prototype.hasOwnProperty.call(next, 'language')) {
-            applyLang(next.language);
+          if (Object.prototype.hasOwnProperty.call(next, 'translationDepth')) {
+            depth = next.translationDepth === 'keep-terms' ? 'keep-terms' : 'full';
+          }
+          if ('language' in next || 'translationDepth' in next) {
+            applyLang(next.language ?? currentLang);
           }
         }
       },

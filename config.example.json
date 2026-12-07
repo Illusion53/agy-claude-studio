@@ -1,6 +1,7 @@
 {
   "configSchemaVersion": 3,
   "language": "zh-CN",
+  "translationDepth": "full",
   "palette": "claude",
   "glassEffect": true,
   "sidebarGlassOpacity": 100,

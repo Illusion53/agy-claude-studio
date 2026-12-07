@@ -1522,3 +1522,131 @@ test('AGY v2.37.0 tool-group summary phrases and running step labels translate a
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('regex buckets preserve all matching rule ordinals versus a linear scan', () => {
+  const res = [
+    /^Open (?:x|y)$/, / value$/, /Open/, /^Open: x$/, /^a-z$/, /^OPen [a-z]+$/i,
+    /^foo|bar$/, /^open (?:[|()]|a\|b)$/, /^Open ?Next$/, /^Open-?Later$/,
+    /^(\d+) files?$/i, /^\d{0,3}ref$/, /^(\d+)?ref$/, /^\dfoo$/, /^\d?foo$/,
+    /^word$/m, /^k tray$/iu, /^s tray$/iu, / tail$/i, /^foo$/y, /Éclair$/, /尾$/, /^\p{L}+$/u,
+    /(?:foo|bar) end$/, /Hello, (?:world|people)$/, /^Loose.*\nrow$/s, /^Open_v2 name$/,
+    /^try \/path\/file$/g, /[a|b] end$/, /^.* now$/, /^.* now$/m,
+  ];
+  const rules = res.map((re, n) => ({ re, n }));
+  const idx = i18nCore.buildRuleIndex(rules);
+  const texts = [
+    'Open x', 'Open y', 'Open: x', 'a-z', 'OpenNext', 'OpenLater', 'barebar', 'foo',
+    'open |', 'open a|b', '123 files', 'ref', '5foo', 'foo', '59ref', '# this value',
+    'x\nword', 'x now\ny', 'K tray', 'ſ tray', 'Éclair', '東京尾', '∑ tail', 'bar end', 'a end',
+    'Hello, world', 'Open_v2 name', 'try /path/file', 'Loose\nrow', '🙃', 'OPEN green', 'empty',
+  ];
+  const matched = (items, text) => Array.from(items).filter(({ re }) => {
+    re.lastIndex = 0;
+    return text.match(re) !== null;
+  }).map(({ n }) => n);
+  for (const t of texts) assert.deepEqual(matched(idx.candidates(t), t), matched(rules, t), t);
+});
+
+test('selective candidate counts stay flat on thousands of first/last word records without a timing threshold', () => {
+  const pack = [];
+  for (let i = 0; i < 4000; i++) {
+    pack.push({ re: new RegExp('^Label' + i + ' value$') });
+    pack.push({ re: new RegExp(' value' + i + '$') });
+  }
+  pack.splice(97, 0, { re: /no anchor/ }, { re: /^(\d+) tasks?$/ });
+  const idx = i18nCore.buildRuleIndex(pack);
+  assert.equal([...idx.candidates('Label2376 value11')].length, 3); // first, last, fallback
+  assert.equal([...idx.candidates('8 tasks')].length, 2);
+  assert.equal([...idx.candidates('東京')].length, 1);
+});
+
+test('full-depth lookup retains fallback/time priority, failed $T/$D and sentence collisions', () => {
+  const pack = { lang: 'zh-CN', dict: { Action: '动作' }, units: { h: '小时' }, rules: [
+    ['loose$', '', 'early fallback'], ['^Known ', '', 'later first'], ['^(\\d+) trials$', '', 'main'],
+    ['^Try (.+)$', '', '$T1'], ['^Try (.+)$', '', '$D1'], [' (?:.+)$', '', 'last fallback'],
+  ], timeRules: [['^(\\d+) trials$', '', 'time']], sentences: [
+    ['!A end', { piece: 'old' }], ['!A end', { piece: 'new' }], ['!B end', { piece: 'different' }],
+  ] };
+  const { doc, body, makeEl, NodeFilter } = createMiniDom();
+  const old = globalThis.NodeFilter;
+  globalThis.NodeFilter = NodeFilter;
+  try {
+    const name = makeEl('span', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '4 trials' });
+    body.append(name);
+    const tr = i18nCore.createDomTranslator(() => pack);
+    tr.setLanguage('zh-CN', doc);
+    for (const [src, expected] of [['Known loose', 'early fallback'], ['4 trials', 'main'], ['Try 4h', '4小时'],
+      ['Try Action', '动作'], ['Try unknown', 'last fallback']]) assert.equal(tr.t(src), expected, src);
+    assert.equal(name.textContent, 'time');
+    assert.equal(tr.t('piece', makeEl('div', { text: '!A end' })), 'new');
+    assert.equal(tr.t('piece', makeEl('div', { text: '!B end' })), 'different');
+    tr.destroy();
+  } finally { globalThis.NodeFilter = old; }
+});
+
+test('local translation depth switch reverts intact labels/attributes, leaves protected surfaces, and never fetches', () => {
+  const { doc, body, makeEl, NodeFilter } = createMiniDom();
+  const old = globalThis.NodeFilter, fetchBefore = globalThis.fetch;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.fetch = assert.fail;
+  try {
+    const button = makeEl('button', { text: '  Branch ', attrs: { title: 'Plugin' } });
+    const action = makeEl('button', { text: 'Delete Skill', attrs: { 'aria-label': 'Open Plugin' } });
+    const prose = makeEl('p', { className: 'prose', text: 'Branch' });
+    const protectedRoot = makeEl('section', { attrs: { translate: 'no' }, text: 'Plugin' });
+    body.append(button, action, prose, protectedRoot);
+    const tr = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+    const terms = i18nCore.TECHNICAL_TERMS;
+    assert.equal(new Set(terms).size, terms.length);
+    assert.ok(terms.length >= 60 && terms.length <= 120);
+    for (const lang of ['zh-CN', 'zh-TW', 'yue', 'ja']) {
+      const dict = i18nLocales.resolveLocaleBundle(lang).dict;
+      assert.ok(terms.filter(t => typeof dict[t] === 'string' && dict[t] !== t).length >= 60);
+      tr.setLanguage(lang, doc, false, 'full');
+      const full = [button.textContent, button.getAttribute('title'), action.textContent, action.getAttribute('aria-label')];
+      assert.equal(full[0], '  ' + dict.Branch + ' ');
+      tr.setLanguage(lang, doc, false, 'keep-terms');
+      assert.equal(button.textContent, '  Branch ');
+      assert.equal(button.getAttribute('title'), 'Plugin');
+      assert.match(action.textContent, /Skill/);
+      assert.match(action.getAttribute('aria-label'), /Plugin/);
+      assert.equal(prose.textContent, 'Branch');
+      assert.equal(protectedRoot.textContent, 'Plugin');
+      for (const t of terms) assert.equal(tr.t(t), t);
+      tr.setLanguage(lang, doc, false, 'full');
+      assert.deepEqual([button.textContent, button.getAttribute('title'), action.textContent, action.getAttribute('aria-label')], full);
+    }
+    button.childNodes[0].nodeValue = 'New content from host';
+    tr.setLanguage('en', doc);
+    assert.equal(button.textContent, 'New content from host');
+    assert.equal(action.textContent, 'Delete Skill');
+    assert.equal(action.getAttribute('aria-label'), 'Open Plugin');
+    assert.equal(tr.collectionReady, false);
+    tr.destroy();
+  } finally { globalThis.NodeFilter = old; globalThis.fetch = fetchBefore; }
+});
+
+test('collector-facing lookup excludes nested controls in protected roots and fails closed without a pack', () => {
+  const { doc, body, makeEl, NodeFilter } = createMiniDom();
+  const old = globalThis.NodeFilter;
+  globalThis.NodeFilter = NodeFilter;
+  try {
+    const custom = makeEl('div', { className: 'private-plugin' });
+    const ctl = makeEl('button', { text: 'Synthetic Label' });
+    custom.append(ctl);
+    body.append(custom);
+    const tr = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+    assert.equal(tr.hasSourceTranslation('Synthetic Label'), true);
+    tr.setLanguage('zh-CN', doc);
+    assert.equal(tr.collectionReady, true);
+    assert.equal(tr.isCollectionExcluded(ctl), false);
+    assert.equal(tr.hasSourceTranslation('Synthetic Label'), false);
+    assert.equal(tr.hasSourceTranslation('Branch'), true);
+    assert.equal(tr.hasSourceTranslation('2 files changed'), true);
+    assert.equal(tr.hasSourceTranslation('to have the agent generate a plan.'), true);
+    tr.setExtraOptOut(['.private-plugin'], doc);
+    assert.equal(tr.isCollectionExcluded(ctl), true);
+    assert.equal(tr.isCollectionExcluded({ closest() { throw Error(); } }), true);
+    tr.destroy();
+  } finally { globalThis.NodeFilter = old; }
+});

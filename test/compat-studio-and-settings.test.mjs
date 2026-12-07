@@ -772,6 +772,10 @@ test('Settings and /customizations Skills section mounts compact translate pill 
   dialog.setAttribute('role', 'dialog');
   const hiddenSec = buildSkillsSection('hidden-skill', 'Hidden tab English description that must not mount.', true);
   const visibleSec = buildSkillsSection('agy-customizations', 'Comprehensive guide and reference for Antigravity.', false);
+  const termRow = mkNode('div');
+  const termLabel = mkText('Pull request');
+  termRow.appendChild(termLabel);
+  visibleSec.descText.parentElement.parentElement.appendChild(termRow);
   dialog.appendChild(hiddenSec.tabPane);
   dialog.appendChild(visibleSec.tabPane);
   doc.body.appendChild(dialog);
@@ -784,7 +788,7 @@ test('Settings and /customizations Skills section mounts compact translate pill 
     getComputedStyle: (el) => ({ display: el?.style?.display || 'block', visibility: el?.style?.visibility || 'visible' }),
     fetch: async (url) => {
       fetchCalls.push(String(url));
-      return { ok: true, status: 200, json: async () => [[['Antigravity 自定义系统的完整指南与参考。']]] };
+      return { ok: true, status: 200, json: async () => [[['Antigravity 自定义系统的完整指南与参考。\n拉取请求']]] };
     },
     AbortController,
     MutationObserver: class { observe() {} disconnect() {} },
@@ -824,6 +828,14 @@ test('Settings and /customizations Skills section mounts compact translate pill 
     assert.equal(visibleSec.slugText.nodeValue, 'agy-customizations', 'Skill slug name must never be translated');
     assert.equal(visibleSec.descText.nodeValue, 'Antigravity 自定义系统的完整指南与参考。');
     assert.match(btn.innerHTML, /显示原文/);
+
+    assert.equal(termLabel.nodeValue, '拉取请求');
+    sandbox.__agClaudeStudio.refreshConfig({ translationDepth: 'keep-terms' });
+    assert.equal(termLabel.nodeValue, 'Pull request');
+    assert.equal(visibleSec.descText.nodeValue, 'Antigravity 自定义系统的完整指南与参考。');
+    sandbox.__agClaudeStudio.refreshConfig({ translationDepth: 'full' });
+    assert.equal(termLabel.nodeValue, '拉取请求');
+    assert.equal(fetchCalls.length, 1, 'depth changes only re-display the cached result');
 
     // Click again to restore original English description
     btn.click();
@@ -897,7 +909,7 @@ test('Studio Settings groups and single-open accordion keep exactly one section 
   assert.equal(api.SETTINGS_RAIL_DIVIDER_BEFORE.has('telemetry'), true);
   const byId = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.keys]));
   const subById = Object.fromEntries(api.GROUP_DEFS.map((g) => [g.id, g.subgroups || []]));
-  assert.deepEqual(Array.from(byId.translation), ['language', 'pluginPageTranslate']);
+  assert.deepEqual(Array.from(byId.translation), ['language', 'translationDepth', 'pluginPageTranslate']);
   assert.deepEqual(Array.from(byId.thought), ['thoughtTranslate', 'thoughtAutoTranslate', 'thoughtAutoExpand']);
   assert.deepEqual(Array.from(byId.labs), []);
   assert.deepEqual(Array.from(byId.basics), ['pinRightPane', 'palette', 'homeLayout', 'sidebarCompact']);

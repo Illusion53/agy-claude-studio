@@ -89,6 +89,7 @@ flowchart TD
 - 渲染层 CSS 清单：`src/cdp.js` → `STYLE_PARTS`
 - Studio 模板与前端清单：`sidecars/studio/server/html-bundle.mjs` → `STUDIO_TEMPLATE_PATH`、`STUDIO_STYLE_PARTS`、`STUDIO_SCRIPT_PARTS`
 - 构建与热同步白名单：`scripts/build-installer.mjs`（自动复用 `RUNTIME_PARTS`、`STYLE_PARTS` 并递归收集 `sidecars/studio/`）
+- 维护者离线词条检查：`scripts/extract-ui-strings.mjs --bundle <本地包.js>` 只读扫描明确指定的 React JS 包，与简体中文词库及现有匹配规则比较；不执行包代码、不联网，输出待人工核对的 JSON 或 Markdown。它不是安装包运行时资源。
 
 ---
 
@@ -191,6 +192,7 @@ flowchart TD
 - `sidecars/studio/server/html-bundle.mjs` — `STUDIO_TEMPLATE_PATH` / `STUDIO_STYLE_PARTS` / `STUDIO_SCRIPT_PARTS` 清单与单次偏移替换拼装器 `readStudioHtml()`。
 - `sidecars/studio/server/studio-status.mjs` — 控制室状态汇总、配置热保存/重置与宿主重启接口。
 - `sidecars/studio/server/cdp-bridge.mjs` — 控制室经 CDP 调用宿主窗口（打开用量面板、发送脚本输出、侧边提问）。
+- 「收集未翻译 UI」只在用户点击后发起同源鉴权请求。检查器仅从可确认的宿主界面区域提取合规内容，先排除正文、工作区和第三方保护区，再返回去重后的本地结果；复制和导出不自动上传。
 - `sidecars/studio/server/host-services.mjs` — 宿主服务、调试端口与代理环境状态探测。
 - `sidecars/studio/server/updater.mjs` — 检查 GitHub Release、执行在线自更新与 `requiresBackendRestart` 判定。
 - `sidecars/studio/server/sync-apis.mjs` — 词库包同步/重置、翻译保护名单同步与元素周期表更新 API。

@@ -363,7 +363,10 @@
           label.appendChild(desc);
           row.appendChild(label);
 
-          if (!options) {
+          if (key === 'translationDepth') {
+            row.classList.add('is-stacked');
+            row.appendChild(buildDepthControl(options, cfg.translationDepth || 'full', labelText));
+          } else if (!options) {
             const sw = document.createElement('label');
             sw.className = 'switch';
             const cb = document.createElement('input');
@@ -637,6 +640,7 @@
             body.appendChild(buildAiTranslateClearKeyRow());
           }
         }
+        if (group.id === 'translation') body.appendChild(buildUiStringCollector(t.collector));
         sec.appendChild(body);
         container.appendChild(sec);
       }

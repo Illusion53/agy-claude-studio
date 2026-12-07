@@ -122,7 +122,7 @@
         id: 'translation',
         iconKey: 'translation',
         titleKey: 'grpTranslation',
-        keys: ['language', 'pluginPageTranslate'],
+        keys: ['language', 'translationDepth', 'pluginPageTranslate'],
       },
       {
         id: 'telemetry',

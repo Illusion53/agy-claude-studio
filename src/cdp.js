@@ -140,6 +140,7 @@ const CURRENT_CONFIG_SCHEMA_VERSION = 3;
 const DEFAULT_CONFIG = {
   configSchemaVersion: CURRENT_CONFIG_SCHEMA_VERSION,
   language: 'zh-CN',
+  translationDepth: 'full',
   palette: 'claude',
   glassEffect: true,
   sidebarGlassOpacity: 100,
@@ -192,6 +193,7 @@ const DEFAULT_CONFIG = {
 // Shared declarative schema consumed by inject.js and installer build manifests.
 const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
+  translationDepth: ['full', 'keep-terms'],
   palette: ['obsidian', 'obsidian-dark', 'claude', 'claude-dark', 'host'],
   glassEffect: 'boolean',
   homeLayout: ['studio', 'classic', 'off'],
@@ -806,9 +808,10 @@ function isInjectableTarget(t) {
   return isAntigravityPageTarget(t);
 }
 
-async function listPages(port) {
+async function listPages(port, { redirect = 'follow' } = {}) {
   const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
     signal: AbortSignal.timeout(2000),
+    redirect,
   });
   const targets = await res.json();
   return targets.filter(isInjectableTarget);
