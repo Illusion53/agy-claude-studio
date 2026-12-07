@@ -79,6 +79,40 @@ function shortTitle(page) {
   return t.length > 60 ? t.slice(0, 57) + '...' : t;
 }
 
+// Both standalone --watch and the MCP watcher use this bridge. Provider settings stay in Node.
+async function handleThoughtTranslateBinding(session, msg, trustedSource, executionContextId, host = require('./cdp')) {
+  const requestId = String(msg.requestId || '').slice(0, 100);
+  if (!requestId || session.closed || !await trustedSource(executionContextId, true)) return;
+  const reply = async (fields) => {
+    if (!session.closed) {
+      await session.evaluate(`window.__agClaudeStudio?.onAiTranslateResult?.(${JSON.stringify({ requestId, ...fields })})`).catch(() => {});
+    }
+  };
+  try {
+    const cfg = host.readConfig();
+    if (!host.isThoughtTranslateAllowed(cfg)) return reply({ ok: false, error: 'thought_translate_disabled' });
+    await reply({ ack: true });
+    if (session.closed) return;
+    const aiCorePath = require.resolve('./ai-translate-core.js');
+    const mtime = fs.statSync(aiCorePath).mtimeMs;
+    if (globalThis.__agCsAiCoreMtime && globalThis.__agCsAiCoreMtime !== mtime) delete require.cache[aiCorePath];
+    globalThis.__agCsAiCoreMtime = mtime;
+    // Only accept translation input from the host. Ignore any renderer-supplied endpoint or key.
+    const result = await require(aiCorePath).translateText({
+      text: typeof msg.text === 'string' ? msg.text.slice(0, 12000) : '',
+      targetLang: typeof msg.targetLang === 'string' && msg.targetLang.trim()
+        ? msg.targetLang.trim().slice(0, 32) : cfg.language || 'zh-CN',
+      scene: msg.scene === 'long' ? 'long' : 'thought',
+      force: Boolean(msg.force),
+      pluginDataDir: host.PLUGIN_DATA_DIR || host.STATE_DIR,
+    });
+    const { ok, translatedText, provider, modelUsed, cached, latencyMs, fallbackReason, error } = result;
+    await reply({ ok, translatedText, provider, modelUsed, cached, latencyMs, fallbackReason, error });
+  } catch {
+    await reply({ ok: false, error: 'translate_failed' });
+  }
+}
+
 async function injectOnce({ log: outLog = log } = {}) {
   const enabled = cdpApi.createWatcherEnabledReader();
   if (!enabled()) {
@@ -448,6 +482,10 @@ async function watch({
         if (name !== SETTING_BINDING || entry.retired) return;
         try {
           const msg = JSON.parse(payload);
+          if (msg?.action === 'translateText') {
+            await handleThoughtTranslateBinding(session, msg, trustedSource, executionContextId);
+            return;
+          }
           const fileAction = msg?.action === 'fileLinkAction';
           if ((fileAction || msg?.key === 'fileLinkContextMenu') && !await trustedSource(executionContextId, fileAction)) return;
           if (msg && msg.action === 'syncPeriodicElements') {
@@ -747,6 +785,7 @@ module.exports = {
   acquireLock,
   applyPageScripts,
   retirePageScripts,
+  handleThoughtTranslateBinding,
   updateConfigSetting: cdpApi.updateConfigSetting,
   injectOnce,
   launchWithCdp,

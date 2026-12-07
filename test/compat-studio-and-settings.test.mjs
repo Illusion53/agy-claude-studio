@@ -1057,3 +1057,138 @@ test('configSchemaVersion v2->v3 enables pinRightPane once on v1 upgrade while r
     }
   }
 });
+
+test('Studio custom provider: edit locally, test the current draft, save and explicitly clear only its key', async (t) => {
+  const { getAiTranslateConfigApi, saveAiTranslateConfigApi, testAiTranslateApi } = await import('../sidecars/studio/main.mjs');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cs-provider-ui-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const ctx = { dataDir, env: {}, language: 'zh-CN' };
+  const calls = [];
+  const outbound = [];
+  const toasts = [];
+  const dummyKey = 'custom-test-value';
+  const routes = {
+    read: () => getAiTranslateConfigApi(ctx),
+    save: (draft) => saveAiTranslateConfigApi(draft, ctx),
+    test: (draft) => testAiTranslateApi(draft, {
+      ...ctx,
+      fetchImpl: async (url, options) => {
+        outbound.push({ url: String(url), options });
+        return Response.json({ choices: [{ message: { content: '测试译文' } }] });
+      },
+    }),
+  };
+  assert.equal(routes.save({ apiKey: 'studio-test-value' }).ok, true);
+
+  // Exercise actual input/change/click listeners and Sidecar APIs, without a
+  // browser dependency or network. The test renderer only needs these DOM methods.
+  const make = (tag) => {
+    const attrs = new Map();
+    const handlers = new Map();
+    return {
+      tag, children: [], style: {}, classList: { add() {}, toggle() {} },
+      setAttribute(k, v) { attrs.set(k, v); }, getAttribute(k) { return attrs.get(k); },
+      append(...nodes) { for (const node of nodes) this.appendChild(node); },
+      appendChild(node) { node.parentElement = this; this.children.push(node); },
+      replaceChild(node, old) { node.parentElement = this; this.children[this.children.indexOf(old)] = node; },
+      addEventListener(type, handler) { handlers.set(type, handler); },
+      fire(type) { handlers.get(type)?.({ preventDefault() {}, stopPropagation() {} }); },
+      querySelector() { return null; },
+    };
+  };
+  const root = make('div');
+  const vmCtx = {
+    currentConfig: { language: 'en' },
+    AI_TR_DEFAULT_MODELS: ['gemma-4-26b-a4b-it'],
+    document: {
+      createElement: make,
+      querySelector: (sel) => sel === '#sections .ai-tr-card' ? root.children[0] : null,
+    },
+    showToast: (msg) => toasts.push(msg),
+    apiFetch: async (url, options) => {
+      const name = url.split('/').pop();
+      const payload = JSON.parse(options.body);
+      calls.push({ name, payload });
+      const response = await routes[name](payload);
+      return { json: async () => response };
+    },
+  };
+  const api = vm.runInNewContext(readSettingsScript('translation.js') +
+    '\n({ buildAiTranslateCard, loadAiTranslateConfig, state: aiTrState })', vmCtx);
+  root.appendChild(api.buildAiTranslateCard());
+  await api.loadAiTranslateConfig();
+  const walk = (n) => [n, ...n.children.flatMap(walk)];
+  const find = (fn) => walk(root).find(fn);
+  const byId = (id) => find((n) => n.id === id);
+  const input = (id, value) => { const n = byId(id); n.value = value; n.fire('input'); };
+  const choose = (id) => { const n = find((el) => el.type === 'radio' && el.value === id); n.checked = true; n.fire('change'); };
+  const click = async (text) => {
+    const n = find((el) => el.tag === 'button' && el.textContent === text);
+    assert.ok(n && !n.hidden && !n.disabled, text);
+    n.fire('click');
+    await new Promise(setImmediate);
+  };
+
+  input('ai-tr-api-key', 'unused-studio-draft');
+  choose('openai-compatible');
+  assert.equal(byId('ai-tr-model-primary'), undefined);
+  assert.equal(byId('ai-tr-api-key').value, '');
+  assert.equal(byId('ai-tr-api-key').type, 'password');
+  input('ai-tr-endpoint', 'http://127.0.0.1:8000/v1/');
+  input('ai-tr-custom-model', 'example/index:local');
+  assert.deepEqual(calls.map((c) => c.name), ['read']);
+  assert.equal(outbound.length, 0);
+
+  await click('Test');
+  const keylessPayload = { provider: 'openai-compatible', customPrompt: '', openaiBaseUrl: 'http://127.0.0.1:8000/v1/', openaiModel: 'example/index:local' };
+  assert.deepEqual(calls.at(-1), { name: 'test', payload: keylessPayload });
+  assert.equal(outbound.length, 1);
+  assert.equal(outbound[0].url, 'http://127.0.0.1:8000/v1/chat/completions');
+  assert.equal(new Headers(outbound[0].options.headers).has('Authorization'), false);
+  assert.equal(api.state.testResult?.modelUsed, 'example/index:local');
+  assert.equal(routes.read().config.provider, 'ai-studio'); // Test did not save.
+
+  input('ai-tr-api-key', dummyKey);
+  await click('Save');
+  assert.deepEqual(calls.at(-1).payload, { ...keylessPayload, openaiApiKey: dummyKey });
+  assert.equal(outbound.length, 1);
+  assert.equal(byId('ai-tr-api-key').value, '');
+  assert.equal(walk(root).some((n) => String(n.textContent || '').includes(dummyKey)), false);
+  assert.equal(JSON.stringify(toasts).includes(dummyKey), false);
+  assert.equal(routes.read().config.hasKey, true);
+
+  await click('Save');
+  assert.equal('openaiApiKey' in calls.at(-1).payload, false); // Blank means unchanged.
+  assert.equal(routes.read().config.hasKey, true);
+  input('ai-tr-custom-model', 'unsaved-model');
+  await click('Clear Key');
+  assert.deepEqual(calls.at(-1).payload, { provider: 'openai-compatible', clearKey: true });
+  assert.equal(routes.read().config.openaiModel, 'example/index:local');
+  assert.equal(byId('ai-tr-custom-model').value, 'unsaved-model');
+  assert.equal(routes.read().config.openaiKeyMasked, '');
+  assert.ok(routes.read().config.aiStudioKeyMasked);
+
+  input('ai-tr-api-key', dummyKey);
+  input('ai-tr-endpoint', 'http://localhost:9000/v1');
+  assert.equal(byId('ai-tr-api-key').value, '', 'Editing a destination discards a pending key');
+  input('ai-tr-api-key', dummyKey);
+  choose('ai-studio');
+  assert.equal(byId('ai-tr-api-key').value, '');
+  assert.equal(byId('ai-tr-custom-model'), undefined);
+  await click('Save');
+  for (const prop of ['openaiApiKey', 'openaiModel', 'openaiBaseUrl', 'apiKey']) {
+    assert.equal(prop in calls.at(-1).payload, false);
+  }
+  assert.equal(outbound.length, 1, 'Only the explicit Test click contacted a provider');
+});
+
+test('the rendered thought mode description includes the native Detailed setting hint in every locale', () => {
+  const texts = vm.runInNewContext(readSettingsScript('localization.js') + '\nTEXTS', {});
+  for (const [lang, expected] of Object.entries({
+    en: /Detailed.*Settings → Appearance → Conversation/, 'zh-CN': /设置 → 外观 → 对话.*详细/,
+    'zh-TW': /設定 → 外觀 → 對話.*詳細/, yue: /設定 → 外觀 → 對話.*詳細/, ja: /設定 → 外観 → 会話.*詳細/,
+  })) {
+    assert.match(texts[lang].items.thoughtTranslate[1], expected);
+  }
+  assert.match(readSettingsScript('settings-form.js'), /segDesc\.textContent = [^;]*descText/);
+});

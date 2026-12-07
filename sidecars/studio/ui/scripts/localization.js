@@ -271,7 +271,7 @@
         items: {
           language: ['界面语言', '切换全局界面语言，自动保留代码与对话原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['插件市场一键翻译', '在插件市场列表与详情页顶部嵌入谷歌翻译，点击即可翻译并支持切回原文（不消耗模型额度）'],
-          thoughtTranslate: ['思考摘要按需翻译', '在「思考了 X 秒」标题右侧显示快捷翻译按钮，点击后译为当前界面语言，默认不自动发请求'],
+          thoughtTranslate: ['思考摘要按需翻译', '如果看不到思考摘要，可在 Antigravity 的「设置 → 外观 → 对话」中选择「详细」。'],
           thoughtAutoTranslate: ['自动翻译思考摘要', '思考块展开且思考完成后自动翻译为当前界面语言'],
           thoughtAutoExpand: ['默认展开思考过程', '保持思考过程展开，便于连续阅读译文'],
           homeLayout: ['首页布局', '新会话首页样式：用量看板 / 经典居中 / 原生', [['studio', '用量看板'], ['classic', '经典居中'], ['off', '原生首页']]],
@@ -466,7 +466,7 @@
         items: {
           language: ['介面語言', '切換全域介面語言，自動保留程式碼與對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['外掛市場一鍵翻譯', '在外掛市場列表與詳情頁頂部嵌入 Google 翻譯，點擊即可翻譯並切回原文（不消耗模型額度）'],
-          thoughtTranslate: ['思考摘要按需翻譯', '在「思考了 X 秒」標題右側顯示快捷翻譯按鈕，點擊後譯為目前介面語言，預設不自動發送請求'],
+          thoughtTranslate: ['思考摘要按需翻譯', '若看不到思考摘要，可在 Antigravity 的「設定 → 外觀 → 對話」選擇「詳細」。'],
           thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開且思考完成後自動翻譯為目前介面語言'],
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，便於連續閱讀譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
@@ -661,7 +661,7 @@
         items: {
           language: ['介面語言', '切換全介面語言，自動保留代碼同對話原文', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['外掛市場一鍵翻譯', '喺外掛市場列表同詳情頁頂部嵌入 Google 翻譯，撳一下就譯得仲可以切返原文（唔扣模型額度）'],
-          thoughtTranslate: ['思考摘要按需翻譯', '喺「思考了 X 秒」標題右邊顯示快捷翻譯掣，撳一下就譯成目前介面語言，預設唔會自動發請求'],
+          thoughtTranslate: ['思考摘要按需翻譯', '如果睇唔到思考摘要，可以喺 Antigravity 嘅「設定 → 外觀 → 對話」揀「詳細」。'],
           thoughtAutoTranslate: ['自動翻譯思考摘要', '思考區塊展開兼思考完成後自動譯成目前介面語言'],
           thoughtAutoExpand: ['預設展開思考過程', '保持思考過程展開，方便連續睇譯文'],
           homeLayout: ['首頁版面', '新對話首頁樣式：用量看板 / 經典置中 / 原生', [['studio', '用量看板'], ['classic', '經典置中'], ['off', '原生首頁']]],
@@ -856,7 +856,7 @@
         items: {
           language: ['Interface Language', 'Global UI localization while keeping code and chat intact', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['Marketplace Google Translate', 'Embed an on-demand Google Translate pill on Plugin Marketplace list & detail pages (zero model tokens)'],
-          thoughtTranslate: ['On-Demand Thought Translation', 'Show a compact translate button beside "Thought for Xs" headers to translate into the UI language on click'],
+          thoughtTranslate: ['On-Demand Thought Translation', 'If thought summaries aren’t visible, choose Detailed in Antigravity’s Settings → Appearance → Conversation.'],
           thoughtAutoTranslate: ['Auto-Translate Thought Summaries', 'Automatically translate expanded, completed thought blocks into the UI language'],
           thoughtAutoExpand: ['Auto-Expand Thoughts', 'Keep thought summaries open for continuous translated reading'],
           homeLayout: ['Home Layout', 'New-chat home style: Usage Dashboard / Classic / Native', [['studio', 'Usage Dashboard'], ['classic', 'Classic'], ['off', 'Native']]],
@@ -1051,7 +1051,7 @@
         items: {
           language: ['表示言語', 'コードと本文を保護しつつ UI 全体を 5 言語化', [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']]],
           pluginPageTranslate: ['マーケットプレイス翻訳', 'プラグイン市場の一覧・詳細ページ上部に Google 翻訳ボタンを配置（クリック時のみ翻訳・トークン消費なし）'],
-          thoughtTranslate: ['思考サマリーオンデマンド翻訳', '「Thought for Xs」見出しの右側に翻訳ボタンを表示し、クリック時に現在の表示言語へ翻訳します'],
+          thoughtTranslate: ['思考サマリーオンデマンド翻訳', '思考サマリーが見えないときは、Antigravity の「設定 → 外観 → 会話」で「詳細」を選べます。'],
           thoughtAutoTranslate: ['思考サマリー自動翻訳', '展開済みかつ完了した思考ブロックを自動的に表示言語へ翻訳します'],
           thoughtAutoExpand: ['思考プロセスを自動展開', '思考サマリーを開いたままにし、訳文を続けて読みやすくします'],
           homeLayout: ['ホームレイアウト', '新規チャット画面：使用量ダッシュボード / クラシック / 標準', [['studio', '使用量ボード'], ['classic', 'クラシック'], ['off', '標準']]],

@@ -55,4 +55,5 @@ description: >-
   2. 在**插件市场**和**「设置 → 技能」**页面顶部点击 **「翻译此页」** 可按需一键翻译并秒切原文；
   3. 遇到其他插件被误翻，随时说「帮我把 XX 加入翻译保护名单」（触发 `studio-translation-protect`）；遇到样式没生效、更新超时或非 TUN 代理问题，随时说「帮我诊断 Claude Studio」（触发 `studio-doctor`）。
 - 告诉用户下次可直接在 Antigravity 对话里输入 `@Claude Studio`（`@[plugin:agy-claude-studio]`），接着用自然语言说明要改的设置或要排查的问题。
+- 若用户想翻译思考摘要，可提示在 Antigravity 的「设置 → 外观 → 对话」选择「详细」（Detailed），以显示可展开的思考块。无需改动其他宿主设置。
 - 若用户在第 3 题勾选了「手机推送提醒」，立即询问是否现在接着用 `studio-notify` 配好手机推送。

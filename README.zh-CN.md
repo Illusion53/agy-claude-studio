@@ -82,7 +82,7 @@ flowchart LR
 | 模型与交互 | Gemini 4 元素周期表模型选择器（支持 AI Studio 同步）、编排模式快捷开关、双风格 60fps 思考强度滑块、`/compact` 5 套预设与 `/btw` 无感令牌切换 |
 | 对话与步骤流 | 消息级会话分支（Fork）与侧栏分支标记、消息流步骤卡片与「已运行」折叠头统计摘要、对话本地文件链接右键菜单（打开 / 资源管理器定位 / 复制路径） |
 | 配额与上下文 | 5h / 7d 双窗口同心圆环与互补双环指示器、被动读取本地配额缓存、额度耗尽后自动退避重试与统一限额卡片 |
-| 本地化与翻译 | 5 语种全局界面汉化（`zh-CN` / `en` 内置，`zh-TW` / `yue` / `ja` 按需校验下载）、思考过程三态翻译（可选自备 Gemini API Key）、插件市场与技能页按需翻译胶囊 |
+| 本地化与翻译 | 5 语种全局界面汉化（`zh-CN` / `en` 内置，`zh-TW` / `yue` / `ja` 按需校验下载）、思考摘要三态翻译（Google AI Studio 或自定义 OpenAI 兼容端点）、插件市场与技能页按需翻译胶囊 |
 | 工具与推送 | 本地 Node / Python / Shell 脚本工具箱（内置 Antigravity 更新日志抓取与翻译）、8 渠道长任务手机推送（Server酱 / Bark / ntfy / 飞书 / 钉钉 / 企微 / Telegram / Webhook） |
 | 挂件与技能 | 19 状态像素小螃蟹 Clawd、Gemini 娘加载动效，以及 `studio-setup` / `studio-doctor` / `studio-notify` / `studio-translation-protect` 4 项对话向导技能 |
 
@@ -150,8 +150,10 @@ curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/ins
 | `effortSliderStyle` | `'chatgpt'` | 思考强度滑块风格（`'chatgpt'` \| `'claude'` \| `'off'`） |
 | `compactPreset` | `'clean'` | `/compact` 默认预设（`'empty'` \| `'clean'` \| `'dev'` \| `'continue'` \| `'custom'`） |
 | `ringMode` / `nativeContextRing` | `'quota'` / `'auto'` | 右下角双窗口配额/上下文圆环与宿主原生圆环互补策略 |
-| `thoughtTranslate` | `true` | 思考过程摘要按需翻译（默认点击触发，支持自备 Gemini API Key） |
+| `thoughtTranslate` | `true` | 可展开的思考摘要按需翻译，默认点击触发 |
 | `quotaAutoRetry` | `true` | 配额耗尽自动退避重试与统一限额卡片 |
+
+如果看不到可展开的思考摘要，可在 Antigravity 的**设置 → 外观 → 对话**中选择**详细**（Detailed）。使用本地模型时，在 Studio 的思考翻译设置中选择「OpenAI 兼容」，填入端点和模型名称；服务不需要认证时，API Key 留空即可。
 
 全部 48 项配置键、本地数据隔离规则与小螃蟹 Clawd 互动表见 [配置参考](docs/configuration.md)。
 

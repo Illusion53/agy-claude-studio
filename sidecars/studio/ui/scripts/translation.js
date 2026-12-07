@@ -41,7 +41,7 @@
       saving: false,
       testing: false,
       dirty: false,
-      keyRevealed: false,
+      savedConfig: null,
       apiKeyInput: '',
       config: {
         hasKey: false,
@@ -51,7 +51,9 @@
         fallbackModel: 'gemma-4-31b-it',
         longTextModel: 'gemini-3.5-flash-lite',
         customPrompt: '',
-        autoTranslateThoughts: false,
+        provider: 'ai-studio',
+        openaiBaseUrl: '',
+        openaiModel: '',
       },
       models: AI_TR_DEFAULT_MODELS.slice(),
       testResult: null,
@@ -60,15 +62,20 @@
     function getAiTrCopy(lang = currentConfig.language || 'zh-CN') {
       if (lang === 'en') {
         return {
-          title: 'AI Studio Engine',
+          title: 'Translation provider',
+          customSub: 'Use the model name from your service. A key is only needed if the service requires one.',
+          customProvider: 'OpenAI-compatible',
+          endpoint: 'Base URL or endpoint',
+          customModel: 'Model name',
+          noKey: 'No key',
+          invalidEndpoint: 'Use an HTTPS URL, or HTTP on a local address, without credentials, a query or a fragment.',
+          invalidModel: 'Enter the model name from your service (up to 256 characters).',
           sub: 'Optional key for higher-quality translation; uses Google Translate when unset',
           pillKey: 'Key Saved',
           pillEnv: 'Env Key',
           pillFallback: 'Google Translate',
           keyLabel: 'API Key',
           keyHint: 'Local only',
-          keyEnvHint: 'Using env key',
-          keyPlaceholderNew: 'AIzaSy...',
           keyPlaceholderSaved: 'Enter new key to replace',
           primaryModel: 'Primary Model',
           fallbackModel: 'Fallback Model',
@@ -91,7 +98,7 @@
           btnSave: 'Save',
           btnSaving: 'Saving...',
           btnClearKey: 'Clear Key',
-          savedToast: 'AI Studio settings saved',
+          savedToast: 'Translation settings saved',
           clearedToast: 'API key cleared',
           saveErr: (msg) => `Save failed: ${msg}`,
           testErr: (msg) => `Test failed: ${msg}`,
@@ -101,15 +108,20 @@
       }
       if (lang === 'ja') {
         return {
-          title: 'AI Studio 精翻エンジン',
+          title: '翻訳サービス',
+          customSub: 'サービス側のモデル名を入力します。認証が不要なら API キーは空欄で使えます。',
+          customProvider: 'OpenAI 互換',
+          endpoint: 'ベース URL またはエンドポイント',
+          customModel: 'モデル名',
+          noKey: 'キーなし',
+          invalidEndpoint: 'HTTPS またはローカルの HTTP URL を入力してください。認証情報、クエリ、フラグメントは使えません。',
+          invalidModel: 'サービス側のモデル名を 256 文字以内で入力してください。',
           sub: '未設定時は Google 翻訳を自動で使用します',
           pillKey: 'Key 設定済',
           pillEnv: '環境変数',
           pillFallback: 'Google 翻訳',
           keyLabel: 'API Key',
           keyHint: 'ローカル保存',
-          keyEnvHint: '環境変数を使用中',
-          keyPlaceholderNew: 'AIzaSy...',
           keyPlaceholderSaved: '新しい Key を入力して更新',
           primaryModel: '主力モデル',
           fallbackModel: '代替モデル',
@@ -132,7 +144,7 @@
           btnSave: '保存',
           btnSaving: '保存中...',
           btnClearKey: 'Key 削除',
-          savedToast: 'AI Studio 設定を保存しました',
+          savedToast: '翻訳設定を保存しました',
           clearedToast: 'API Key を削除しました',
           saveErr: (msg) => `保存失敗: ${msg}`,
           testErr: (msg) => `テスト失敗: ${msg}`,
@@ -142,15 +154,20 @@
       }
       if (lang === 'zh-TW' || lang === 'yue') {
         return {
-          title: 'AI Studio 精翻引擎',
+          title: '翻譯服務',
+          customSub: '請填寫服務提供的模型名稱。若服務不需驗證，API Key 可留空。',
+          customProvider: 'OpenAI 相容',
+          endpoint: '基礎網址或端點',
+          customModel: '模型名稱',
+          noKey: '無 Key',
+          invalidEndpoint: '請填寫 HTTPS 或本機／區網 HTTP 網址，不含登入資訊、查詢參數或片段。',
+          invalidModel: '請填寫服務提供的模型名稱，最多 256 個字元。',
           sub: '未配置時自動使用 Google 翻譯',
           pillKey: '已配置 Key',
           pillEnv: '環境變數',
           pillFallback: 'Google 翻譯',
           keyLabel: 'API Key',
           keyHint: '僅存本機',
-          keyEnvHint: '已使用環境變數',
-          keyPlaceholderNew: 'AIzaSy...',
           keyPlaceholderSaved: '輸入新 Key 以替換',
           primaryModel: '主力模型',
           fallbackModel: '備選模型',
@@ -173,7 +190,7 @@
           btnSave: '儲存',
           btnSaving: '儲存中...',
           btnClearKey: '清除 Key',
-          savedToast: 'AI Studio 設定已儲存',
+          savedToast: '翻譯設定已儲存',
           clearedToast: '已清除 API Key',
           saveErr: (msg) => `儲存失敗：${msg}`,
           testErr: (msg) => `測試失敗：${msg}`,
@@ -182,15 +199,20 @@
         };
       }
       return {
-        title: 'AI Studio 精翻引擎',
+        title: '翻译服务',
+        customSub: '填写服务提供的模型名称。如果服务不需要认证，API Key 可留空。',
+        customProvider: 'OpenAI 兼容',
+        endpoint: '基础 URL 或端点',
+        customModel: '模型名称',
+        noKey: '无 Key',
+        invalidEndpoint: '请输入 HTTPS 或本机／局域网 HTTP 地址，不含登录信息、查询参数或片段。',
+        invalidModel: '请输入服务提供的模型名称，最多 256 个字符。',
         sub: '未配置时自动使用 Google 翻译',
         pillKey: '已配置 Key',
         pillEnv: '环境变量',
         pillFallback: 'Google 翻译',
         keyLabel: 'API Key',
         keyHint: '仅存本机',
-        keyEnvHint: '已使用环境变量',
-        keyPlaceholderNew: 'AIzaSy...',
         keyPlaceholderSaved: '输入新 Key 以替换',
         primaryModel: '主力模型',
         fallbackModel: '备选模型',
@@ -213,7 +235,7 @@
         btnSave: '保存',
         btnSaving: '保存中...',
         btnClearKey: '清除 Key',
-        savedToast: 'AI Studio 设置已保存',
+        savedToast: '翻译设置已保存',
         clearedToast: '已清除 API Key',
         saveErr: (msg) => `保存失败：${msg}`,
         testErr: (msg) => `测试失败：${msg}`,
@@ -249,20 +271,21 @@
       keyName.textContent = copy.keyLabel;
       const keyDesc = document.createElement('div');
       keyDesc.className = 'row-desc';
-      keyDesc.textContent = aiTrState.config?.keyMasked || copy.statusReady;
+      keyDesc.textContent = (aiTrState.savedConfig || aiTrState.config).keyMasked || copy.pillKey;
       keyLbl.append(keyName, keyDesc);
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'ai-tr-btn danger';
       clearBtn.disabled = aiTrState.saving || aiTrState.testing;
       clearBtn.textContent = copy.btnClearKey;
-      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true, provider: (aiTrState.savedConfig || aiTrState.config).provider }));
       keyRow.append(keyLbl, clearBtn);
       return keyRow;
     }
 
     function hasClearableAiTrKey() {
-      return Boolean(aiTrState.config?.hasKey && !aiTrState.config?.hasEnvKey);
+      const saved = aiTrState.savedConfig || aiTrState.config;
+      return Boolean(saved?.hasKey && !saved?.hasEnvKey);
     }
 
     function refreshAiTranslateCardInPlace() {
@@ -290,56 +313,74 @@
     async function loadAiTranslateConfig({ silent = true } = {}) {
       if (aiTrState.loading) return;
       aiTrState.loading = true;
+      refreshAiTranslateCardInPlace();
       try {
         const res = await apiFetch('/api/ai-translate/read', { body: '{}' });
         const data = await res.json();
         if (data && data.config) {
-          aiTrState.config = {
-            ...aiTrState.config,
-            ...data.config,
-          };
+          aiTrState.savedConfig = data.config;
+          aiTrState.config = { ...aiTrState.config, ...data.config };
         }
         if (Array.isArray(data?.models) && data.models.length) {
           aiTrState.models = normalizeAiTrModels(data.models);
         }
         aiTrState.loaded = true;
-        refreshAiTranslateCardInPlace();
       } catch (err) {
         if (!silent) showToast(getAiTrCopy().saveErr(err.message));
       } finally {
         aiTrState.loading = false;
+        refreshAiTranslateCardInPlace();
       }
     }
 
-    async function saveAiTranslateConfig({ clearKey = false } = {}) {
-      if (aiTrState.saving) return;
+    // Send only the selected provider’s fields. A missing key preserves the stored
+    // credential for that endpoint; only Clear Key deliberately removes one.
+    function buildAiTrPayload() {
+      const cfg = aiTrState.config;
+      const key = aiTrState.apiKeyInput.trim();
+      const payload = { provider: cfg.provider, customPrompt: cfg.customPrompt };
+      if (cfg.provider === 'openai-compatible') {
+        payload.openaiBaseUrl = cfg.openaiBaseUrl.trim();
+        payload.openaiModel = cfg.openaiModel.trim();
+        if (key) payload.openaiApiKey = key;
+      } else {
+        payload.model = cfg.model;
+        payload.fallbackModel = cfg.fallbackModel;
+        payload.longTextModel = cfg.longTextModel;
+        if (key) payload.apiKey = key;
+      }
+      return payload;
+    }
+
+    function aiTrErrorText(code, copy) {
+      if (code === 'invalid_openai_endpoint') return copy.invalidEndpoint;
+      if (code === 'invalid_openai_model') return copy.invalidModel;
+      return code;
+    }
+
+    async function saveAiTranslateConfig({ clearKey = false, provider = aiTrState.config.provider } = {}) {
+      if (aiTrState.saving || aiTrState.testing || aiTrState.loading) return;
       const copy = getAiTrCopy();
       aiTrState.saving = true;
       refreshAiTranslateCardInPlace();
       try {
-        const payload = {
-          apiKey: clearKey ? '' : aiTrState.apiKeyInput.trim(),
-          clearKey: Boolean(clearKey),
-          model: aiTrState.config.model || 'gemma-4-26b-a4b-it',
-          fallbackModel: typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel : '',
-          longTextModel: aiTrState.config.longTextModel || 'gemini-3.5-flash-lite',
-          customPrompt: typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '',
-          autoTranslateThoughts: Boolean(aiTrState.config.autoTranslateThoughts),
-        };
+        const payload = clearKey ? { provider, clearKey: true } : buildAiTrPayload();
         const res = await apiFetch('/api/ai-translate/save', { body: JSON.stringify(payload) });
         const data = await res.json();
         if (!data || data.ok === false) {
           throw new Error(data?.error || 'save_failed');
         }
         if (data.config) {
-          aiTrState.config = { ...aiTrState.config, ...data.config };
+          aiTrState.savedConfig = data.config;
+          if (!clearKey || !aiTrState.dirty) aiTrState.config = { ...aiTrState.config, ...data.config };
         }
         aiTrState.apiKeyInput = '';
-        aiTrState.dirty = false;
+        aiTrState.testResult = null;
+        if (!clearKey) aiTrState.dirty = false;
         aiTrState.loaded = true;
         showToast(clearKey ? copy.clearedToast : copy.savedToast);
       } catch (err) {
-        showToast(copy.saveErr(err.message || 'unknown'));
+        showToast(copy.saveErr(aiTrErrorText(err.message || 'unknown', copy)));
       } finally {
         aiTrState.saving = false;
         refreshAiTranslateCardInPlace();
@@ -347,18 +388,13 @@
     }
 
     async function testAiTranslateConfig() {
-      if (aiTrState.testing) return;
+      if (aiTrState.testing || aiTrState.saving || aiTrState.loading) return;
       const copy = getAiTrCopy();
       aiTrState.testing = true;
       aiTrState.testResult = null;
       refreshAiTranslateCardInPlace();
       try {
-        const payload = {
-          apiKey: aiTrState.apiKeyInput.trim(),
-          model: aiTrState.config.model || 'gemma-4-26b-a4b-it',
-          fallbackModel: typeof aiTrState.config.fallbackModel === 'string' ? aiTrState.config.fallbackModel : '',
-          customPrompt: typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '',
-        };
+        const payload = buildAiTrPayload();
         const res = await apiFetch('/api/ai-translate/test', { body: JSON.stringify(payload) });
         const data = await res.json();
         if (!data || data.ok === false) {
@@ -369,8 +405,8 @@
         } else {
           aiTrState.testResult = {
             ok: true,
-            provider: String(data.provider || 'ai-studio'),
-            modelUsed: String(data.modelUsed || data.model || payload.model),
+            provider: String(data.provider || payload.provider),
+            modelUsed: String(data.modelUsed || data.model || payload.openaiModel || payload.model),
             latencyMs: Number(data.latencyMs || 0),
             sampleText: String(data.sampleOriginal || data.sampleText || data.sourceText || ''),
             translatedText: String(data.sampleTranslated || data.translatedText || ''),
@@ -388,104 +424,7 @@
       }
     }
 
-    function buildAiTranslateCard() {
-      const copy = getAiTrCopy();
-      const card = document.createElement('div');
-      card.className = 'ai-tr-card';
-
-      const head = document.createElement('div');
-      head.className = 'ai-tr-head';
-
-      const headTop = document.createElement('div');
-      headTop.className = 'ai-tr-head-top';
-
-      const title = document.createElement('div');
-      title.className = 'ai-tr-title';
-      title.textContent = copy.title;
-
-      const headRight = document.createElement('div');
-      headRight.className = 'ai-tr-head-right';
-      const pill = document.createElement('span');
-      pill.className = 'ai-tr-status-pill';
-      if (aiTrState.config.hasKey) {
-        pill.classList.add('is-ready');
-        pill.textContent = copy.pillKey;
-      } else if (aiTrState.config.hasEnvKey) {
-        pill.classList.add('is-ready');
-        pill.textContent = copy.pillEnv;
-      } else {
-        pill.textContent = copy.pillFallback;
-      }
-      headRight.appendChild(pill);
-      headTop.append(title, headRight);
-
-      const sub = document.createElement('div');
-      sub.className = 'ai-tr-sub';
-      sub.textContent = copy.sub;
-
-      head.append(headTop, sub);
-
-      const body = document.createElement('div');
-      body.className = 'ai-tr-body';
-
-      // API Key input with inline masked status & eye toggle
-      const keyField = document.createElement('div');
-      keyField.className = 'ai-tr-field';
-      const keyHead = document.createElement('div');
-      keyHead.className = 'ai-tr-field-head';
-      const keyLbl = document.createElement('label');
-      keyLbl.className = 'ai-tr-field-label';
-      keyLbl.setAttribute('for', 'ai-tr-api-key');
-      keyLbl.textContent = copy.keyLabel;
-      const keyHint = document.createElement('span');
-      keyHint.className = 'ai-tr-field-hint' + (aiTrState.config.hasKey ? ' is-mono' : '');
-      keyHint.textContent = aiTrState.config.hasKey
-        ? (aiTrState.config.keyMasked || '****')
-        : aiTrState.config.hasEnvKey
-        ? copy.keyEnvHint
-        : copy.keyHint;
-      keyHead.append(keyLbl, keyHint);
-
-      const inputWrap = document.createElement('div');
-      inputWrap.className = 'notify-input-wrap has-eye';
-      const inp = document.createElement('input');
-      inp.id = 'ai-tr-api-key';
-      inp.className = 'notify-input';
-      inp.type = aiTrState.keyRevealed ? 'text' : 'password';
-      inp.autocomplete = 'off';
-      inp.spellcheck = false;
-      inp.placeholder = aiTrState.config.hasKey ? copy.keyPlaceholderSaved : copy.keyPlaceholderNew;
-      inp.value = aiTrState.apiKeyInput;
-      inp.addEventListener('input', () => {
-        aiTrState.apiKeyInput = inp.value;
-        aiTrState.dirty = true;
-      });
-      inp.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          void saveAiTranslateConfig({ clearKey: false });
-        }
-      });
-
-      const eye = document.createElement('button');
-      eye.type = 'button';
-      eye.className = 'notify-eye-btn';
-      eye.title = 'Show / Hide';
-      const syncEye = () => {
-        eye.innerHTML = aiTrState.keyRevealed
-          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>'
-          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-      };
-      syncEye();
-      eye.addEventListener('click', () => {
-        aiTrState.keyRevealed = !aiTrState.keyRevealed;
-        inp.type = aiTrState.keyRevealed ? 'text' : 'password';
-        syncEye();
-      });
-      inputWrap.append(inp, eye);
-      keyField.append(keyHead, inputWrap);
-      body.appendChild(keyField);
-
+    function appendAiStudioModelFields(body, copy, markDirty) {
       // Model selectors (clean single-column stack)
       const modelGrid = document.createElement('div');
       modelGrid.className = 'ai-tr-model-grid';
@@ -591,7 +530,7 @@
               onChange(selectedVal);
               syncHint(selectedVal);
               renderOptions();
-              aiTrState.dirty = true;
+              markDirty();
               updateChainPreview();
             });
             menu.appendChild(optBtn);
@@ -645,6 +584,143 @@
       );
       updateChainPreview();
       body.append(modelGrid, chainBox);
+    }
+
+    function buildAiTranslateCard() {
+      const copy = getAiTrCopy();
+      const card = document.createElement('div');
+      card.className = 'ai-tr-card';
+
+      const cfg = aiTrState.config;
+      const custom = cfg.provider === 'openai-compatible';
+      const saved = aiTrState.savedConfig || {};
+      const markDirty = () => {
+        aiTrState.dirty = true;
+        aiTrState.testResult = null;
+        card.querySelector('.ai-tr-test-res')?.remove();
+      };
+      const head = document.createElement('div');
+      head.className = 'ai-tr-head';
+      const headTop = document.createElement('div');
+      headTop.className = 'ai-tr-head-top';
+      const title = document.createElement('div');
+      title.id = 'ai-tr-provider-label';
+      title.className = 'ai-tr-title';
+      title.textContent = copy.title;
+      const pill = document.createElement('span');
+      pill.className = 'ai-tr-status-pill';
+      headTop.append(title, pill);
+
+      const body = document.createElement('fieldset');
+      body.className = 'ai-tr-body';
+      body.disabled = aiTrState.loading || aiTrState.saving || aiTrState.testing;
+      body.setAttribute('aria-labelledby', title.id);
+      const providers = document.createElement('div');
+      providers.className = 'ai-tr-providers';
+      for (const [id, name] of [['ai-studio', 'Google AI Studio'], ['openai-compatible', copy.customProvider]]) {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'ai-tr-provider';
+        radio.value = id;
+        radio.checked = cfg.provider === id;
+        radio.addEventListener('change', () => {
+          if (!radio.checked || cfg.provider === id) return;
+          cfg.provider = id;
+          aiTrState.apiKeyInput = '';
+          markDirty();
+          refreshAiTranslateCardInPlace();
+          document.querySelector('.ai-tr-providers input:checked')?.focus();
+        });
+        const caption = document.createElement('span');
+        caption.textContent = name;
+        label.append(radio, caption);
+        providers.appendChild(label);
+      }
+      const sub = document.createElement('div');
+      sub.className = 'ai-tr-sub';
+      sub.textContent = custom ? copy.customSub : copy.sub;
+      head.appendChild(headTop);
+      body.append(providers, sub);
+
+      const makeField = (id, label, type, value, placeholder) => {
+        const field = document.createElement('div');
+        field.className = 'ai-tr-field';
+        const fieldHead = document.createElement('div');
+        fieldHead.className = 'ai-tr-field-head';
+        const lab = document.createElement('label');
+        lab.className = 'ai-tr-field-label';
+        lab.setAttribute('for', id);
+        lab.textContent = label;
+        const input = document.createElement('input');
+        input.id = id;
+        input.className = 'notify-input';
+        input.type = type;
+        input.spellcheck = false;
+        input.autocomplete = type === 'password' ? 'new-password' : 'off';
+        input.value = value;
+        input.placeholder = placeholder;
+        fieldHead.appendChild(lab);
+        field.append(fieldHead, input);
+        return { field, fieldHead, input };
+      };
+
+      const key = makeField('ai-tr-api-key', copy.keyLabel, 'password', aiTrState.apiKeyInput, '');
+      const keyHint = document.createElement('span');
+      keyHint.className = 'ai-tr-field-hint';
+      key.fieldHead.appendChild(keyHint);
+      key.input.addEventListener('input', () => {
+        aiTrState.apiKeyInput = key.input.value;
+        markDirty();
+      });
+      key.input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          void saveAiTranslateConfig();
+        }
+      });
+
+      if (custom) {
+        const url = makeField('ai-tr-endpoint', copy.endpoint, 'url', cfg.openaiBaseUrl, 'http://127.0.0.1:8000/v1');
+        url.input.maxLength = 2048;
+        url.input.addEventListener('input', () => {
+          cfg.openaiBaseUrl = url.input.value;
+          // A replacement credential typed for another URL must not travel with it.
+          aiTrState.apiKeyInput = key.input.value = '';
+          syncKeyStatus();
+          markDirty();
+        });
+        const model = makeField('ai-tr-custom-model', copy.customModel, 'text', cfg.openaiModel, 'Index-Translate');
+        model.input.maxLength = 256;
+        model.input.addEventListener('input', () => {
+          cfg.openaiModel = model.input.value;
+          markDirty();
+        });
+        body.append(url.field, model.field);
+      }
+      if (!custom) {
+        // As before, reveal only what the user typed, never the stored credential.
+        const inputWrap = document.createElement('div');
+        inputWrap.className = 'notify-input-wrap has-eye';
+        const eye = document.createElement('button');
+        eye.type = 'button';
+        eye.className = 'notify-eye-btn';
+        eye.title = 'Show / Hide';
+        const syncEye = () => {
+          eye.innerHTML = key.input.type === 'text'
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>'
+            : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+        };
+        syncEye();
+        eye.addEventListener('click', () => {
+          key.input.type = key.input.type === 'text' ? 'password' : 'text';
+          syncEye();
+        });
+        inputWrap.append(key.input, eye);
+        key.field.appendChild(inputWrap);
+      }
+      body.appendChild(key.field);
+      if (!custom) appendAiStudioModelFields(body, copy, markDirty);
 
       // Optional custom translation style prompt
       const promptField = document.createElement('div');
@@ -668,7 +744,7 @@
       promptArea.value = typeof aiTrState.config.customPrompt === 'string' ? aiTrState.config.customPrompt : '';
       promptArea.addEventListener('input', () => {
         aiTrState.config.customPrompt = promptArea.value;
-        aiTrState.dirty = true;
+        markDirty();
       });
 
       const presetsRow = document.createElement('div');
@@ -686,7 +762,7 @@
         chip.addEventListener('click', () => {
           aiTrState.config.customPrompt = pText;
           promptArea.value = pText;
-          aiTrState.dirty = true;
+          markDirty();
           promptArea.focus();
         });
         presetsRow.appendChild(chip);
@@ -714,15 +790,27 @@
 
       actions.append(saveBtn, testBtn);
 
-      if (hasClearableAiTrKey()) {
-        const clearBtn = document.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.className = 'ai-tr-btn danger';
-        clearBtn.disabled = aiTrState.saving || aiTrState.testing;
-        clearBtn.textContent = copy.btnClearKey;
-        clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
-        actions.appendChild(clearBtn);
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ai-tr-btn danger';
+      clearBtn.textContent = copy.btnClearKey;
+      clearBtn.addEventListener('click', () => void saveAiTranslateConfig({ clearKey: true }));
+      actions.appendChild(clearBtn);
+
+      function syncKeyStatus() {
+        // Never display a saved key hint beside an edited destination. The server
+        // decides whether equivalent URL forms resolve to the same endpoint.
+        const editedUrl = custom && cfg.openaiBaseUrl.trim() !== (saved.openaiBaseUrl || '');
+        const mask = custom ? saved.openaiKeyMasked : saved.aiStudioKeyMasked;
+        const envOnly = !custom && saved.aiStudioHasEnvKey;
+        pill.hidden = Boolean(editedUrl && mask);
+        pill.classList.toggle('is-ready', Boolean(mask && !editedUrl));
+        pill.textContent = envOnly ? copy.pillEnv : mask ? copy.pillKey : custom ? copy.noKey : copy.pillFallback;
+        keyHint.textContent = !editedUrl && mask ? mask : copy.keyHint;
+        key.input.placeholder = !editedUrl && mask ? copy.keyPlaceholderSaved : '';
+        clearBtn.hidden = !mask || envOnly || editedUrl;
       }
+      syncKeyStatus();
       body.appendChild(actions);
 
       // Test result box
@@ -750,7 +838,7 @@
             resBox.appendChild(out);
           }
         } else {
-          resBox.textContent = copy.testErr(aiTrState.testResult.error || 'unknown');
+          resBox.textContent = copy.testErr(aiTrErrorText(aiTrState.testResult.error || 'unknown', copy));
         }
         body.appendChild(resBox);
       }

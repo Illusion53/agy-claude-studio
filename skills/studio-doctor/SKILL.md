@@ -12,6 +12,8 @@ description: >-
 
 按顺序执行只读排查，定位真正病因后再动手修复：
 
+如果只是看不到思考摘要的翻译按钮，先看 Antigravity 的「设置 → 外观 → 对话」是否为「详细」（Detailed）。翻译按钮依附在宿主可展开的思考块上；没有思考块时，不必先查 API Key 或测试连接。
+
 1. **检查安装与配置完整性**：
    - 确认插件目录（`~/.gemini/config/plugins/agy-claude-studio`）关键文件齐全（`plugin.json`、`src/cdp.js`、`src/inject.js`、`src/ui-runtime.js`、`src/style.css`、`src/i18n-core.js`、`src/i18n-locales.js`、`sidecars/studio/main.mjs`）。
    - 检查 `~/.gemini/antigravity/plugin_data/agy-claude-studio/config.json` 是否为合法 JSON，必要时用 `src/cdp.js` 的 `sanitizeConfig` 检查字段合法性（切勿丢失用户配置）。

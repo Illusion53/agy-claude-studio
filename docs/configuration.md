@@ -16,6 +16,7 @@ Everyday preferences can be toggled live in **Claude Studio → Settings** and p
 | --- | --- |
 | `config.json` | 界面主题、交互与功能开关（当前 Schema：`configSchemaVersion: 3`） |
 | `notify.json` | 手机推送渠道与 Webhook 密钥（严格隔离，不写入 `config.json`，不注入渲染进程） |
+| `ai-translate.json` | 思考翻译服务、模型与可选的独立密钥 / Thought translation provider, models and optional provider-specific keys |
 | `notify-state.json` | 手机推送运行时状态记录 |
 | `scripts.json` | 「工具」页自定义脚本列表（自定义脚本文件保存在 `scripts/ops/`） |
 | `i18n-packs/` | 按需下载并通过 SHA-256 校验的多语种离线语言包缓存 |
@@ -24,7 +25,7 @@ Everyday preferences can be toggled live in **Claude Studio → Settings** and p
 
 The **Main conversations only** push setting (`suppressChildNotifications` in `notify.json`) defaults to on, including existing files without the key. Turn it off to allow recognized child-session notifications, subject to the other push settings.
 
-思考过程翻译配置的 AI Studio API Key 同样隔离保存在本地数据目录中，不会写入前端页面。
+已保存的翻译密钥不会返回到设置表单，也不写入可导出的普通配置。 / Saved translation keys are never returned to the form or included in ordinary settings exports.
 
 ---
 
@@ -90,15 +91,23 @@ The **Main conversations only** push setting (`suppressChildNotifications` in `n
 
 | 配置键 / Key | 可选值 / Values | 默认值 / Default | 说明 / Description |
 | --- | --- | --- | --- |
-| `thoughtTranslate` | `boolean` | `true` | 思考过程摘要按需翻译开关（三态切换，可选自备 Gemini API Key） / Thought summary translation |
+| `thoughtTranslate` | `boolean` | `true` | 思考过程摘要按需翻译开关（三态切换） / Thought summary translation |
 | `thoughtAutoTranslate` | `boolean` | `false` | 思考块生成后自动翻译（默认关闭，避免静默外发请求） / Auto-translate thought blocks |
-| `thoughtAutoExpand` | `boolean` | `true` | 思考过程翻译后自动展开展示 / Auto-expand translated thought blocks |
+| `thoughtAutoExpand` | `boolean` | `true` | 自动翻译时保持思考块展开 / Keep thought blocks open in Auto mode |
 | `pluginPageTranslate` | `boolean` | `true` | 插件市场与「设置 → 技能」页按需翻译胶囊 / Marketplace & Skills on-demand translate pills |
 | `i18nIgnoreSelectors` | `string[]` | `[]` | *(由 `studio-translation-protect` 技能或 `config.json` 管理)* 自定义免翻译 CSS 选择器 / Custom protected CSS selectors |
 | `receivePrerelease` | `boolean` | `false` | 订阅测试版（prerelease）更新并解锁「实验」栏功能 / Opt in to beta channel & Labs features |
 | `pollIntervalMs` | `number` | `2500` | *(高级 `config.json` 项)* 内置 HUD 轮询间隔（毫秒） / Built-in HUD poll interval (ms) |
 | `autoRelaunchWithCdp` | `boolean` | `true` | *(仅独立 CLI 守护模式)* 未检测到 CDP 时自动带参数重启 / Standalone CLI watcher auto-relaunch |
 | `exitOnHostClose` | `boolean` | `false` | *(仅独立 CLI 守护模式)* 宿主退出时自动结束守护进程 / Standalone CLI watcher exit on host close |
+
+#### 自定义思考翻译服务 / Custom thought translation provider
+
+如果没有可展开的思考块，可在 Antigravity 的**设置 → 外观 → 对话**中选择**详细**。在 Studio 的思考翻译设置中选择「OpenAI 兼容」，填写服务的基础 URL（例如 `http://127.0.0.1:8000/v1`）或完整的 `/chat/completions` 端点，再填写服务实际部署的模型名称。服务不需要密钥时可留空。切换端点不会把原有密钥带到新端点。
+
+If thought blocks aren’t visible, choose **Detailed** in Antigravity’s **Settings → Appearance → Conversation**. In Studio’s thought translation settings, choose **OpenAI-compatible** and enter your service’s URL and model name. For example, a locally served Index-Translate model might use `http://127.0.0.1:8000/v1`; for Ollama, vLLM or OpenRouter, use the model ID served by that instance. Use HTTPS for remote services; HTTP is supported for loopback and private network addresses. Leave the key blank for a keyless service. On a saved endpoint, a blank key field leaves its key unchanged; **Clear Key** removes it.
+
+Selecting or saving a provider doesn’t test it. **Test** sends a fixed sample using the current fields without saving them. Thought text is sent on click by default, or automatically if you turn on Auto mode.
 
 ---
 

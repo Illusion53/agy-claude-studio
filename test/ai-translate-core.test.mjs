@@ -553,12 +553,12 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
       get childElementCount() {
         return this.children.length;
       },
-      getElementsByTagName(targetTag) {
-        const want = String(targetTag || '').toUpperCase();
+      querySelectorAll(selector) {
+        const tags = new Set(selector.toUpperCase().split(','));
         const out = [];
         const walk = (n) => {
           for (const ch of n._rawChildren || n.children || []) {
-            if (ch.tagName === want) out.push(ch);
+            if (tags.has(ch.tagName)) out.push(ch);
             walk(ch);
           }
         };
@@ -621,7 +621,7 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   assert.equal(snap1.hash, api.hashThoughtText(snap1.text));
   assert.equal(childrenReads, 1);
 
-  // Cache hit: O(1) textContent + structural signature check only, zero DOM walk.
+  // Cache hit: native text + ordered tag signature only; no recursive JS extraction.
   const snap2 = api.getThoughtSourceSnapshot(mdRoot);
   assert.deepEqual(snap2, snap1);
   assert.equal(childrenReads, 1, 'cached snapshot must not re-walk DOM children');
@@ -649,6 +649,21 @@ test('extractThoughtSourceText avoids cloneNode and getThoughtSourceSnapshot cac
   const s2 = api.getThoughtSourceSnapshot(structRoot);
   assert.equal(s2.text, '`foo`');
   assert.notEqual(s2.hash, s1.hash);
+
+  // Nested siblings reorder under one wrapper. Raw text, top-level child count and
+  // totals of each tag stay identical, but the inline vs. preformatted payload changes.
+  const inline = makeNode('p', [makeNode('code', [txt('same')])]);
+  const pre = makeNode('pre', [makeNode('code', [txt('same')])]);
+  const wrap = makeNode('div', [inline, pre]);
+  const orderRoot = makeNode('div', [wrap]);
+  const before = api.getThoughtSourceSnapshot(orderRoot);
+  wrap.children.reverse();
+  wrap.childNodes.reverse();
+  assert.equal(orderRoot.textContent, 'samesame');
+  const after = api.getThoughtSourceSnapshot(orderRoot);
+  assert.equal(before.text, '`same`\n\nsame');
+  assert.equal(after.text, 'same\n\n`same`');
+  assert.notEqual(after.hash, before.hash);
 
   // Fallback non-block extraction collapses excess newlines and strips style/script.
   const fallbackRoot = makeNode('div', [
@@ -725,8 +740,10 @@ test('thoughtTranslate runtime and watcher bridge enforce thoughtTranslate switc
   assert.match(runtimeSrc, /if \(cfg\.thoughtTranslate === false && typeof teardownThoughtTranslate === 'function'\)/);
 
   const watcherSrc = fs.readFileSync(new URL('../src/watcher-core.js', import.meta.url), 'utf8');
-  assert.ok(watcherSrc.includes('const strictSource = fileAction || translateAction;'), 'translateText must use strict document origin check');
-  assert.ok(watcherSrc.includes('isThoughtTranslateAllowed'), 'watcher bridge must delegate translateText gate to hot-reloadable cdp.isThoughtTranslateAllowed');
+  const cliSrc = fs.readFileSync(new URL('../src/inject.js', import.meta.url), 'utf8');
+  for (const source of [watcherSrc, cliSrc]) {
+    assert.match(source, /msg\?\.action === 'translateText'\)\s*\{\s*await handleThoughtTranslateBinding\(session, msg, trustedSource, executionContextId\)/);
+  }
   assert.equal(cdp.isThoughtTranslateAllowed({ receivePrerelease: false, thoughtTranslate: true }), true);
   assert.equal(cdp.isThoughtTranslateAllowed({ receivePrerelease: true, thoughtTranslate: false }), false);
 

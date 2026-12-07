@@ -172,7 +172,7 @@ async function testNotifyApi(
 }
 
 function getAiTranslateConfigApi({ dataDir = resolveAiTranslateDir(), env = process.env } = {}) {
-  const config = aiTranslateCore.readAiTranslateConfig(dataDir);
+  const config = aiTranslateCore.readAiTranslateConfig(dataDir, { strict: true });
   return {
     ok: true,
     config: aiTranslateCore.toPublicAiTranslateConfig(config, env),
@@ -180,35 +180,46 @@ function getAiTranslateConfigApi({ dataDir = resolveAiTranslateDir(), env = proc
   };
 }
 
-function saveAiTranslateConfigApi(data, { dataDir = resolveAiTranslateDir(), env = process.env } = {}) {
-  const input = data && typeof data === 'object' && data.config ? data.config : data;
-  const existing = aiTranslateCore.readAiTranslateConfig(dataDir, { strict: true });
-  const patch = {};
-  if (input && typeof input === 'object') {
-    if (input.clearKey === true) {
-      patch.apiKey = '';
-    } else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
-      patch.apiKey = input.apiKey.trim();
-    } else {
-      patch.apiKey = existing.apiKey;
-    }
-    if (typeof input.model === 'string' && input.model.trim()) patch.model = input.model.trim();
-    if (typeof input.fallbackModel === 'string') {
-      patch.fallbackModel = input.fallbackModel.trim();
-    }
-    if (typeof input.longTextModel === 'string' && input.longTextModel.trim()) {
-      patch.longTextModel = input.longTextModel.trim();
-    }
-    if (typeof input.customPrompt === 'string') {
-      patch.customPrompt = input.customPrompt;
-    }
+// Both save and the explicit connection test use exactly the same unsaved draft.
+function aiTranslatePatch(input, existing, { testDraft = false } = {}) {
+  if (!input || typeof input !== 'object') return {};
+  const provider = Object.hasOwn(input, 'provider') ? input.provider : existing.provider;
+  if (provider !== 'ai-studio' && provider !== 'openai-compatible') throw new Error('invalid_provider');
+  const isCustom = provider === 'openai-compatible';
+  const keyField = isCustom ? 'openaiApiKey' : 'apiKey';
+  // Clear only the selected provider's private credential, without switching providers
+  // or committing unrelated drafts.
+  if (input.clearKey === true && !testDraft) return { [keyField]: '' };
+  const patch = { provider };
+  // A blank password entry means unchanged; a different destination invalidates the saved key in core.
+  if (input.clearKey === true) patch[keyField] = '';
+  else if (typeof input[keyField] === 'string' && input[keyField].trim()) patch[keyField] = input[keyField];
+  const fields = isCustom ? ['openaiBaseUrl', 'openaiModel'] : ['model', 'fallbackModel', 'longTextModel'];
+  for (const field of [...fields, 'customPrompt']) {
+    if (Object.hasOwn(input, field)) patch[field] = input[field];
   }
-  const saved = aiTranslateCore.writeAiTranslateConfig(dataDir, patch, true);
-  return {
-    ok: true,
-    config: aiTranslateCore.toPublicAiTranslateConfig(saved.config, env),
-    models: aiTranslateCore.AI_TRANSLATE_MODELS,
-  };
+  return patch;
+}
+
+function aiConfigError(error) {
+  return { ok: false, error: ['invalid_provider', 'invalid_openai_model', 'invalid_openai_endpoint'].includes(error.message)
+    ? error.message : 'invalid_translate_config' };
+}
+
+function saveAiTranslateConfigApi(data, { dataDir = resolveAiTranslateDir(), env = process.env } = {}) {
+  const input = data?.config || data;
+  try {
+    const existing = aiTranslateCore.readAiTranslateConfig(dataDir, { strict: true });
+    const next = aiTranslateCore.sanitizeAiTranslateConfig(aiTranslatePatch(input, existing), existing);
+    const saved = aiTranslateCore.writeAiTranslateConfig(dataDir, next, false);
+    return {
+      ok: true,
+      config: aiTranslateCore.toPublicAiTranslateConfig(saved.config, env),
+      models: aiTranslateCore.AI_TRANSLATE_MODELS,
+    };
+  } catch (error) {
+    return aiConfigError(error);
+  }
 }
 
 async function testAiTranslateApi(
@@ -223,23 +234,12 @@ async function testAiTranslateApi(
   const input = data && typeof data === 'object' && data.config ? data.config : data;
   const sampleOriginal =
     'Inspecting legacy companion assets confirms only the icon file is still required by the installer build script.';
-  const configOverride = {};
-  if (input && typeof input === 'object') {
-    if (input.clearKey === true) {
-      configOverride.apiKey = '';
-    } else if (typeof input.apiKey === 'string' && input.apiKey.trim()) {
-      configOverride.apiKey = input.apiKey.trim();
-    }
-    if (typeof input.model === 'string' && input.model.trim()) configOverride.model = input.model.trim();
-    if (typeof input.fallbackModel === 'string') {
-      configOverride.fallbackModel = input.fallbackModel.trim();
-    }
-    if (typeof input.longTextModel === 'string' && input.longTextModel.trim()) {
-      configOverride.longTextModel = input.longTextModel.trim();
-    }
-    if (typeof input.customPrompt === 'string') {
-      configOverride.customPrompt = input.customPrompt;
-    }
+  let configOverride;
+  try {
+    const existing = aiTranslateCore.readAiTranslateConfig(dataDir, { strict: true });
+    configOverride = aiTranslatePatch(input, existing, { testDraft: true });
+  } catch (error) {
+    return aiConfigError(error);
   }
   const targetLang =
     typeof input?.targetLang === 'string' && input.targetLang.trim()
@@ -250,7 +250,8 @@ async function testAiTranslateApi(
     targetLang,
     scene: 'thought',
     pluginDataDir: dataDir,
-    configOverride: Object.keys(configOverride).length ? configOverride : undefined,
+    configOverride,
+    force: true, // test current reachability, never a previous sample from cache
     fetchImpl,
     env,
   });

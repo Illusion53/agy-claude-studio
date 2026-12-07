@@ -1092,8 +1092,18 @@ function readPinnedPluginIcons(pinnedSidecarIds, opts = {}) {
 
 const FRAME_EARLY_SKIP_GUARD_JS = `const _agSkip=(()=>{const l=globalThis.location,p=(l?.protocol||'').toLowerCase();if(!p)return 0;if(/^(about|blob|data|chrome(-extension)?|devtools|vscode-webview|agy-favicon):$/.test(p))return 1;let u,sf=0;if(l.href)try{u=new URL(l.href)}catch{}const pn=l.pathname||u?.pathname||'';try{const w=globalThis.window;sf=!!w?.top&&w.top!=w}catch{sf=1}if(p=='plugin:')return!/^swarm--/i.test(l.hostname||l.host||u?.hostname||'')&&!/^plugin:\\/\\/swarm--/i.test(l.href||'');if(/^(vscode-)?file:$/.test(p))return sf||/\\.pdf$/i.test(pn);if(/^https?:$/.test(p)){if(!sf)return 0;const hs=(l.hostname||u?.hostname||'').toLowerCase();return!/^(127\\.0\\.0\\.1|localhost|::1|\\[::1\\])$/.test(hs)||!(/(^\\?|&)extension(View|Variant)(=|&|$)/i.test(u?.search||l.search||'')||/\\/c\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\\/|$)/i.test(pn))}return 0})();`;
 
+// Only renderer switches and precomputed display overrides may cross the CDP boundary.
+// In particular, never serialize credentials, endpoints, or prompts from ai-translate.json.
+const RENDERER_OVERRIDE_FIELDS = new Set(['i18nOptOutSelectors', 'periodicOverride', 'pinnedPluginIcons', 'i18nPackOverride', 'i18nPackHash']);
+
+function rendererConfig(customConfig) {
+  return Object.fromEntries(Object.entries(customConfig || readConfig()).filter(
+    ([key]) => Object.hasOwn(DEFAULT_CONFIG, key) || RENDERER_OVERRIDE_FIELDS.has(key)
+  ));
+}
+
 function buildInjectExpression(customConfig) {
-  const config = customConfig || readConfig();
+  const config = rendererConfig(customConfig);
   const css = readCss();
   const bundle = readRuntimeBundle();
   const codeHash = computeHash(bundle);
@@ -1247,7 +1257,7 @@ function buildInjectExpression(customConfig) {
 }
 
 function buildConfigScriptExpression(customConfig, expectedCodeHash) {
-  const config = customConfig || readConfig();
+  const config = rendererConfig(customConfig);
   const expectedHash = expectedCodeHash || '';
   const extraOptOut = resolveExtraI18nOptOutSelectors(config);
   const periodicOverride = readPeriodicOverride();
