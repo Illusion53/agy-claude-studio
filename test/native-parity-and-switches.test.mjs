@@ -559,8 +559,8 @@ test('Sidecar settings UI has 5-locale entries, updated groups, flat sub-rows, a
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: false }), true);
   assert.equal(api.isRowDimmed('compactPreset', { compactEnhance: true }), false);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'off' }), true);
-  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context' }), true);
-  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context-used' }), true);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context' }), false);
+  assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'context-used' }), false);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota' }), false);
   assert.equal(api.isRowDimmed('nativeContextRing', { usageStatsEnabled: true, inlineStats: true, ringMode: 'quota-used' }), false);
 
@@ -742,6 +742,11 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/data-ag-cs-logo-ink=["']?(accent|foreground)/.test(sel)) return true;
     if (/data-ag-cs-pin-sidecar=["']?studio/.test(sel)) return true;
     // Active only on JS-tagged transient states or own plugin elements
+    // Native indicator markers are only written with usage stats active and are
+    // removed when that parent turns off, even when the native ring stays visible.
+    // A native panel can be quiet only while a Studio-owned refresh is active.
+    if (/\[data-testid="context-usage-panel"\]\[data-ag-cs-native-quiet="1"\]/.test(sel)) return true;
+    if (/\[data-testid="context-usage-indicator"\]\[data-ag-cs-native-ctx-(?:pct\]|level="(?:warn|danger)"\])/.test(sel)) return true;
     if (/data-ag-cs-(dock-open|dock-solo|dock-inset|dock-dragging|dock-hidden|docked-slot|dock-aux-max|periodic-open|glass-search|caret-host|caret-typing|caret-visible|convo-crab|crab-anchor|crab-tucked|crab-lifted|home-crab-tips|home-sheet|in-home|inline-model-wrap|has-effort|has-hud-widgets|has-periodic|has-pin|has-glyph|takeover|thought-scroll|queued|quota-retry|quota-banner|quota-slot|quota-slim-active|quota-head|quota-head-has-close|quota-unwrap|quota-title|quota-no-icon|quota-body|quota-summary|quota-actions|quota-plans-hidden|quota-close|quota-trim-turn|quota-typea-hidden|gemini-loader-host|hud-compact|cjk|placeholder|rim|smooth-caret)/.test(sel)) return true;
     if (/\.ag-cs-|#ag-cs-/.test(sel)) return true;
     // Pure variable definitions on html[data-ag-cs-style] / palette="host" (no visual property mutations on host elements)

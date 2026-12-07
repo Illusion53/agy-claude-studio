@@ -750,7 +750,7 @@
     const studioRingActive = isUsageStatsEnabled() && runtime.cfg.inlineStats !== false && effRingMode !== 'off';
     const showNativeCtxRing =
       !studioRingActive ||
-      (runtime.isQuotaRingMode(effRingMode) && runtime.cfg.nativeContextRing !== 'hide' && runtime.cfg.nativeContextRing !== false);
+      (runtime.cfg.nativeContextRing !== 'hide' && runtime.cfg.nativeContextRing !== false);
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
     setHtmlAttr('data-ag-cs-logo-ink', runtime.cfg.logoInk === 'host' ? 'host' : runtime.cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', runtime.cfg.geminiLoader === false ? 'off' : 'on');

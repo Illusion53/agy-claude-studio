@@ -150,21 +150,21 @@ flowchart TD
 
 - `src/runtime/theme.js` — 主题调色板切换、宿主亮暗态同步与主题变量绑定。
 - `src/runtime/host-and-home.js` — 宿主顶栏/壳层适配、首页用量看板与字符波纹海挂载。
-- `src/runtime/composer-hud.js` — 输入区上下文用量双环 HUD 与快捷操作胶囊。
+- `src/runtime/composer-hud.js` — 输入区上下文用量双环 HUD 与快捷操作胶囊。仅显式刷新时点击当前输入框的宿主指示器；宿主挂载面板并更新 Redux，Studio 被动重绘并限时保留有效双窗，不主动调用配额 RPC。
 - `src/runtime/context-inspector.js` — 对话上下文检查器浮层与 `/compact` / `/btw` 交互协同。
 - `src/runtime/mascot-and-badges.js` — 像素小螃蟹 Clawd 渲染、协作模式徽章与对话装饰。
 - `src/runtime/effort.js` — 思考强度滑块与宿主原生选项同步。
 - `src/runtime/periodic-selector.js` — 元素周期表模型选择器弹窗与快捷键交互。
 - `src/runtime/caret-and-footer.js` — 丝滑打字光标、输入框底部信息栏与快捷预设。
 - `src/runtime/dock.js` — 独立三栏常驻 Claude Studio 侧栏与防遮挡布局。
-- `src/runtime/composer-layout.js` — 输入框布局、悬浮胶囊与窄宽响应式适配。
+- `src/runtime/composer-layout.js` — 输入框布局、主卡片/会话的小螃蟹同步、悬浮胶囊与窄宽适配。原生环读数只写属性；仅对归属明确的手动面板挂载 /compact。程序刷新短暂隐藏自己打开的面板，释放后恢复宿主控制。
 - `src/runtime/page-translation.js` — DOM 增量全局汉化与第三方区域保护跳过。
 - `src/runtime/thought-translation.js` — 思考过程卡片折叠区双语翻译与流式渲染。
 - `src/runtime/quota-retry.js` — 被动额度展示卡片与限流自动重试交互。
 - `src/runtime/stream-steps.js` — 流式工具步骤折叠条、状态汇总与对话分叉按钮。
 - `src/runtime/chat-actions.js` — 对话本地文件链接右键菜单、灯箱交互与 `FILE_MENU_CLS` 边界。
 - `src/runtime/script-output.js` — 本地脚本执行结果在对话区的浮层/卡片展示。
-- `src/ui-runtime.js` — 精简运行时总编排入口：初始化共享上下文、挂载 16 个功能域并导出 `clearRuntimeDom`。
+- `src/ui-runtime.js` — 精简运行时总编排入口：初始化共享上下文、挂载 16 个功能域并导出 `clearRuntimeDom`。`isAllFeaturesDisabled()` 以父开关判断是否休眠：`nativeContextRing` 等 HUD 偏好不独立唤醒运行时；清理同样适用于 CDP 卸载且控制器已不存在的情况。
 
 ### 3.4 渲染层样式表 (`src/style.css` + `src/styles/*.css`)
 

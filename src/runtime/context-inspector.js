@@ -19,8 +19,8 @@
     return `${(pct * length / 100).toFixed(2)} ${length.toFixed(2)}`;
   }
 
-  function quotaCircle(center, radius, pct, color, cls, bucket) {
-    const circle = `cx="${center}" cy="${center}" r="${radius}" fill="none" stroke-width="2.2"`;
+  function quotaCircle(center, radius, pct, color, cls, bucket, strokeWidth = 2.2) {
+    const circle = `cx="${center}" cy="${center}" r="${radius}" fill="none" stroke-width="${strokeWidth}"`;
     const ink = bucket ? ` data-quota-level="${bucket.level}" data-ring-window="${bucket.window}"` : '';
     return `<circle ${circle} stroke="var(--ag-cs-heat-empty)"/><circle ${circle} class="${cls}"${ink} stroke="${color}" stroke-opacity="${pct > 0 ? 1 : 0}" stroke-dasharray="${ringDasharray(radius, pct)}" stroke-linecap="round"/>`;
   }
@@ -30,7 +30,8 @@
   }
 
   function dualRingSvg({ outer, inner }, metric = 'remainingPct') {
-    return `<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">${quotaCircle(11, '8.6', outer[metric], outer.color, 'ag-cs-ring-fill ag-cs-ring-outer', outer)}${quotaCircle(11, '5.0', inner[metric], inner.color, 'ag-cs-ring-inner', inner)}</svg>`;
+    // 18px canvas; the 1.5px strokes leave 1.25px of open space between tracks.
+    return `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">${quotaCircle(9, '7.25', outer[metric], outer.color, 'ag-cs-ring-fill ag-cs-ring-outer', outer, 1.5)}${quotaCircle(9, '4.5', inner[metric], inner.color, 'ag-cs-ring-inner', inner, 1.5)}</svg>`;
   }
 
   function quotaTag(bucket, ui) {
@@ -338,7 +339,6 @@
           : runtime.quotaCacheSource === 'manual'
           ? ui.quotaSourceManual || 'Refreshed'
           : '';
-      const activeFeedback = runtime.quotaFeedback && Date.now() < runtime.quotaFeedback.until ? runtime.quotaFeedback : null;
       tabBodyHtml = `
         <div class="ag-cs-ctx-sec-head">
           <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.quotaPoolsTitle || 'Model Quota Pools Remaining')}</div>
@@ -347,7 +347,6 @@
             <button type="button" class="ag-cs-ctx-act-btn ag-cs-ctx-quota-refresh-btn${cd.inCooldown ? ' is-cooldown' : ''}" data-ctx-act="refresh-quota" title="${escapeHtml(refreshQuotaTitle)}">${escapeHtml(refreshQuotaLabel)}</button>
           </div>
         </div>
-        ${activeFeedback ? `<div class="ag-cs-ctx-quota-hint" data-kind="${escapeHtml(activeFeedback.kind || 'info')}">${escapeHtml(activeFeedback.text)}</div>` : ''}
         ${
           groups.length === 0
             ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(isQuotaRefreshing ? ui.quotaLoading || 'Loading model quota status…' : ui.quotaPassiveEmpty || 'No local quota cache yet — click refresh to fetch manually')}</div>`
@@ -395,21 +394,24 @@
 
     const tabTurnsLabel = typeof ui.tabTurnsN === 'function' ? ui.tabTurnsN(turnCount) : `Turns (${turnCount})`;
     const tabToolsLabel = typeof ui.tabToolsN === 'function' ? ui.tabToolsN(toolCount) : `Tools (${toolCount})`;
+    const activeFeedback = runtime.quotaFeedback && Date.now() < runtime.quotaFeedback.until ? runtime.quotaFeedback : null;
     const prevBodyScrollTop = pop.querySelector('.ag-cs-ctx-body')?.scrollTop || 0;
 
     pop.innerHTML = `
       <div class="ag-cs-ctx-top-bar">
-        <div class="ag-cs-ctx-title-wrap">
-          <span class="ag-cs-ctx-title">${escapeHtml(ui.popoverTitle || 'Context & Token HUD')}</span>
-          <span class="ag-cs-ctx-model-badge">${escapeHtml(modelName)}</span>
-          ${statusBadgeHtml}
+        <div class="ag-cs-ctx-top-row">
+          <div class="ag-cs-ctx-title-wrap">
+            <span class="ag-cs-ctx-title">${escapeHtml(ui.popoverTitle || 'Context & Token HUD')}</span>
+            ${statusBadgeHtml}
+          </div>
+          <div class="ag-cs-ctx-actions">
+            <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="compact" title="${escapeHtml(ui.compactBtnTitle || 'Fill /compact into composer')}">/compact</button>
+            <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="copy" title="${escapeHtml(ui.copyBtnTitle || 'Copy telemetry report')}">${escapeHtml(ui.copyBtnLabel || 'Copy')}</button>
+            <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="refresh" title="${escapeHtml(ui.refreshBtnTitle || 'Refresh telemetry')}">↻</button>
+            <button type="button" class="ag-cs-ctx-act-btn is-close" data-ctx-act="close" title="${escapeHtml(ui.closeBtnTitle || 'Close')}">×</button>
+          </div>
         </div>
-        <div class="ag-cs-ctx-actions">
-          <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="compact" title="${escapeHtml(ui.compactBtnTitle || 'Fill /compact into composer')}">/compact</button>
-          <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="copy" title="${escapeHtml(ui.copyBtnTitle || 'Copy telemetry report')}">${escapeHtml(ui.copyBtnLabel || 'Copy')}</button>
-          <button type="button" class="ag-cs-ctx-act-btn" data-ctx-act="refresh" title="${escapeHtml(ui.refreshBtnTitle || 'Refresh telemetry')}">↻</button>
-          <button type="button" class="ag-cs-ctx-act-btn is-close" data-ctx-act="close" title="${escapeHtml(ui.closeBtnTitle || 'Close')}">×</button>
-        </div>
+        <span class="ag-cs-ctx-model-badge">${escapeHtml(modelName)}</span>
       </div>
       <div class="ag-cs-ctx-hero">
         <div class="ag-cs-ctx-hero-line">
@@ -434,6 +436,7 @@
         <button type="button" role="tab" class="ag-cs-ctx-tab${runtime.activeHudTab === 'quotas' ? ' is-active' : ''}" data-ctx-tab="quotas">${escapeHtml(ui.tabQuotas || 'Quotas')}</button>
       </div>
       <div class="ag-cs-ctx-body">
+        ${activeFeedback ? `<div class="ag-cs-ctx-quota-hint" role="status" data-kind="${escapeHtml(activeFeedback.kind || 'info')}">${escapeHtml(activeFeedback.text)}</div>` : ''}
         ${tabBodyHtml}
       </div>
     `;
@@ -525,13 +528,15 @@
                   btn.setAttribute('title', resetUi.refreshBtnTitle || 'Refresh telemetry');
                 }, 2200);
               }
-            } else if (qRes.status === 'unavailable' || qRes.status === 'empty') {
+            } else if (qRes.status === 'after-turn' || qRes.status === 'enable-indicator' || qRes.status === 'panel-open') {
+              const hint = qRes.status === 'after-turn' ? curUi.quotaRefreshAfterTurn :
+                qRes.status === 'enable-indicator' ? curUi.quotaRefreshEnableIndicator : curUi.quotaRefreshPanelOpen;
+              setQuotaFeedback(hint, 'info');
+            } else if (qRes.status === 'unavailable') {
               setQuotaFeedback(
                 curUi.quotaRefreshUnavailable || 'Manual refresh is temporarily unavailable; showing local cache',
                 'info'
               );
-            } else if (qRes.status === 'error') {
-              setQuotaFeedback(curUi.actionFailedLabel || '✕ Failed', 'info');
             } else if (qRes.status === 'refreshed') {
               clearQuotaFeedback();
               scheduleSync();
@@ -542,7 +547,7 @@
           };
 
           if (act === 'refresh-quota') {
-            const qProm = refreshQuotaManually();
+            const qProm = refreshQuotaManually(card, data, cascadeId);
             if (runtime.quotaFetchPromise && runtime.openPopover === pop && pop.isConnected) {
               renderContextPopoverContent(pop, data, cascadeId);
               if (runtime.openPopoverAnchor) positionPopoverAboveAnchor(pop, runtime.openPopoverAnchor);
@@ -558,7 +563,7 @@
             });
           } else {
             const convoProm = cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null);
-            const quotaProm = refreshQuotaManually();
+            const quotaProm = refreshQuotaManually(card, data, cascadeId);
             Promise.all([convoProm, quotaProm]).then(([fresh, qRes]) => {
               if (runtime.destroyed || qRes?.status === 'aborted') return;
               applyQuotaManualOutcome(qRes);
