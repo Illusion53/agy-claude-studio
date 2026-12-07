@@ -50,7 +50,7 @@
   }
 
   function resolveEffectiveActiveInfo(activeInfo, domRunning) {
-    if (activeInfo?.isRunning || activeInfo?.isThinking) return activeInfo;
+    if (activeInfo?.hasError || activeInfo?.isRunning || activeInfo?.isThinking) return activeInfo;
     if (domRunning) {
       return { ...(activeInfo || {}), isRunning: true, isThinking: true, hasError: false };
     }

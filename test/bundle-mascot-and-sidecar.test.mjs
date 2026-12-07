@@ -1000,19 +1000,71 @@ test('syncCrab falls back to scoped DOM running signal when trajectory cache lag
     // 1. Sibling pane running must NOT trigger thinking on the idle primary conversation
     assert.equal(crab.getAttribute('data-animation'), 'idle');
 
-    // 2. When primary pane shows a stop button (even with no cached trajectory), crab immediately thinks
-    const stopBtn = makeEl('button', { attrs: { 'data-testid': 'stop-button', 'aria-label': 'Stop' } });
+    // A non-generation Cancel inside the same composer is not evidence.
+    const cancelDraft = makeEl('button', { attrs: { 'data-testid': 'cancel-draft-edit', 'aria-label': 'Cancel editing' } });
+    footer.appendChild(cancelDraft);
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(crab.getAttribute('data-animation'), 'idle', 'unrelated composer Cancel');
+    cancelDraft.remove();
+
+    // Even exact stop controls will not count under another composer or a plugin.
+    const nestedInput = makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
+    nestedInput.appendChild(makeEl('button', { attrs: { 'data-testid': 'input-cancel-button' } }));
+    convView.appendChild(nestedInput);
+    const plugin = makeEl('div', { className: 'ag-cs-pinned-dock' });
+    plugin.appendChild(makeEl('button', { attrs: { 'data-testid': 'stop-button' } }));
+    footer.appendChild(plugin);
+    const nestedPanel = makeEl('div', { className: 'grid grid-rows-[1fr]', attrs: { 'data-testid': 'running-items-panel' } });
+    convView.appendChild(nestedPanel);
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(crab.getAttribute('data-animation'), 'idle', 'nested composer, child panel and plugin do not own this run');
+    plugin.remove();
+    nestedInput.remove();
+    nestedPanel.remove();
+
+    const hiddenStop = makeEl('button', { attrs: { 'data-testid': 'input-cancel-button', 'aria-hidden': 'true' } });
+    footer.appendChild(hiddenStop);
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(crab.getAttribute('data-animation'), 'idle', 'hidden native cancel');
+    hiddenStop.remove();
+    const disabledStop = makeEl('button', { attrs: { 'data-testid': 'stop-button', 'aria-disabled': 'true' } });
+    footer.appendChild(disabledStop);
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(crab.getAttribute('data-animation'), 'idle', 'disabled native stop');
+    disabledStop.remove();
+
+    // A locale-independent native control remains sufficient when the cache lags.
+    const stopBtn = makeEl('button', { attrs: { 'data-testid': 'input-cancel-button', 'aria-label': '生成を停止' } });
     footer.appendChild(stopBtn);
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(crab.getAttribute('data-animation'), 'thinking');
 
-    // 3. After MIN_SHOW_MS, removing stop button completes the turn and triggers happy moment
+    // A DOM-only falling edge could be cancellation; don't claim a completion.
     fakeNow += 1200;
     stopBtn.remove();
     sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(crab.getAttribute('data-animation'), 'happy');
+    assert.equal(crab.getAttribute('data-animation'), 'idle');
 
-    // 4. Clean teardown
+    // React may reuse the very same card for another conversation. Reset its
+    // stage even within the minimum hold time for the old thinking animation.
+    footer.appendChild(stopBtn);
+    fakeNow += 1200;
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(crab.getAttribute('data-animation'), 'thinking');
+    convView.setAttribute('data-cascade-id', 'conv-replacement');
+    stopBtn.remove();
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    const replacement = card.querySelector('.ag-cs-crab');
+    assert.equal(replacement, crab, 'the owned node is reused, but animation state is not');
+    assert.equal(replacement.getAttribute('data-animation'), 'idle');
+
+    // Disable/re-enable, then destroy: no old animation state survives.
+    sandbox.window.__agClaudeStudio.refreshConfig({ ...cdp.DEFAULT_CONFIG, mascot: 'off' });
+    assert.equal(card.querySelector('.ag-cs-crab'), null);
+    sandbox.window.__agClaudeStudio.refreshConfig(cdp.DEFAULT_CONFIG);
+    assert.equal(card.querySelector('.ag-cs-crab').getAttribute('data-animation'), 'idle');
+
+    // Clean teardown
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.equal(card.querySelector('.ag-cs-crab'), null);
   } finally {
