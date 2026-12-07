@@ -750,7 +750,7 @@ test('style.css has zero unguarded host visual rules active when all switches ar
     if (/data-ag-cs-(dock-open|dock-solo|dock-inset|dock-dragging|dock-hidden|docked-slot|dock-aux-max|periodic-open|glass-search|caret-host|caret-typing|caret-visible|convo-crab|crab-anchor|crab-tucked|crab-lifted|home-crab-tips|home-sheet|in-home|inline-model-wrap|has-effort|has-hud-widgets|has-periodic|has-pin|has-glyph|takeover|thought-scroll|queued|quota-retry|quota-banner|quota-slot|quota-slim-active|quota-head|quota-head-has-close|quota-unwrap|quota-title|quota-no-icon|quota-body|quota-summary|quota-actions|quota-plans-hidden|quota-close|quota-trim-turn|quota-typea-hidden|gemini-loader-host|hud-compact|cjk|placeholder|rim|smooth-caret)/.test(sel)) return true;
     if (/\.ag-cs-|#ag-cs-/.test(sel)) return true;
     // Pure variable definitions on html[data-ag-cs-style] / palette="host" (no visual property mutations on host elements)
-    if (/^html\[data-ag-cs-style\](?:\[data-ag-cs-palette="host"\])?(?:\[data-ag-cs-host-theme="(?:light|dark)"\])?(?:\s*>\s*body\.(?:theme-light|light-theme|light))?$/.test(sel)) return true;
+    if (/^html\[data-ag-cs-style\](?:\[data-ag-cs-palette="host"\])?(?:\[data-ag-cs-host-theme="(?:light|dark)"\])?(?:\[data-ag-cs-quota-ring-style="(?:claude|apple)"\])?(?:\s*>\s*body\.(?:theme-light|light-theme|light))?$/.test(sel)) return true;
     return false;
   }
 
@@ -870,7 +870,7 @@ test('dormancy classification accounts for every default and config validator', 
   const disabled = vm.runInNewContext(`(${RUNTIME.slice(a, b)})`);
   const passive = ['configSchemaVersion', 'pollIntervalMs', 'autoRelaunchWithCdp', 'exitOnHostClose',
     'sidebarGlassOpacity', 'homeRipple', 'placeholderStyle', 'effortAccent',
-    'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress',
+    'inlineStats', 'ringMode', 'quotaRingStyle', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress',
     'compactPreset', 'compactCustomText',
     'pluginPageTranslate', 'translationDepth', 'i18nIgnoreSelectors', 'pinnedToolbarPlugins', 'receivePrerelease',
     'thoughtAutoTranslate', 'thoughtAutoExpand'];

@@ -85,7 +85,7 @@
       data-ag-cs-has-periodic data-ag-cs-has-pin data-ag-cs-hint-kind data-ag-cs-home data-ag-cs-home-crab-tips
       data-ag-cs-home-ripple data-ag-cs-home-sheet data-ag-cs-host-theme data-ag-cs-hud-compact
       data-ag-cs-i18n-ignore data-ag-cs-in-home data-ag-cs-inline-model-wrap data-ag-cs-lang
-      data-ag-cs-logo-ink data-ag-cs-native-quiet data-ag-cs-native-ctx-pct data-ag-cs-native-ctx-level data-ag-cs-native-ctx-ring data-ag-cs-palette data-ag-cs-periodic
+      data-ag-cs-logo-ink data-ag-cs-native-quiet data-ag-cs-native-ctx-pct data-ag-cs-native-ctx-level data-ag-cs-native-ctx-ring data-ag-cs-quota-ring-style data-ag-cs-palette data-ag-cs-periodic
       data-ag-cs-periodic-open data-ag-cs-pin-sidecar data-ag-cs-placeholder data-ag-cs-pt-key
       data-ag-cs-queued data-ag-cs-quota-actions data-ag-cs-quota-banner data-ag-cs-quota-body
       data-ag-cs-quota-chat-card data-ag-cs-quota-close data-ag-cs-quota-head data-ag-cs-quota-head-has-close

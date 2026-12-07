@@ -594,8 +594,9 @@
           ? 'danger'
           : 'warn'
         : '';
+    const ringStyle = runtime.cfg?.quotaRingStyle === 'apple' ? 'apple' : 'claude';
     const graphicKey = dual
-      ? `${dual.outer.pct}|${dual.outer.color}|${dual.inner.pct}|${dual.inner.color}|${pctRound}`
+      ? `${dual.outer.pct}|${dual.outer.color}|${dual.inner.pct}|${dual.inner.color}|${pctRound}|${ringStyle}`
       : `${pct}|${strokeColor}`;
     const ringKey = `${ring.mode}|${ringDisplay}|${lowCtxRingAttr}|${graphicKey}|${ringTitle}`;
 

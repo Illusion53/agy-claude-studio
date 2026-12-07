@@ -571,6 +571,16 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] {
   --ag-cs-quota-warn: #fbb315;
   --ag-cs-quota-danger: #f87171;
 }
+html[data-ag-cs-style][data-ag-cs-quota-ring-style="apple"] {
+  --ag-cs-quota-inner: #0d9488;
+  --ag-cs-quota-outer: #257de0;
+}
+html[data-ag-cs-style][data-ag-cs-palette="host"][data-ag-cs-host-theme="dark"][data-ag-cs-quota-ring-style="apple"],
+html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"][data-ag-cs-quota-ring-style="apple"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"][data-ag-cs-quota-ring-style="apple"] {
+  --ag-cs-quota-inner: #2dd4bf;
+  --ag-cs-quota-outer: #60a5fa;
+}
 
 /* 1f. Forced-dark neutralization of host .theme-light Prism syntax & code block styles */
 html[data-ag-cs-style][data-ag-cs-palette$="-dark"] > body.theme-light,

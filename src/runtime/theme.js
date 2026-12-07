@@ -752,6 +752,7 @@
       !studioRingActive ||
       (runtime.cfg.nativeContextRing !== 'hide' && runtime.cfg.nativeContextRing !== false);
     setHtmlAttr('data-ag-cs-native-ctx-ring', showNativeCtxRing ? 'show' : 'hide');
+    setHtmlAttr('data-ag-cs-quota-ring-style', runtime.cfg.quotaRingStyle === 'apple' ? 'apple' : 'claude');
     setHtmlAttr('data-ag-cs-logo-ink', runtime.cfg.logoInk === 'host' ? 'host' : runtime.cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
     setHtmlAttr('data-ag-cs-gemini-loader', runtime.cfg.geminiLoader === false ? 'off' : 'on');
     setHtmlAttr('data-ag-cs-sidebar', runtime.cfg.sidebarRestyle === false ? 'off' : 'on');

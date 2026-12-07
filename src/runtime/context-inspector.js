@@ -30,6 +30,9 @@
   }
 
   function dualRingSvg({ outer, inner }, metric = 'remainingPct') {
+    if (runtime.cfg?.quotaRingStyle === 'apple') {
+      return `<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">${quotaCircle(11, '8.6', outer[metric], outer.color, 'ag-cs-ring-fill ag-cs-ring-outer', outer, 2.2)}${quotaCircle(11, '5.0', inner[metric], inner.color, 'ag-cs-ring-inner', inner, 2.2)}</svg>`;
+    }
     // 18px canvas; the 1.5px strokes leave 1.25px of open space between tracks.
     return `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">${quotaCircle(9, '7.25', outer[metric], outer.color, 'ag-cs-ring-fill ag-cs-ring-outer', outer, 1.5)}${quotaCircle(9, '4.5', inner[metric], inner.color, 'ag-cs-ring-inner', inner, 1.5)}</svg>`;
   }

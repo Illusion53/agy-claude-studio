@@ -80,6 +80,7 @@ The **Main conversations only** push setting (`suppressChildNotifications` in `n
 | `usageStatsEnabled` | `boolean` | `true` | 内置用量统计总开关（关闭时不覆盖子项偏好） / Master toggle for built-in usage HUD |
 | `inlineStats` | `boolean` | `true` | *(需开启总开关)* 底栏精简统计 / Inline composer usage stats |
 | `ringMode` | `'quota'` \| `'quota-used'` \| `'context'` \| `'context-used'` \| `'off'` | `'quota'` | *(需开启总开关)* 右下角圆环指标（支持 5h/7d 双窗口配额或上下文） / Studio ring metric |
+| `quotaRingStyle` | `'claude'` \| `'apple'` | `'claude'` | 双环配额样式：`claude`（18px 暖调精修）或 `apple`（22px 经典活力青蓝） / Dual quota ring style (`claude` 18px warm or `apple` 22px vivid) |
 | `nativeContextRing` | `'auto'` \| `'hide'` | `'auto'` | Studio 圆环启用时是否并排显示宿主原生圆环 / Show the native context ring alongside the Studio quota or context ring |
 | `turnBadges` | `boolean` | `true` | *(需开启总开关)* 对话轮次 `#T` 徽章 / Conversation turn badges |
 | `hudTopBar` | `boolean` | `true` | *(需开启总开关)* 顶部精简上下文/配额状态条 / Top HUD bar |

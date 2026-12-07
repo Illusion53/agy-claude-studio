@@ -668,6 +668,10 @@ html[data-ag-cs-style][data-ag-cs-effort-slider="on"] [data-ag-cs-effort="extra"
   width: 18px;
   height: 18px;
 }
+html[data-ag-cs-quota-ring-style="apple"] .ag-cs-context-ring[data-ring-dual="1"] svg {
+  width: 22px;
+  height: 22px;
+}
 .ag-cs-ctx-quota-top svg,
 .ag-cs-hud-quota-pill svg {
   flex: none;

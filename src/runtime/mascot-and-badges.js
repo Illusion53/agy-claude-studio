@@ -957,14 +957,17 @@
       hud.row.insertBefore(btn, hud.compact);
       hud.row.setAttribute('data-hud-quota', '1');
     }
-    if (btn._agCsQuotaKey === key) return;
-    btn._agCsQuotaKey = key;
+    const ringStyle = runtime.cfg?.quotaRingStyle === 'apple' ? 'apple' : 'claude';
+    const fullKey = `${key}|${ringStyle}`;
+    if (btn._agCsQuotaKey === fullKey) return;
+    btn._agCsQuotaKey = fullKey;
     const tip = buckets.map(b => ui.quotaTipRow(b)).join('\n');
     btn.setAttribute('data-quota-tip', tip);
     btn.setAttribute('aria-label', ui.tabQuotas + ': ' + tip);
     if (runtime.quotaTipOwner === btn && runtime.quotaTip.textContent !== tip) runtime.quotaTip.textContent = tip;
-    if (btn._agCsRingCount !== buckets.length) {
-      btn._agCsRingCount = buckets.length;
+    const ringSig = `${buckets.length}|${ringStyle}`;
+    if (btn._agCsRingCount !== ringSig) {
+      btn._agCsRingCount = ringSig;
       btn.innerHTML = (windows?.isDual ? dualRingSvg(windows) : singleRingSvg(buckets[0].remainingPct, buckets[0].color, buckets[0]))
         + `<span>${compactQuotaHtml(buckets, ui)}</span>`;
       return;
@@ -1037,7 +1040,8 @@
         }
       }
       const quotaKey = buckets.map(b => `${b.window}:${b.remainingPct}:${b.resetIn}`).join('|');
-      const topKey = `${topBarMode}|${ctxRemPctRound}|${ctxUsedPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}|${runtime.cfg.hudTopBarQuota}|${remaining}|${quotaKey}`;
+      const ringStyle = runtime.cfg.quotaRingStyle === 'apple' ? 'apple' : 'claude';
+      const topKey = `${topBarMode}|${ctxRemPctRound}|${ctxUsedPctRound}|${lowCtxAttr}|${ring.remainingTokens}|${totalW}|${ring.usedTokens}|${d.sysTokens || 0}|${d.toolsTokens || 0}|${chatMsgs}|${d.toolResultsTokens || 0}|${d.overheadTokens || 0}|${draftEst.tokens}|${Math.round(d.cacheHitPct || 0)}|${topSpeed}|${lang}|${runtime.cfg.hudTopBarQuota}|${remaining}|${quotaKey}|${ringStyle}`;
       if (topBar.getAttribute('data-ag-cs-top-key') !== topKey) {
         topBar.setAttribute('data-ag-cs-top-key', topKey);
         const hud = topBar._agCsHud;

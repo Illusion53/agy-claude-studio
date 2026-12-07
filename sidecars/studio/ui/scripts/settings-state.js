@@ -1,6 +1,7 @@
     const HUD_CHILD_KEYS = new Set([
       'inlineStats',
       'ringMode',
+      'quotaRingStyle',
       'nativeContextRing',
       'turnBadges',
       'hudTopBar',
@@ -128,7 +129,7 @@
         id: 'telemetry',
         iconKey: 'telemetry',
         titleKey: 'grpTelemetry',
-        keys: ['usageStatsEnabled', 'inlineStats', 'ringMode', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress'],
+        keys: ['usageStatsEnabled', 'inlineStats', 'ringMode', 'quotaRingStyle', 'nativeContextRing', 'turnBadges', 'hudTopBar', 'hudTopBarMode', 'hudTopBarQuota', 'hudBottomBar', 'hudRimProgress'],
       },
       {
         id: 'thought',

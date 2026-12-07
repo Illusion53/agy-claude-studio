@@ -287,11 +287,28 @@ test('passive cache updates both HUDs and the open quota tab; toggling and remov
     env.sandbox.__agClaudeStudio.refreshConfig(cfg);
     await waitFor(() => pill()?.textContent.includes('7d 72%'), 'restored quota HUD');
     verifySvg(pill());
+    const docEl = env.sandbox.document.documentElement;
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'claude');
+    env.sandbox.__agClaudeStudio.refreshConfig({ ...cfg, quotaRingStyle: 'apple' });
+    await waitFor(() => ring()?.querySelector('svg')?.getAttribute('viewBox') === '0 0 22 22', 'apple 22px dual ring');
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'apple');
+    for (const el of [ring(), pill()]) {
+      assert.equal(el.querySelector('svg').getAttribute('viewBox'), '0 0 22 22');
+      assert.equal(el.querySelector('.ag-cs-ring-outer').getAttribute('r'), '8.6');
+      assert.equal(el.querySelector('.ag-cs-ring-outer').getAttribute('stroke-width'), '2.2');
+      assert.equal(el.querySelector('.ag-cs-ring-inner').getAttribute('r'), '5.0');
+    }
+    env.sandbox.__agClaudeStudio.refreshConfig({ ...cfg, quotaRingStyle: 'claude' });
+    await waitFor(() => ring()?.querySelector('svg')?.getAttribute('viewBox') === '0 0 18 18', 'back to claude 18px dual ring');
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), 'claude');
+    verifySvg(ring());
+    verifySvg(pill());
     pill().dispatch('click');
     assert.ok(pop());
     pill().dispatch('focus');
     assert.ok(floating());
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
+    assert.equal(docEl.getAttribute('data-ag-cs-quota-ring-style'), null);
     assert.equal(floating(), null);
     assert.equal(env.body.querySelectorAll('.ag-cs-hud-quota-pill, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar').length, 0);
     assert.equal(env.getStoreSubscribersCount(), 0);
