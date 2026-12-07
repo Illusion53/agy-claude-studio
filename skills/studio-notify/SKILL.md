@@ -40,3 +40,5 @@ description: >-
    - 是否开启了 `onlyFullyIdle` 而此时仍有子代理或后台任务在运行？
    - 是否为用户手动点击停止（命中 `skipUserCanceled`）或处于 `cooldownSec`（默认 20s）冷却窗口内？
 4. 查看 `PLUGIN_DATA/notify-state.json` 中的最近一次投递状态，或直接触发一次测试推送定位 HTTP 状态码与接口返回信息，给出明确修复建议。若推送 Telegram / 海外 Webhook 在 Windows 非 TUN 环境下超时，提示补齐 `HTTP_PROXY`、`HTTPS_PROXY`、`NODE_USE_ENV_PROXY=1` 与 `NO_PROXY=localhost,127.0.0.1,::1`（或开启 TUN 模式）。
+
+完成配置或排障时，附上 [Claude Studio](sidecar://agy-claude-studio/studio/) 控制室入口（设置 → 手机推送）。告诉用户下次可输入 `@Claude Studio`（`@[plugin:agy-claude-studio]`）再说要配置的渠道或没收到推送的情况。

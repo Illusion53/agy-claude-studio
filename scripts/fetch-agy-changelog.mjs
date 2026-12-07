@@ -535,9 +535,11 @@ async function translateReleasesWithCache(
     state.translatedHeadlineCache = {};
   }
 
-  const useDefaultBatched = translateLineFn === translateLineDetailed;
-  const providerState = { googleTripped: false, myMemoryTripped: false };
-  const translated = [];
+  const translated = new Array(releases.length);
+  const pending = [];
+  const lines = [];
+  const fullOffsets = new Map();
+  const headlineOffsets = new Map();
 
   for (let idx = 0; idx < releases.length; idx += 1) {
     const rel = releases[idx];
@@ -554,33 +556,76 @@ async function translateReleasesWithCache(
       Array.isArray(cached.bullets) &&
       cached.bullets.length === rel.bullets.length
     ) {
-      translated.push({
+      translated[idx] = {
         ...rel,
         headlineZh: cached.headlineZh || rel.headline,
         bulletsZh: cached.bullets,
         translationFailed: false,
-      });
+      };
       continue;
     }
 
+    let hKey = null;
     if (!needFull) {
       const headlineHash = createHash('sha256').update(String(rel.headline || ''), 'utf8').digest('hex').slice(0, 16);
-      const hKey = `${rel.version}:${targetLang}:${headlineHash}`;
+      hKey = `${rel.version}:${targetLang}:${headlineHash}`;
       const cachedHeadline = state.translatedHeadlineCache[hKey];
-      if (cachedHeadline && cachedHeadline.headlineSrc === rel.headline && cachedHeadline.headlineZh) {
-        translated.push({
+      if (!fullOffsets.has(cacheKey) && cachedHeadline && cachedHeadline.headlineSrc === rel.headline && cachedHeadline.headlineZh) {
+        translated[idx] = {
           ...rel,
           headlineZh: cachedHeadline.headlineZh,
           bulletsZh: rel.bullets,
           translationFailed: false,
-        });
+        };
         continue;
       }
-      const headlineRes = useDefaultBatched
-        ? await translateLineDetailed(rel.headline, targetLang, { fetchFn, providerState })
-        : await translateLineFn(rel.headline, targetLang);
-      const headlineZh = typeof headlineRes === 'string' ? headlineRes : headlineRes.text;
-      const failed = typeof headlineRes === 'object' && Boolean(headlineRes?.failed);
+    }
+
+    // Share only identical cache keys. Different versions keep their positions
+    // even when their English headlines happen to be identical.
+    let start = fullOffsets.get(cacheKey) ?? (hKey ? headlineOffsets.get(hKey) : undefined);
+    if (start === undefined) {
+      start = lines.length;
+      lines.push(rel.headline);
+      if (needFull) {
+        fullOffsets.set(cacheKey, start);
+        lines.push(...rel.bullets);
+      } else {
+        headlineOffsets.set(hKey, start);
+      }
+    }
+    pending.push({ idx, start, cacheKey, contentHash, hKey });
+  }
+
+  if (!pending.length) return translated;
+  let results;
+  if (translateLineFn === translateLineDetailed) {
+    const providerState = { googleTripped: false, myMemoryTripped: false };
+    results = await translateLinesBatched(lines, targetLang, { fetchFn, providerState });
+  } else {
+    results = [];
+    for (const line of lines) {
+      const res = await translateLineFn(line, targetLang);
+      results.push(typeof res === 'string' ? { text: res, failed: false } : res);
+    }
+  }
+
+  for (const { idx, start, cacheKey, contentHash, hKey } of pending) {
+    const rel = releases[idx];
+    const headlineRes = results[start];
+    let headlineZh = headlineRes.text;
+    if (hKey) {
+      const full = state.translatedCache[cacheKey];
+      if (fullOffsets.has(cacheKey) && full?.headlineSrc === rel.headline &&
+          full.contentHash === contentHash && full.bullets?.length === rel.bullets.length) {
+        // Preserve the full-cache result even when an identical release is in
+        // the overview-only range (the sequential implementation did this).
+        translated[idx] = {
+          ...rel, headlineZh: full.headlineZh || rel.headline, bulletsZh: full.bullets, translationFailed: false,
+        };
+        continue;
+      }
+      const failed = Boolean(headlineRes.failed);
       if (!failed && headlineZh) {
         state.translatedHeadlineCache[hKey] = {
           targetLang,
@@ -594,36 +639,13 @@ async function translateReleasesWithCache(
           }
         }
       }
-      translated.push({ ...rel, headlineZh, bulletsZh: rel.bullets, translationFailed: failed });
+      translated[idx] = { ...rel, headlineZh, bulletsZh: rel.bullets, translationFailed: failed };
       continue;
     }
 
-    let anyFailed = false;
-    let headlineZh = rel.headline;
-    let bulletsZh = rel.bullets;
-
-    if (useDefaultBatched) {
-      const allLines = [rel.headline, ...rel.bullets];
-      const batchRes = await translateLinesBatched(allLines, targetLang, { fetchFn, providerState });
-      headlineZh = batchRes[0]?.text ?? rel.headline;
-      if (batchRes[0]?.failed) anyFailed = true;
-      bulletsZh = batchRes.slice(1).map((r, bi) => {
-        if (r?.failed) anyFailed = true;
-        return r?.text ?? rel.bullets[bi];
-      });
-    } else {
-      const headlineRes = await translateLineFn(rel.headline, targetLang);
-      headlineZh = typeof headlineRes === 'string' ? headlineRes : headlineRes.text;
-      if (typeof headlineRes === 'object' && headlineRes?.failed) anyFailed = true;
-
-      bulletsZh = [];
-      for (const b of rel.bullets) {
-        const bulletRes = await translateLineFn(b, targetLang);
-        bulletsZh.push(typeof bulletRes === 'string' ? bulletRes : bulletRes.text);
-        if (typeof bulletRes === 'object' && bulletRes?.failed) anyFailed = true;
-      }
-    }
-
+    const bulletResults = results.slice(start + 1, start + 1 + rel.bullets.length);
+    const anyFailed = headlineRes.failed || bulletResults.some((r) => r.failed);
+    let bulletsZh = bulletResults.map((r) => r.text);
     if (!anyFailed) {
       state.translatedCache[cacheKey] = {
         contentHash,
@@ -639,7 +661,7 @@ async function translateReleasesWithCache(
           delete state.translatedCache[oldKey];
         }
       }
-      translated.push({ ...rel, headlineZh, bulletsZh, translationFailed: false });
+      translated[idx] = { ...rel, headlineZh, bulletsZh, translationFailed: false };
     } else {
       delete state.translatedCache[cacheKey];
       // Graceful migration fallback: reuse previous v2+ cached entry with glossary cleanup if available
@@ -660,7 +682,7 @@ async function translateReleasesWithCache(
           return prefix + postprocessTranslationText(rawBody, rel.bullets[bi], targetLang);
         });
       }
-      translated.push({ ...rel, headlineZh, bulletsZh, translationFailed: !prevFallback });
+      translated[idx] = { ...rel, headlineZh, bulletsZh, translationFailed: !prevFallback };
     }
   }
   return translated;

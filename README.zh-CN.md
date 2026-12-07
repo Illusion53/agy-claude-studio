@@ -138,6 +138,8 @@ curl -fsSL https://raw.githubusercontent.com/eosglyph/agy-claude-studio/main/ins
 
 日常偏好直接在右侧 **Claude Studio → 设置** 实时调整并自动保存，配置文件位于 `~/.gemini/antigravity/plugin_data/agy-claude-studio/config.json`（模板见 [config.example.json](config.example.json)）。
 
+在 Antigravity 对话里输入 `@Claude Studio`（`@[plugin:agy-claude-studio]`），再说想配置什么或遇到了什么问题。也可以点击 [Claude Studio](sidecar://agy-claude-studio/studio/) 打开控制室。
+
 | 配置键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `language` | `'zh-CN'` | 界面与控制室语言（`zh-CN` / `en` 内置，`zh-TW` / `yue` / `ja` 按需下载） |

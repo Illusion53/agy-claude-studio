@@ -137,6 +137,8 @@ For real-time generation speed (`tok/s`), time-to-first-token (TTFT), cost estim
 
 Everyday preferences update live in **Claude Studio → Settings** and save to `~/.gemini/antigravity/plugin_data/agy-claude-studio/config.json` (schema template in [config.example.json](config.example.json)).
 
+In Antigravity chat, type `@Claude Studio` (`@[plugin:agy-claude-studio]`) and describe what you want to configure or troubleshoot. To change it yourself, open [Claude Studio](sidecar://agy-claude-studio/studio/).
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `language` | `'zh-CN'` | UI & sidecar language (`en` / `zh-CN` bundled; `zh-TW`, `yue`, `ja` on demand) |
