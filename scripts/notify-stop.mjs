@@ -97,19 +97,23 @@ async function runStopHook() {
     if (!cfg.enabled || !notifyCore.isChannelConfigured(cfg)) return;
 
     const nowMs = Date.now();
-    const summaryInfo = notifyCore.readTranscriptTailSummary(payload.transcriptPath, { nowMs });
+    const conversationId = payload.conversationId ?? payload.conversation_id;
+    const summaryInfo = notifyCore.readTranscriptTailSummary(payload.transcriptPath ?? payload.transcript_path, {
+      nowMs, conversationId,
+    });
     const state = notifyCore.readNotifyState(dataDir);
     const decision = notifyCore.shouldSendNotification(
       payload,
       cfg,
       state,
       nowMs,
-      summaryInfo.durationSec
+      summaryInfo.durationSec,
+      summaryInfo.sessionKind
     );
     if (!decision.send) return;
 
     const msg = notifyCore.buildNotificationMessage(payload, summaryInfo, cfg);
-    notifyCore.recordNotifySent(dataDir, payload.conversationId, nowMs);
+    notifyCore.recordNotifySent(dataDir, conversationId, nowMs);
 
     fs.mkdirSync(dataDir, { recursive: true });
     const payloadFile = join(dataDir, `.notify-deliver-${process.pid}-${nowMs}-${Math.random().toString(36).slice(2, 8)}.json`);

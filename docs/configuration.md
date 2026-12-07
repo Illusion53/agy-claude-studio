@@ -20,6 +20,10 @@ Everyday preferences can be toggled live in **Claude Studio → Settings** and p
 | `scripts.json` | 「工具」页自定义脚本列表（自定义脚本文件保存在 `scripts/ops/`） |
 | `i18n-packs/` | 按需下载并通过 SHA-256 校验的多语种离线语言包缓存 |
 
+推送设置中的 **仅推送主会话**（`notify.json` 的 `suppressChildNotifications`）默认开启，包括未写此键的旧配置；关闭后才会单独接收已识别的子代理、蜂群工作节点和浏览器子会话推送，仍受其他通知条件限制。
+
+The **Main conversations only** push setting (`suppressChildNotifications` in `notify.json`) defaults to on, including existing files without the key. Turn it off to allow recognized child-session notifications, subject to the other push settings.
+
 思考过程翻译配置的 AI Studio API Key 同样隔离保存在本地数据目录中，不会写入前端页面。
 
 ---

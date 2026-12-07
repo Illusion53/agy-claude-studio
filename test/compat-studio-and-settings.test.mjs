@@ -59,6 +59,8 @@ test('MCP lifecycle host exposes zero tools and Studio UI exposes pure palettes,
   );
   assert.ok(studioHtml.includes('agCsStudioActiveTab') && studioHtml.includes('agCsStudioCollapseDefaultV2'), 'Studio UI persists active tab and defaults settings cards collapsed on v2');
   assert.ok(studioHtml.includes('notify-section') && studioHtml.includes('overview-notify-card'), 'Studio UI includes mobile push cards on both Overview and Settings');
+  assert.match(studioHtml, /id="notify-suppress-children" aria-labelledby="notify-suppress-children-name"/);
+  assert.equal((studioHtml.match(/suppressChildren: \[/g) || []).length, 5, 'filter has a label and hint in all five UI locales');
   assert.ok(studioHtml.includes('/api/notify') && studioHtml.includes('/api/notify/test'), 'Studio UI wires mobile push save and test endpoints');
   assert.equal(/liangwufeng|performanceBackdrop/i.test(studioHtml), false, 'Studio UI contains no Liang Wufeng controls');
 
@@ -238,6 +240,7 @@ test('cdp.syncRemoteI18nCompat and Studio update helpers validate remote payload
     const initialNotify = studioMod.getNotifyConfigApi({ dataDir: notifyDir });
     assert.equal(initialNotify.ok, true);
     assert.equal(initialNotify.configured, false);
+    assert.equal(initialNotify.config.suppressChildNotifications, true);
 
     const unconfTest = await studioMod.testNotifyApi({}, { dataDir: notifyDir, fetchFn: async () => ({ ok: true }) });
     assert.equal(unconfTest.ok, false);
@@ -248,12 +251,15 @@ test('cdp.syncRemoteI18nCompat and Studio update helpers validate remote payload
         enabled: true,
         channel: 'ntfy',
         minDurationSec: 20,
+        suppressChildNotifications: false,
         channels: { ntfy: { topic: 'my-phone' } },
       },
       { dataDir: notifyDir }
     );
     assert.equal(savedNotify.ok, true);
     assert.equal(savedNotify.configured, true);
+    assert.equal(savedNotify.config.suppressChildNotifications, false);
+    assert.equal(studioMod.getNotifyConfigApi({ dataDir: notifyDir }).config.suppressChildNotifications, false);
     assert.equal(fs.existsSync(path.join(notifyDir, 'notify.json')), true);
     assert.equal(fs.existsSync(path.join(notifyDir, 'config.json')), false);
 

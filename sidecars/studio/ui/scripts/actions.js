@@ -450,6 +450,10 @@
       notifyConfig.onlyFullyIdle = e.currentTarget.checked;
       void persistNotifyConfig();
     });
+    document.getElementById('notify-suppress-children')?.addEventListener('change', (e) => {
+      notifyConfig.suppressChildNotifications = e.currentTarget.checked;
+      void persistNotifyConfig();
+    });
     document.getElementById('notify-on-error').addEventListener('change', (e) => {
       notifyConfig.notifyOnError = e.currentTarget.checked;
       void persistNotifyConfig();

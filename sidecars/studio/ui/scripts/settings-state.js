@@ -181,6 +181,7 @@
       minDurationSec: 180,
       cooldownSec: 20,
       onlyFullyIdle: true,
+      suppressChildNotifications: true,
       notifyOnError: true,
       skipUserCanceled: true,
       includeSummary: true,
