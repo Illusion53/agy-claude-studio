@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace AgyClaudeStudio
 {
-    // Shared by the compiled watcher and the Node watcher (Windows PowerShell Add-Type).
+    // Used by the Node runtime via the cached native helper or Windows PowerShell Add-Type.
     public static class WindowsFileAction
     {
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

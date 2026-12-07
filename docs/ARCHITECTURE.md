@@ -75,6 +75,12 @@ flowchart TD
     Installer -. "离线构建与安装" .-> Daemon
 ```
 
+### Windows 离线安装器与发布版本
+
+发布标签校验三处版本声明：`package.json`、`plugin.json` 和 `src/cdp.js` 的 `PLUGIN_VERSION`。构建时，`scripts/build-installer.mjs` 把选定版本写入 ZIP 根目录的 `manifest.json`，再以资源名 `AGY_PAYLOAD.zip` 嵌入安装器；与通用插件 ZIP 不同，该资源内没有插件目录前缀。
+
+`installer/setup/Program.cs` 在解包前即可读取内嵌版本，供安装界面、状态查询和卸载注册项使用；`installer/common/CdpClient.cs` 使用同一规则读取清单中的版本。C# 外壳不随插件版本修改。安装器只部署插件并清理旧版守护进程，运行时守护由 `plugin/mcp-host.js` 管理。
+
 ### 零构建拼接清单（权威加载顺序）
 
 新增渲染层或控制室模块时，必须同步登记到对应清单（否则不会被装配与打包）：
@@ -227,6 +233,5 @@ flowchart TD
 - `test/helpers/mock-dom.mjs` — 轻量 DOM / 样式 / 窗口夹具，供渲染层单测复用。
 - `test/helpers/studio-server-source.mjs` — 读取合并后的 Sidecar 服务端源码供静态契约断言使用。
 - `test/helpers/passive-quota-sandbox.mjs` — 被动额度读取沙箱夹具。
-- `test/helpers/native-watcher-toggle.mjs` — Windows 原生守护开关测试辅助。
 - `test/helpers/run-fast-tests.mjs` — `npm run test:fast` 快速子集运行器（跳过重型编译/长耗时测试）。
-- `test/gates/repo-hygiene.test.mjs` — `npm run test:gates` 仓库卫生门禁（根目录白名单、测试命名规范、5 处版本一致性、README 链接、零构建清单与 CSS 性能红线、架构路牌防漂移校验）。
+- `test/gates/repo-hygiene.test.mjs` — `npm run test:gates` 仓库卫生门禁（根目录白名单、测试命名规范、3 处发布版本一致性、README 链接、零构建清单与 CSS 性能红线、架构路牌防漂移校验）。

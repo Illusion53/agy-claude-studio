@@ -76,7 +76,7 @@ namespace AgyClaudeStudio.Installer
 
     internal static class InstallerCore
     {
-        internal const string FallbackVersion = "2.4.2";
+        internal static readonly string EmbeddedVersion = ReadEmbeddedVersion();
         private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AGYClaudeStudio";
         private const string LegacyStyleUninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AGYClaudeStyle";
         private const string LauncherLnkName = "Antigravity (Claude Studio).lnk";
@@ -97,6 +97,31 @@ namespace AgyClaudeStudio.Installer
             "Antigravity (AGY Claude Style).lnk",
             "Antigravity (Claude Style).lnk"
         };
+
+        // Display metadata is best effort. Installation still requires a readable payload and manifest.
+        private static string ReadEmbeddedVersion()
+        {
+            try
+            {
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
+                {
+                    if (stream == null) return PluginManifest.UnknownVersion;
+                    using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read))
+                    {
+                        ZipArchiveEntry entry = archive.GetEntry("manifest.json");
+                        if (entry != null)
+                        {
+                            using (StreamReader reader = new StreamReader(entry.Open(), Encoding.UTF8))
+                            {
+                                return PluginManifest.ReadVersion(MiniJson.ParseObject(reader.ReadToEnd()));
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return PluginManifest.UnknownVersion;
+        }
 
         public static string GetTestSystemRoot()
         {
@@ -843,7 +868,7 @@ namespace AgyClaudeStudio.Installer
             }
         }
 
-        public static void RegisterUninstallEntry(string installDir, string uninstallerExePath, string iconPath, string version)
+        public static void RegisterUninstallEntry(string installDir, string uninstallerExePath, string iconPath)
         {
             if (!string.IsNullOrEmpty(GetTestSystemRoot())) return;
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallRegSubKey))
@@ -853,7 +878,7 @@ namespace AgyClaudeStudio.Installer
                     ? iconPath
                     : uninstallerExePath;
                 key.SetValue("DisplayName", "Claude Studio (Antigravity 原生插件)", RegistryValueKind.String);
-                key.SetValue("DisplayVersion", version ?? FallbackVersion, RegistryValueKind.String);
+                key.SetValue("DisplayVersion", EmbeddedVersion, RegistryValueKind.String);
                 key.SetValue("Publisher", "Claude Studio", RegistryValueKind.String);
                 key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                 key.SetValue("DisplayIcon", displayIcon + ",0", RegistryValueKind.String);
@@ -1215,7 +1240,7 @@ namespace AgyClaudeStudio.Installer
                     report(88, "[!] 因未找到 Antigravity.exe，已跳过创建快捷方式（不会生成失效链接）");
                 }
 
-                RegisterUninstallEntry(installDir, result.UninstallerExePath, iconPath, manifest.Version);
+                RegisterUninstallEntry(installDir, result.UninstallerExePath, iconPath);
             }
             else
             {
@@ -1687,35 +1712,6 @@ namespace AgyClaudeStudio.Installer
         private bool _selfDeleteOnClose;
         private bool _busy;
 
-        private static string ReadEmbeddedVersion()
-        {
-            try
-            {
-                using (Stream zipStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
-                {
-                    if (zipStream == null) return InstallerCore.FallbackVersion;
-                    using (ZipArchive archive = new ZipArchive(zipStream, ZipArchiveMode.Read))
-                    {
-                        ZipArchiveEntry entry = archive.GetEntry("manifest.json");
-                        if (entry != null)
-                        {
-                            using (StreamReader sr = new StreamReader(entry.Open(), Encoding.UTF8))
-                            {
-                                Dictionary<string, object> raw = MiniJson.ParseObject(sr.ReadToEnd());
-                                if (raw != null && raw.ContainsKey("version") && raw["version"] != null)
-                                {
-                                    string v = Convert.ToString(raw["version"]).Trim();
-                                    if (!string.IsNullOrEmpty(v)) return v;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-            return InstallerCore.FallbackVersion;
-        }
-
         private static RoundedButton CreatePrimaryButton(string text, Point loc, Size size)
         {
             RoundedButton b = new RoundedButton();
@@ -1770,7 +1766,6 @@ namespace AgyClaudeStudio.Installer
             _activeInstallDir = Path.GetFullPath(string.IsNullOrEmpty(opts.InstallDir) ? InstallerCore.GetDefaultInstallDir() : opts.InstallDir).TrimEnd('\\', '/');
             bool isInstalled = InstallerCore.IsNativePluginInstalled(_activeInstallDir);
             LegacyDetectSummary legacy = InstallerCore.DetectLegacyInstalls(_activeInstallDir);
-            string appVer = ReadEmbeddedVersion();
 
             Color bgIvory = Color.FromArgb(250, 249, 245);
             Color inkPrimary = Color.FromArgb(31, 29, 26);
@@ -1843,7 +1838,7 @@ namespace AgyClaudeStudio.Installer
             verPill.FillColor = Color.FromArgb(253, 241, 236);
             verPill.BorderColor = Color.FromArgb(241, 206, 193);
             Label verLbl = new Label();
-            verLbl.Text = "v" + appVer;
+            verLbl.Text = "v" + InstallerCore.EmbeddedVersion;
             verLbl.ForeColor = Color.FromArgb(184, 90, 58);
             verLbl.Font = new Font("Consolas", 8.6f, FontStyle.Bold);
             verLbl.Dock = DockStyle.Fill;
@@ -2394,6 +2389,7 @@ namespace AgyClaudeStudio.Installer
                 int? port = CdpHelper.ReadPort(opts.CdpPort);
                 Dictionary<string, object> st = new Dictionary<string, object>(StringComparer.Ordinal);
                 st["installed"] = InstallerCore.IsNativePluginInstalled(dir);
+                st["installerVersion"] = InstallerCore.EmbeddedVersion;
                 st["installType"] = "native-plugin";
                 st["installDir"] = dir;
                 st["pluginDataDir"] = InstallerCore.GetPluginDataDir();

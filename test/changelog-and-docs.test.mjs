@@ -138,16 +138,14 @@ test('README.md and README.zh-CN.md do not reference retired flat-root commands 
   }
 });
 
-test('release.yml enforces strict version parity across tag, package/plugin manifests, cdp, and installers', () => {
+test('release.yml enforces strict version parity across tag, package/plugin manifests and cdp', () => {
   const workflow = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', 'release.yml'), 'utf8');
   assert.doesNotMatch(workflow, /::warning::Release version/);
   assert.match(workflow, /::error::Release version/);
   assert.match(workflow, /process\.exit\(1\)/);
   assert.match(workflow, /plugin\.json/);
   assert.match(workflow, /src\/cdp\.js/);
-  assert.match(workflow, /installer\/common\/CdpClient\.cs/);
-  assert.match(workflow, /installer\/setup\/Program\.cs/);
-  assert.match(workflow, /FallbackVersion/);
+  assert.doesNotMatch(workflow, /installer\/(?:setup|common)\//);
   assert.doesNotMatch(workflow, /installer\/macos\/Common\/CdpClient\.swift/);
   const buildWorkflow = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', '_build-and-test.yml'), 'utf8');
   assert.doesNotMatch(buildWorkflow, /build-macos|macos-latest|build-macos\.mjs/);
